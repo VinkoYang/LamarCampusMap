@@ -211,6 +211,9 @@ map.on('load', async () => {
   map.addSource('bldg', { type: 'geojson', data: buildings, promoteId: 'id' });
   map.addSource('labels', { type: 'geojson', data: labelPts });
   map.addSource('pois', { type: 'geojson', data: pois });
+  // doors (from OSM or marked in the editor): small markers on the walls
+  map.addSource('doors', { type: 'geojson', data: { type: 'FeatureCollection', features: buildings.features.flatMap(f =>
+    (f.properties.doors || []).map(d => ({ type: 'Feature', properties: { sf: d.step_free ? 1 : 0 }, geometry: { type: 'Point', coordinates: d.c } }))) } });
   map.addSource('route', { type: 'geojson', data: emptyFC() });
   map.addSource('route-done', { type: 'geojson', data: emptyFC() });
   map.addSource('acc', { type: 'geojson', data: emptyFC() });
@@ -240,6 +243,9 @@ map.on('load', async () => {
     'fill-extrusion-opacity': 0.88,
     'fill-extrusion-vertical-gradient': true,
   } });
+  map.addLayer({ id: 'doors', type: 'circle', source: 'doors', minzoom: 17,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 17, 3, 19, 6], 'circle-color': ['case', ['==', ['get', 'sf'], 1], '#1F7A4D', '#1B1716'],
+      'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'pois', type: 'circle', source: 'pois', minzoom: 15,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 6, 18, 11],
       'circle-color': ['match', ['get', 'cat'], 'parking', CAT.parking.color, 'food', CAT.food.color, 'bus', CAT.bus.color, '#4A4340'],

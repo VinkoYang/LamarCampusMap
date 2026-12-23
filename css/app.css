@@ -211,13 +211,20 @@ body[data-mode="nav"] #sign { display: grid; animation: drop .35s cubic-bezier(.
 .ar-top .turn { width: 54px; height: 54px; }
 .ar-top .dist { font: 800 34px/1 var(--display); }
 .ar-top .text { font-weight: 700; font-size: 16px; margin-top: 2px; }
-.ar-stage { position: absolute; left: 0; right: 0; bottom: 14%; height: 46%; perspective: 520px; perspective-origin: 50% 0%; pointer-events: none; }
-.ar-arrow { position: absolute; left: 50%; bottom: 0; width: 120px; height: 190px; margin-left: -60px;
-  transform-origin: 50% 70%; transform: rotateX(58deg) rotateZ(var(--rot, 0deg)); transition: transform .12s linear, opacity .3s; }
-.ar-arrow svg { width: 100%; height: 100%; fill: var(--red); stroke: #fff; stroke-width: 5; stroke-linejoin: round;
-  filter: drop-shadow(0 14px 10px rgba(0,0,0,.45)); animation: pulse 1.6s ease-in-out infinite; }
-.ar-arrow.behind svg { fill: #E0A100; }
-@keyframes pulse { 50% { transform: translateY(-8px); } }
+.ar-stage { position: absolute; left: 0; right: 0; bottom: var(--lift, 14%); height: 46%; perspective: 520px; perspective-origin: 50% 0%; pointer-events: none;
+  transform: rotate(var(--roll, 0deg)); transform-origin: 50% 60%; transition: bottom .2s linear; }
+/* the arrow lies on the ground plane (--tilt from the phone's pitch) and turns toward the route (--rot) */
+.ar-arrow { position: absolute; left: 50%; bottom: 0; width: 120px; height: 190px; margin-left: -60px; transform-style: preserve-3d;
+  transform-origin: 50% 70%; transform: rotateX(var(--tilt, 58deg)) rotateZ(var(--rot, 0deg)); transition: transform .12s linear, opacity .3s; }
+.ar-bob { position: absolute; inset: 0; transform-style: preserve-3d; animation: pulse 1.6s ease-in-out infinite; }
+/* stacked copies give the arrow a solid side; the top one carries the outline */
+.ar-bob i { position: absolute; inset: 0; transform: translateZ(calc(var(--z) * 2px)); }
+.ar-bob svg { width: 100%; height: 100%; fill: #7A0A1C; stroke: #5A0614; stroke-width: 3; stroke-linejoin: round; }
+.ar-bob i:first-child svg { filter: drop-shadow(0 10px 8px rgba(0,0,0,.5)); }
+.ar-bob i.top svg { fill: var(--red); stroke: #fff; stroke-width: 5; }
+.ar-arrow.behind .ar-bob svg { fill: #8A6400; }
+.ar-arrow.behind .ar-bob i.top svg { fill: #E0A100; }
+@keyframes pulse { 50% { transform: translateZ(10px); } }
 .ar-pin { position: absolute; top: 34%; left: var(--x, 50%); transform: translateX(-50%); text-align: center; transition: left .15s linear; }
 .ar-pin b { display: block; background: var(--red); padding: 6px 11px; border-radius: 10px; font-size: 15px; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
 .ar-pin .d { display: inline-block; margin-top: 4px; font: 800 18px var(--display); text-shadow: 0 1px 4px #000; }

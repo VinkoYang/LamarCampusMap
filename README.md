@@ -86,6 +86,17 @@ python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/l
 
 卫星图来自 Esri World Imagery,只在画路模式里用。
 
+### 标门(2026-12-23 起)
+
+OSM 里整个校园只标了 1 个门,所以没标门的楼,路线终点是离你最近的那段外墙。标了门的楼,路线只到门口,所以**一栋楼要么把对外的门全标上,要么一个都不标**。
+
+- **Mark doors**:点楼的外墙,门会贴到最近那段墙上;离墙太远会提示"Tap on a building wall"。
+- **Door at my location**:站在门口按一下,用 GPS 定位后贴到 12 m 内最近的墙;精度差于 ±20 m 会拒绝,等定位稳定再按。在现场标最准。
+- **Step-free door**:打开后标的门记为无台阶(wheelchair=yes),地图上显示绿色。
+- 选中一个门后可以 **Delete selected**;**Export** 导出的文件里线和门都有,门是带 `entrance=yes` 的点。放进 `04_data/` 后,和画的路一样加在 `build_data.py` 命令末尾。
+
+卫星图上看不出门:屋檐和树把门口挡住了,楼的轮廓和屋顶也有偏移。谷歌地图和谷歌地球的条款禁止从它们的内容提取数据,所以也不能从那里描。最可靠的来源是现场标门,或者 Facilities 的楼层平面图。
+
 ## 建筑介绍
 
 `data/content.json` 里每栋有名字的楼一条:`desc`(一两句简介)、`departments`(楼里的系和办公室)、`hours`、`aliases`(搜索别名,比如 "Gray Library")、`display_name`(想改显示名时填)。留空的字段不会显示。只填对照 lamar.edu 核实过的信息。
@@ -93,6 +104,7 @@ python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/l
 ## 还没在真机上验证的
 
 - iPhone Safari:罗盘权限弹窗、竖握时 `webkitCompassHeading` 是否等于摄像头朝向。
+- AR 箭头贴地(2026-12-23):用 beta/gamma 算俯仰和侧倾(`js/ar.js` 的 `groundPose`),手机低头时箭头正对屏幕,竖握时平躺在地上,侧倾时跟地平线保持水平。只在模拟姿态下测过。
 - Android Chrome:`deviceorientationabsolute` 算出的摄像头朝向(公式在 `js/ar.js` 的 `cameraHeading`)。
 - 校园里实际走一圈:GPS 在楼边的漂移、22 m 偏航阈值、12 m 到达阈值是否合适。
 

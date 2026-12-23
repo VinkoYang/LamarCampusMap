@@ -57,6 +57,7 @@ def hav(a, b):
     return 2 * R * math.asin(math.sqrt(x))
 
 
+DOOR_SNAP_M = 10      # a hand-marked door must be this close to a building wall
 LAT0 = 30.04
 MX = 111320.0 * math.cos(math.radians(LAT0))
 MY = 110540.0
@@ -317,6 +318,43 @@ def main(raw_path, extra_paths):
                                'geometry': {'type': 'LineString', 'coordinates': [coords[i] for i in ids]}})
             added += 1
     print(f'hand-drawn footways merged: {added}')
+
+    # hand-marked doors (Point features with an entrance tag, from the editor):
+    # each is moved onto the nearest building wall within DOOR_SNAP_M. A building
+    # with doors is then reached only through them, so mark all of its public doors.
+    for bf in bfeats:
+        pr = bf['properties']
+        if pr.get('entrances'):
+            pr['doors'] = [{'c': c, 'src': 'osm'} for c in pr['entrances']]
+    n_doors, n_far = 0, 0
+    for fp in extra_paths:
+        for f in json.load(open(fp, encoding='utf8'))['features']:
+            if f['geometry']['type'] != 'Point' or not f['properties'].get('entrance'):
+                continue
+            p = f['geometry']['coordinates'][:2]
+            best = None
+            for bf in bfeats:
+                g = bf['geometry']
+                for ring in (g['coordinates'][:1] if g['type'] == 'Polygon' else [pl[0] for pl in g['coordinates']]):
+                    for i in range(len(ring) - 1):
+                        _, q, d = proj_seg(p, ring[i], ring[i + 1])
+                        if best is None or d < best[0]:
+                            best = (d, q, bf)
+            if not best or best[0] > DOOR_SNAP_M:
+                n_far += 1
+                continue
+            d, q, bf = best
+            q = [round(q[0], 7), round(q[1], 7)]
+            pr = bf['properties']
+            if any(hav(q, e) < 3 for e in pr.get('entrances', [])):
+                continue          # same door marked twice
+            pr.setdefault('entrances', []).append(q)
+            fpp = f['properties']
+            pr.setdefault('doors', []).append({'c': q, 'src': fpp.get('method', 'hand'), 'kind': fpp.get('entrance'),
+                                               'step_free': fpp.get('wheelchair') == 'yes'})
+            n_doors += 1
+    print(f'hand-marked doors merged: {n_doors}' + (f' ({n_far} more than {DOOR_SNAP_M} m from any building, skipped)' if n_far else ''))
+    print(f'buildings with doors: {sum(1 for bf in bfeats if bf["properties"].get("entrances"))}')
 
     building_rings = [f['geometry']['coordinates'][0] if f['geometry']['type'] == 'Polygon' else f['geometry']['coordinates'][0][0]
                       for f in bfeats]

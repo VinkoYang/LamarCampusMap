@@ -10,6 +10,7 @@ export class ARView {
     this.root = root;
     this.video = root.querySelector('video');
     this.arrow = root.querySelector('.ar-arrow');
+    this.stage = root.querySelector('.ar-stage');
     this.pin = root.querySelector('.ar-pin');
     this.hint = root.querySelector('.ar-hint');
     this.debugEl = root.querySelector('.ar-debug');
@@ -64,7 +65,15 @@ export class ARView {
     let h = null;
     const beta = e.beta ?? 90;
     this.beta = e.beta;
-    this.upright = Math.abs(beta) > 50;
+    if (e.beta != null && e.gamma != null) {
+      const g = groundPose(e.beta, e.gamma);
+      const k = this.pose ? 0.25 : 1;              // smooth hand shake
+      this.pose = this.pose || g;
+      this.pose.elev += (g.elev - this.pose.elev) * k;
+      this.pose.roll += angleDiff(this.pose.roll, g.roll) * k;
+    }
+    // only a phone pointed almost straight down cannot show the way ahead
+    this.upright = !this.pose || this.pose.elev > -65;
     if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
       h = e.webkitCompassHeading;                 // iOS: degrees clockwise from north
       this.source = 'iOS webkitCompassHeading';
@@ -108,6 +117,14 @@ export class ARView {
     this.arrow.style.opacity = 1;
     const rel = angleDiff(heading, bearing(fix.lngLat, s.lookAhead));
     this.arrow.style.setProperty('--rot', `${rel.toFixed(1)}deg`);
+    if (this.pose) {
+      // lay the arrow on the ground: edge-on-ish when the camera looks ahead,
+      // face-on when it looks down; turn the stage against the phone's roll
+      const tilt = Math.max(0, Math.min(74, 90 + this.pose.elev - 16));
+      this.stage.style.setProperty('--tilt', `${tilt.toFixed(1)}deg`);
+      this.stage.style.setProperty('--roll', `${this.pose.roll.toFixed(1)}deg`);
+      this.stage.style.setProperty('--lift', `${(14 + Math.max(0, -this.pose.elev) / 90 * 16).toFixed(1)}%`);
+    }
     this.arrow.classList.toggle('behind', Math.abs(rel) > 110);
     // destination pin on the horizon when it is inside the camera view
     const door = this.dest.door;
@@ -120,6 +137,19 @@ export class ARView {
       this.pin.querySelector('.d').textContent = formatDist(dDest);
     }
   }
+}
+
+// Where "up" in the world is, seen from the phone (W3C angles, any alpha):
+// elev = how far the rear camera looks above (+) or below (−) the horizon,
+// roll = angle of world-up on the screen, clockwise from the screen's top.
+export function groundPose(beta, gamma) {
+  const r = Math.PI / 180;
+  const cb = Math.cos(beta * r), sb = Math.sin(beta * r);
+  const cg = Math.cos(gamma * r), sg = Math.sin(gamma * r);
+  const ux = -cb * sg, uy = sb, uz = cb * cg;      // world up in device axes
+  const elev = Math.asin(Math.max(-1, Math.min(1, -uz))) / r;
+  const roll = Math.hypot(ux, uy) < 0.2 ? 0 : Math.atan2(ux, uy) / r;
+  return { elev, roll };
 }
 
 // Compass heading of the rear camera (device −Z axis) from W3C absolute
