@@ -98,8 +98,9 @@ body[data-mode="nav"] #fab { top: auto; bottom: calc(var(--sheet-h, 120px) + 12p
   transition: transform .32s cubic-bezier(.3,.8,.3,1);
 }
 #sheet.hide { transform: translateY(105%); }
-.grab { width: 100%; padding: 9px 0 5px; display: grid; place-items: center; flex: none; }
-.grab i { width: 40px; height: 5px; border-radius: 3px; background: #D5CBBF; }
+.grab { width: 100%; padding: 12px 0 10px; display: grid; place-items: center; flex: none; touch-action: none; cursor: grab; }
+.grab i { width: 44px; height: 5px; border-radius: 3px; background: #CFC3B5; }
+#sheet.peek .content { touch-action: none; }
 #sheet .content { overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 18px; }
 #sheet.peek .content { max-height: 168px; overflow: hidden; }
 #sheet.peek .more { display: none; }

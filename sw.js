@@ -1,11 +1,11 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v2.1-2026-12-23';
+const VERSION = 'v2.2-2026-12-23';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js',
   'data/buildings.geojson', 'data/pois.geojson', 'data/graph.json', 'data/campus.geojson',
-  'data/paths.geojson', 'data/content.json', 'icons/icon-192.png',
+  'data/paths.geojson', 'data/content.json', 'data/directory.json', 'icons/icon-192.png',
 ];
 const RUNTIME = 'runtime-' + VERSION;
 const MAX_RUNTIME = 1500;
@@ -25,7 +25,11 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     // own files: network first (so updates show up), cache as fallback
-    e.respondWith(fetch(req).then(res => {
+    // revalidate with the server every time (GitHub Pages sends max-age=600)
+    // (a navigation Request cannot be re-wrapped with options, so fetch its URL)
+    const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' })
+                                          : fetch(req, { cache: 'no-cache' });
+    e.respondWith(fresh.then(res => {
       const copy = res.clone();
       caches.open('shell-' + VERSION).then(c => c.put(req, copy));
       return res;

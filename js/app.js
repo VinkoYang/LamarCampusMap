@@ -83,7 +83,8 @@ const dataReady = Promise.all([
   loadJSON('data/buildings.geojson'), loadJSON('data/pois.geojson'), loadJSON('data/graph.json'),
   loadJSON('data/campus.geojson'), loadJSON('data/paths.geojson'),
   loadJSON('data/content.json').catch(() => ({ buildings: {} })),
-]).then(([buildings, pois, graph, campus, paths, content]) => {
+  loadJSON('data/directory.json').catch(() => ({ units: [], people: [] })),
+]).then(([buildings, pois, graph, campus, paths, content, directory]) => {
   S.graph = new WalkGraph(graph);
   S.graph.setObstacles(buildings.features.map(f => f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]));
   S.content = content.buildings || {};
@@ -118,8 +119,60 @@ const dataReady = Promise.all([
       center: f.geometry.coordinates, access, restricted: p.access === 'private', content: {},
     });
   }
+  addDirectory(directory);
   return { buildings, pois, campus, paths };
 });
+
+// ── departments, offices, faculty rooms, room numbers ─────────────────────
+// All of them live inside a building: they share its position and doors.
+function roomFloor(room) {           // "2628" -> 2, "101" -> 1 (read from the number)
+  const m = /^([1-9])\d{2,3}[A-Z]?$/i.exec(room || '');
+  return m ? +m[1] : null;
+}
+function insidePlace(b, extra) {
+  return { cat: b.cat, center: b.center, access: b.access, building: b, named: true, content: {}, ...extra };
+}
+function addDirectory(dir) {
+  S.directory = { checked: dir.checked, depts: dir.depts || {} };
+  for (const u of dir.units || []) {
+    const b = S.places.get(u.building);
+    if (b) S.places.set(u.id, insidePlace(b, { id: u.id, kind: u.kind, name: u.name, room: u.room, note: u.note,
+      source: u.source, alt: (u.aliases || []).join('; ') }));
+  }
+  for (const p of dir.people || []) {
+    const b = S.places.get(p.building);
+    if (b) S.places.set(p.id, insidePlace(b, { id: p.id, kind: 'person', name: p.name, room: p.room,
+      dept: S.directory.depts[p.dept] || '', source: p.source }));
+  }
+}
+function insideOf(b, kinds) { return [...S.places.values()].filter(p => p.building === b && kinds.includes(p.kind)); }
+// a typed room number ("Cherry 2628", "2628 cherry", "lucas rm 101") becomes a place on demand
+function roomPlace(b, room) {
+  room = room.toUpperCase();
+  const id = `room-${b.id}-${room.toLowerCase()}`;
+  if (!S.places.has(id)) S.places.set(id, insidePlace(b, { id, kind: 'room', name: `${shortName(b.name)} ${room}`, room, named: false }));
+  return S.places.get(id);
+}
+function parseRoom(t) {
+  const m = /(?:^|\s)(?:room |rm |#)?(\d{3,4}[a-z]?)(?:\s|$)/.exec(t);
+  if (!m) return [];
+  const words = (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).split(/\s+/)
+    .filter(w => w && !['room', 'rm', 'bldg', 'building', 'hall'].includes(w));
+  if (!words.length) return [];
+  const hits = [];
+  for (const b of S.places.values()) {
+    if (b.kind !== 'building' || !b.named) continue;
+    const bw = norm(`${b.name} ${b.alt}`).split(/\s+/);
+    if (words.every(w => w.length >= 3 && bw.some(x => x.startsWith(w)))) hits.push(b);
+  }
+  return hits.slice(0, 3).map(b => roomPlace(b, m[1]));
+}
+function placeIdFromHash(id) {        // rooms are not stored, so rebuild them from their id
+  if (S.places.has(id)) return id;
+  const m = /^room-(.+)-(\d{3,4}[a-z]?)$/.exec(id || '');
+  const b = m && S.places.get(m[1]);
+  return b ? roomPlace(b, m[2]).id : null;
+}
 
 // a POI has no footprint: connect it to the nearest network node(s)
 function poiAccess(pt) {
@@ -237,13 +290,17 @@ function shortName(n) {
 let selectedFeatureId = null;
 function highlight(id) {
   if (selectedFeatureId) map.setFeatureState({ source: 'bldg', id: selectedFeatureId }, { sel: false });
-  selectedFeatureId = id && S.places.get(id)?.kind === 'building' ? id : null;
+  const hp = id && S.places.get(id);
+  const bp = hp?.building || hp;
+  selectedFeatureId = bp?.kind === 'building' ? bp.id : null;
   if (selectedFeatureId) map.setFeatureState({ source: 'bldg', id: selectedFeatureId }, { sel: true });
 }
 
 // ── sheet ───────────────────────────────────────────────────────────────
 const sheet = $('sheet');
+let sheetDrag = null, sheetDragged = false;   // see the drag handlers below
 function setSheet(html, { expanded = false, hidden = false } = {}) {
+  if (sheetDrag) { sheetDrag = null; sheet.style.transition = ''; sheet.style.transform = ''; }
   $('sheet-content').innerHTML = html;
   sheet.classList.toggle('hide', hidden);
   sheet.classList.toggle('peek', !expanded);
@@ -254,7 +311,90 @@ function syncSheetHeight() {
   const h = sheet.classList.contains('hide') || innerWidth >= 760 ? 0 : sheet.getBoundingClientRect().height;
   document.documentElement.style.setProperty('--sheet-h', `${h}px`);
 }
-$('sheet-grab').onclick = () => { sheet.classList.toggle('peek'); requestAnimationFrame(syncSheetHeight); };
+$('sheet-grab').onclick = () => {
+  if (sheetDragged) return;
+  sheet.classList.toggle('peek'); requestAnimationFrame(syncSheetHeight);
+};
+
+// drag the sheet up / down with a finger. In peek state the whole sheet is a
+// handle; when expanded, the content scrolls and a downward pull from its top
+// collapses the sheet. A flick decides by speed, a slow drag by position.
+const sheetBody = $('sheet-content');
+function sheetStart(y, fromContent) {
+  if (innerWidth >= 760 || sheet.classList.contains('hide') || document.body.dataset.mode === 'edit') return;
+  const peek = sheet.classList.contains('peek');
+  sheetDrag = { y0: y, trail: [[performance.now(), y]], peek, fromContent, active: false };
+  sheetDragged = false;
+}
+function sheetMove(y, ev) {
+  const d = sheetDrag;
+  if (!d) return;
+  const dy = y - d.y0;
+  const pullAtTop = d.fromContent && !d.peek && sheetBody.scrollTop <= 0 && dy > 0;
+  // claim the gesture early so the browser does not start scrolling instead
+  if (ev?.cancelable && (d.peek || !d.fromContent || pullAtTop || d.active)) ev.preventDefault();
+  if (!d.active) {
+    if (Math.abs(dy) < 6) return;
+    if (d.fromContent && !d.peek && !pullAtTop) { sheetDrag = null; return; }   // normal scroll
+    d.active = true; sheetDragged = true;
+    const hPeek = sheet.getBoundingClientRect().height;
+    if (d.peek) sheet.classList.remove('peek');
+    d.range = Math.max(0, sheet.getBoundingClientRect().height - (d.peek ? hPeek : peekHeight()));
+    d.base = d.peek ? d.range : 0;
+    sheet.style.transition = 'none';
+  }
+  const now = performance.now();
+  d.trail.push([now, y]);
+  while (d.trail.length > 2 && now - d.trail[0][0] > 120) d.trail.shift();
+  let off = d.base + dy;
+  if (off < 0) off /= 4;                                   // rubber band above full
+  if (off > d.range) off = d.range + (off - d.range) / 4;  // and below peek
+  d.off = off;
+  sheet.style.transform = `translateY(${off}px)`;
+}
+function peekHeight() {               // height the sheet would have in peek state
+  sheet.classList.add('peek');
+  const h = sheet.getBoundingClientRect().height;
+  sheet.classList.remove('peek');
+  return h;
+}
+function sheetEnd() {
+  const d = sheetDrag; sheetDrag = null;
+  if (!d?.active) return;
+  // finger speed over the last ~120 ms (px/ms, negative = upward)
+  const [t0, y0] = d.trail[0], [t1, y1] = d.trail[d.trail.length - 1];
+  const v = (y1 - y0) / Math.max(16, t1 - t0);
+  const expand = v < -0.2 ? true : v > 0.2 ? false : d.off < d.range / 2;
+  sheet.style.transition = '';
+  sheet.style.transform = `translateY(${expand ? 0 : d.range}px)`;
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true;
+    sheet.removeEventListener('transitionend', finish);
+    sheet.style.transition = 'none';
+    sheet.style.transform = '';
+    sheet.classList.toggle('peek', !expand);
+    if (!expand) sheetBody.scrollTop = 0;
+    void sheet.offsetHeight;          // apply before turning transitions back on
+    sheet.style.transition = '';
+    syncSheetHeight();
+  };
+  sheet.addEventListener('transitionend', finish);
+  setTimeout(finish, 420);
+  setTimeout(() => { sheetDragged = false; }, 50);
+}
+sheet.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) sheetStart(e.touches[0].clientY, !e.target.closest('.grab')); else sheetDrag = null;
+}, { passive: true });
+sheet.addEventListener('touchmove', e => sheetMove(e.touches[0].clientY, e), { passive: false });
+sheet.addEventListener('touchend', sheetEnd);
+sheet.addEventListener('touchcancel', sheetEnd);
+// mouse, for desktop browsers in a narrow window
+sheet.addEventListener('mousedown', e => { if (e.button === 0) sheetStart(e.clientY, !e.target.closest('.grab')); });
+addEventListener('mousemove', e => { if (sheetDrag) sheetMove(e.clientY, null); });
+addEventListener('mouseup', sheetEnd);
+// a drag must not also count as a tap on whatever was under the finger
+sheet.addEventListener('click', e => { if (sheetDragged) { e.stopPropagation(); e.preventDefault(); } }, true);
 new ResizeObserver(syncSheetHeight).observe(sheet);
 
 function setMode(m) {
@@ -293,6 +433,7 @@ function showPlace(id, { fly = true } = {}) {
   highlight(id);
   closeResults();
   setChip(null);
+  if (p.building) { insideSheet(p, fly); return; }
   const cat = CAT[p.cat] || CAT.other;
   const c = p.content || {};
   const meta = [p.ref && `Bldg ${esc(p.ref)}`, p.levels && `${p.levels} floor${p.levels > 1 ? 's' : ''}`, p.addr && esc(p.addr),
@@ -311,6 +452,7 @@ function showPlace(id, { fly = true } = {}) {
     <div class="more">
       ${c.desc ? `<div class="card">${esc(c.desc)}</div>` : ''}
       ${c.departments?.length ? `<div class="card"><h4>Inside</h4><ul>${c.departments.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+      ${insideCard(p)}
       ${c.hours ? `<div class="card"><h4>Hours</h4>${esc(c.hours)}</div>` : ''}
       ${p.alt ? `<p class="fine">Also known as: ${esc(p.alt)}</p>` : ''}
     </div>`, { expanded: false });
@@ -319,6 +461,54 @@ function showPlace(id, { fly = true } = {}) {
     map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), 17.2), pitch: S.is3D ? 50 : 0, padding: pad, duration: 900, essential: true });
   }
   history.replaceState(null, '', `#b=${encodeURIComponent(id)}`);
+}
+
+function insideCard(b) {
+  const units = insideOf(b, ['dept', 'office']).sort((x, y) => x.name.localeCompare(y.name));
+  const people = insideOf(b, ['person']);
+  if (!units.length && !people.length) return '';
+  return `<div class="card inside"><h4>Departments &amp; offices</h4>
+    <div class="list">${units.map(u => resultRow(u, '')).join('')}
+    ${people.length ? `<button class="r" data-act="people"><span class="sw" style="background:#4A4340">${people.length}</span>
+      <span><span class="n">Faculty offices</span><span class="m">College of Engineering, from lamar.edu</span></span></button>` : ''}</div></div>`;
+}
+
+function insideSheet(p, fly) {
+  const b = p.building;
+  const floor = roomFloor(p.room);
+  const kicker = { dept: 'Department', office: 'College office', person: 'Faculty office', room: 'Room' }[p.kind];
+  const meta = [esc(b.name), p.room && `Room ${esc(p.room)}`, floor && `Floor ${floor}`].filter(Boolean);
+  const here = S.lastFix ? dist(S.lastFix.lngLat, p.center) : null;
+  if (here != null && here < ON_CAMPUS_M) meta.unshift(`${formatDist(here)} away`);
+  const where = p.room
+    ? `Directions lead to ${esc(b.name)}.${floor ? ` Room ${esc(p.room)} should be on floor ${floor}; the floor is read from the room number.` : ''}`
+    : `Directions lead to ${esc(b.name)}.`;
+  const src = p.source ? `<p class="fine">Room as listed on <a href="${esc(p.source)}" target="_blank" rel="noopener">lamar.edu</a>, checked ${esc(S.directory?.checked || '')}. Offices change; check the page if in doubt.</p>`
+    : `<p class="fine">Typed room number; this map does not hold a list of rooms.</p>`;
+  setSheet(`
+    <div class="kicker"><span class="dot" style="background:${(CAT[b.cat] || CAT.other).color}"></span>${kicker}${p.dept ? ` · ${esc(p.dept)}` : ''}</div>
+    <div class="title">${esc(p.name)}</div>
+    <div class="meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>
+    <div class="actions">
+      ${b.access?.length ? `<button class="btn pri" data-act="directions"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M19 5h-8M19 5v8"/></svg>Directions</button>` : ''}
+      <button class="btn" data-act="building">Building</button>
+      <button class="btn" data-act="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg>Share</button>
+    </div>
+    <div class="more">
+      <div class="card">${where}</div>
+      ${p.note ? `<div class="card">${esc(p.note)}</div>` : ''}
+      ${src}
+    </div>`, { expanded: false });
+  if (fly) map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), 17.2), pitch: S.is3D ? 50 : 0, padding: sheetPadding(), duration: 900, essential: true });
+  history.replaceState(null, '', `#b=${encodeURIComponent(p.id)}`);
+}
+
+function peopleSheet(b) {
+  const people = insideOf(b, ['person']).sort((x, y) => x.name.localeCompare(y.name));
+  setMode('browse');
+  setSheet(`<div class="kicker">${esc(b.name)}</div><div class="title">Faculty offices</div>
+    <p class="fine">College of Engineering faculty whose lamar.edu profile lists a room in this building (checked ${esc(S.directory?.checked || '')}).</p>
+    <div class="list">${people.map(p => resultRow(p, '')).join('')}</div>`, { expanded: true });
 }
 
 function sheetPadding() {
@@ -681,19 +871,23 @@ function search(text) {
   const all = [...S.places.values()].filter(p => p.named || p.kind === 'poi');
   if (!t) return all.filter(p => p.kind === 'building').sort((a, b) => a.name.localeCompare(b.name));
   const words = t.split(/\s+/);
+  const rooms = parseRoom(t);
   const scored = [];
   for (const p of all) {
-    const name = norm(p.name), hay = `${name} ${norm(p.alt)} ${norm(p.ref)} ${norm(CAT[p.cat]?.label)} ${norm((p.content.departments || []).join(' '))}`;
+    const extra = p.kind === 'person' ? `${norm(p.dept)} faculty office` : p.kind === 'dept' ? 'department' : p.kind === 'office' ? 'office' : '';
+    const name = norm(p.name), hay = `${name} ${norm(p.alt)} ${norm(p.ref)} ${p.building ? '' : norm(CAT[p.cat]?.label)} ${norm((p.content.departments || []).join(' '))} ${extra}`;
     if (!words.every(w => hay.includes(w))) continue;
     let s = 0;
     if (name === t) s += 100;
+    if (p.alt && p.alt.split(/;\s*/).some(a => norm(a) === t)) s += 80;   // "ECE", "ISE", "dean"
     if (name.startsWith(t)) s += 40;
     if (name.split(' ').some(w => w.startsWith(words[0]))) s += 20;
     if (name.includes(t)) s += 10;
     if (p.kind === 'poi') s -= 5;
+    if (p.kind === 'person' && !name.includes(words[0])) s -= 3;   // matched on department only
     scored.push([s, p]);
   }
-  return scored.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1]);
+  return [...rooms, ...scored.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1])];
 }
 
 function resultRow(p, text) {
@@ -705,8 +899,14 @@ function resultRow(p, text) {
     if (i >= 0) name = `${esc(p.name.slice(0, i))}<mark>${esc(p.name.slice(i, i + t.length))}</mark>${esc(p.name.slice(i + t.length))}`;
   }
   const d = S.lastFix && dist(S.lastFix.lngLat, p.center) < ON_CAMPUS_M ? ` · ${formatDist(dist(S.lastFix.lngLat, p.center))}` : '';
-  return `<button class="r" role="option" data-id="${esc(p.id)}"><span class="sw" style="background:${cat.color}">${esc(cat.short)}</span>
-    <span><span class="n">${name}</span><span class="m">${esc(cat.label)}${d}</span></span></button>`;
+  let sw = cat.short, sub = cat.label;
+  if (p.building) {
+    sw = { dept: 'D', office: 'O', room: '#', person: p.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('') }[p.kind];
+    const at = `${shortName(p.building.name)}${p.room ? ` ${p.room}` : ''}`;
+    sub = p.kind === 'person' ? `${p.dept} · ${at}` : p.kind === 'room' ? `Room in ${p.building.name}` : at;
+  }
+  return `<button class="r" role="option" data-id="${esc(p.id)}"><span class="sw" style="background:${cat.color}">${esc(sw)}</span>
+    <span><span class="n">${name}</span><span class="m">${esc(sub)}${d}</span></span></button>`;
 }
 
 function openResults(text) {
@@ -749,7 +949,7 @@ $('chips').addEventListener('click', e => {
   if (activeChip === cat) { setChip(null); homeSheet(); return; }
   setChip(cat);
   const cats = cat === 'academic' ? ['academic', 'library', 'arts', 'health'] : cat === 'student' ? ['student', 'admin'] : [cat];
-  const list = [...S.places.values()].filter(p => cats.includes(p.cat) && (p.named || p.kind === 'poi'))
+  const list = [...S.places.values()].filter(p => !p.building && cats.includes(p.cat) && (p.named || p.kind === 'poi'))
     .sort((a, b) => (S.lastFix ? dist(S.lastFix.lngLat, a.center) - dist(S.lastFix.lngLat, b.center) : 0) || a.name.localeCompare(b.name));
   setMode('browse');
   highlight(null);
@@ -764,11 +964,13 @@ $('chips').addEventListener('click', e => {
 // ── sheet actions ───────────────────────────────────────────────────────
 $('sheet-content').addEventListener('click', e => {
   const r = e.target.closest('.r');
-  if (r) { showPlace(r.dataset.id); return; }
+  if (r && r.dataset.id) { showPlace(r.dataset.id); return; }
   const a = e.target.closest('[data-act]')?.dataset.act;
   if (!a) return;
   switch (a) {
     case 'search': q.focus(); break;
+    case 'building': showPlace(S.selected.building.id, { fly: false }); break;
+    case 'people': peopleSheet(S.selected); break;
     case 'locate': locateMe(); break;
     case 'directions': S.origin = null; directionsTo(S.selected); break;
     case 'share': share(S.dest && document.body.dataset.mode !== 'detail' ? S.dest : (S.selected || S.dest)); break;
@@ -806,7 +1008,7 @@ function readHash() {
       S.dest = p;
       planRoute();
     } else directionsTo(p);
-  } else if (b && S.places.has(b)) showPlace(b);
+  } else if (b && placeIdFromHash(b)) showPlace(placeIdFromHash(b));
   else homeSheet();
 }
 

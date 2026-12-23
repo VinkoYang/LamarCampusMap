@@ -31,6 +31,9 @@ js/edit.js              画路模式
 js/geo.js               距离、方位角等几何小函数
 data/*.geojson, graph.json   由 tools/build_data.py 生成,不要手改
 data/content.json       建筑卡片文字(简介、楼里有哪些系、开放时间),手填
+data/directory.json     系、学院办公室、老师办公室(楼 + 房间号),由下面两个脚本生成
+tools/fetch_directory.py  从 lamar.edu 各系 faculty 页和个人页抓办公室
+tools/build_directory.py  生成 directory.json(系和学院办公室在脚本里手列,带来源链接)
 tools/fetch_osm.py      从 OpenStreetMap 下载校园数据
 tools/build_data.py     生成 data/ 下的文件
 sw.js, manifest.webmanifest, icons/   PWA
@@ -100,3 +103,18 @@ python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/l
 ## 许可证
 
 代码 MIT。地图数据遵循 ODbL。
+
+## 系、办公室、房间号(2026-12-23 起,第一批:工学院)
+
+- 搜系名或缩写(ISE、ECE、dean)、老师姓名、"Cherry 2628" / "2628 cherry" / "Lucas rm 101" 都能找到。结果打开后导航到那栋楼,楼层从房间号首位推出来,页面上写明是推断。
+- 房间号不存一张表:输入"楼名 + 房间号"就现场生成,所以任何楼、任何房间都能搜;`#b=room-cherry-engineering-2628` 这样的链接也能分享。
+- 老师办公室只收个人页上写明了楼和房间号的(53 人里 30 个),去掉 4 位 emeritus,剩 26 人。没写的不猜,比如 "Office: C2621"、"Science and Technology Room 237"(OSM 里没有这个楼名)。
+- 每条都带 lamar.edu 来源链接和核对日期。更新:
+
+```
+python tools/fetch_directory.py ../../04_data/directory_raw_YYYY-MM-DD.json
+python tools/build_directory.py ../../04_data/directory_raw_YYYY-MM-DD.json
+```
+
+- ISE 系办:系主页写 Cherry 2612,faculty 页写 Cherry 2000;2026-12-23 确认是 2000。
+- 楼内具体位置(哪条走廊)需要 Facilities 的平面图,本子 v3.0 的内容。
