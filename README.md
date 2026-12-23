@@ -10,6 +10,7 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 - 搜索(建筑名、别名、楼号)和分类浏览(Academic / Engineering / Student life / Housing / Athletics / Parking / Food)。
 - 步行路线:任意两点之间,给出时间、距离和逐步转向提示;可以改起点(比如从停车场出发)。
 - 经停点(2026-12-23):路线预览里点 "Add a stop" 加最多 5 个经停点,可以上移、删除;每段单独算,下一段从上一段到达的那扇门出发。导航中走到经停点会播报 "Stop 1, …" 并接着给下一段的方向;偏离路线重算时只经过还没到的经停点。
+- 360 全景照片(2026-12-23):地图上青色 "360" 圆点,楼卡片里的 "360° photos";点开全屏看,手指拖动或双指缩放环顾,"Move phone to look" 用陀螺仪跟着手机转;底部显示当前朝向。深链接 `#pano=<id>`。目前 `data/panos.json` 是空的,等拍了照片再加。
 - 实时导航:GPS 跟随、顶部路牌式转向提示、语音播报、偏离 22 m 以上自动重算、到达判断、导航时屏幕常亮。
 - AR 指引:后摄像头画面上叠一个贴地箭头,指向前方约 15 m 的路线点;目的地在视野内时显示一个标签和距离。用手机罗盘,不需要 WebXR。
 - 无障碍选项:"Avoid stairs and unpaved shortcuts" 只走已画的路,避开台阶和草地直穿。
@@ -109,6 +110,28 @@ OSM 里整个校园只标了 1 个门,所以没标门的楼,路线终点是离�
 - Android Chrome:`deviceorientationabsolute` 算出的摄像头朝向(公式在 `js/ar.js` 的 `cameraHeading`)。
 - 校园里实际走一圈:GPS 在楼边的漂移、22 m 偏航阈值、12 m 到达阈值是否合适。
 - 经停点的到站判断(沿路线走到经停点前 12 m 内,或站在它的门口 12 m 内):只在模拟行走里测过;进楼办事后 GPS 漂移会不会让进度倒退,要真机看。
+
+## 360 全景照片(2026-12-23 起)
+
+查看器在 `js/pano.js`,自己写的 WebGL,不依赖外部库:全屏一个四边形,片元着色器把每个像素换成世界坐标里的视线方向,再去 2:1 等距柱状(equirectangular)图里取色。图的正中一列对着 `heading` 方位。图比手机的 `MAX_TEXTURE_SIZE` 大时先缩小再上传。陀螺仪模式用相对方向(`deviceorientation`),开启时保持当前看的方向不跳;iPhone 会先弹动作权限。
+
+**拍摄(Insta360 X6)。** X6 的 360 照片是 120MP、2:1、15520×7760([官方规格](https://www.insta360.com/us/specs/x6))。下面几条是本项目的建议,不是厂商要求:
+- 用三脚架或隐形自拍杆,镜头离地约 1.6 m(人眼高度),人走开或躲到机身正下方;拍照用手机 app 遥控或定时。
+- 选在路口、楼门口、大厅入口这类"站在这里该往哪走"的地方拍;室外避开正午顶光。
+- 站在拍摄点记下位置:手机 GPS 读数,或者事后在地图上定。楼边的 GPS 误差可能有十几米,最好事后核对。
+- 记下一个已知位置的地标(楼角、路灯、门),后面用来对朝向。
+- 在 Insta360 app 里导出时选 "360 photo"(整个球面),不要选 reframed(平面画面)。导出的文件应该是 2:1;app 导出能不能保持原始分辨率没查到官方说法,需要原图就把相机接电脑拷原始文件,用 Insta360 Studio 导出 equirectangular。
+
+**加进地图。** 需要 Pillow(`pip install pillow`)。
+```
+python tools/add_pano.py 照片.jpg --id cherry-front --heading 135 --caption "Cherry Engineering, main entrance"
+python tools/add_pano.py 照片.jpg --id cherry-front --align 4560 -94.07400 30.04165 --lng -94.07448 --lat 30.04165
+```
+- 脚本把图缩到 4096×2048(约 1–3 MB,手机都能显示),存为 `data/panos/<id>.jpg`,并写入 `data/panos.json`;同一个 id 再跑一次就是替换。
+- 位置和拍摄日期优先从 EXIF 读,`--lng --lat` 可以覆盖;不在校园 2.5 km 内会拒绝。
+- `--heading` 是图正中一列的罗盘方位。不知道的话用 `--align X 经度 纬度`:X 是地标在原图里的像素列,经纬度是地标的位置,脚本用拍摄点到地标的方位反推 heading。
+- 不给 `--building` 时,自动挂到 40 m 内最近的楼上,并打印出来,不对就手动指定。
+- 加完照片后把 `sw.js` 的 VERSION 改一下,再推送。
 
 ## 技术栈
 

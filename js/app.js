@@ -1,8 +1,9 @@
 // Lamar University campus map — main controller.
 import { dist, bearing, formatDist, walkMinutes, pointAlong } from './geo.js';
-import { WalkGraph, joinLegs, KIND } from './graph.js';
+import { WalkGraph, joinLegs, KIND, compassWord } from './graph.js';
 import { Locator, NavSession, voice } from './nav.js';
 import { ARView } from './ar.js';
+import { PanoViewer } from './pano.js';
 
 const CAMPUS_CENTER = [-94.0745, 30.0405];
 const ON_CAMPUS_M = 2500;          // farther than this from campus = treat as remote visitor
@@ -52,6 +53,7 @@ const S = {
 };
 const locator = new Locator();
 const ar = new ARView($('ar'));
+const pano = new PanoViewer($('pano'));
 let wakeLock = null;
 
 // ── map ─────────────────────────────────────────────────────────────────
@@ -98,7 +100,9 @@ const dataReady = Promise.all([
   loadJSON('data/content.json').catch(() => ({ buildings: {} })),
   loadJSON('data/directory.json').catch(() => ({ units: [], people: [] })),
   loadJSON('data/parking.json').catch(() => null),
-]).then(([buildings, pois, graph, campus, paths, content, directory, parking]) => {
+  loadJSON('data/panos.json').catch(() => ({ panos: [] })),
+]).then(([buildings, pois, graph, campus, paths, content, directory, parking, panos]) => {
+  S.panos = new Map((panos.panos || []).filter(x => x.id && x.file && Number.isFinite(x.lng) && Number.isFinite(x.lat)).map(x => [x.id, x]));
   // lots from the campus parking map replace OSM's unnamed parking points
   if (parking) pois.features = pois.features.filter(f => f.properties.cat !== 'parking');
   S.graph = new WalkGraph(graph);
@@ -259,6 +263,8 @@ map.on('load', async () => {
       l.points.map(p => ({ type: 'Feature', properties: { id: l.id, lot: l.lot, v: l.permits.some(s => s.startsWith('Visitor')) ? 1 : 0 },
         geometry: { type: 'Point', coordinates: p } }))) } });
   }
+  map.addSource('panos', { type: 'geojson', data: { type: 'FeatureCollection', features: [...S.panos.values()].map(x => ({
+    type: 'Feature', properties: { id: x.id }, geometry: { type: 'Point', coordinates: [x.lng, x.lat] } })) } });
   map.addSource('route', { type: 'geojson', data: emptyFC() });
   map.addSource('route-done', { type: 'geojson', data: emptyFC() });
   map.addSource('acc', { type: 'geojson', data: emptyFC() });
@@ -311,6 +317,12 @@ map.on('load', async () => {
     layout: { 'text-field': ['match', ['get', 'cat'], 'parking', 'P', 'food', 'F', 'bus', 'B', 'police', '!', 'bike', 'b', 'ev', 'EV', '•'],
       'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 9, 18, 13], 'text-allow-overlap': true },
     paint: { 'text-color': '#fff' } });
+  map.addLayer({ id: 'pano-pts', type: 'circle', source: 'panos', minzoom: 15.5,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15.5, 7, 18, 12], 'circle-color': '#0E6E78',
+      'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'pano-txt', type: 'symbol', source: 'panos', minzoom: 15.5,
+    layout: { 'text-field': '360', 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 6.5, 18, 9.5],
+      'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
   map.addLayer({ id: 'labels', type: 'symbol', source: 'labels', minzoom: 15.3,
     layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 15.3, 10.5, 18, 14], 'text-max-width': 7,
@@ -332,7 +344,12 @@ map.on('load', async () => {
     const p = e.features[0]?.properties;
     if (p?.id) onPlaceTap(p.id);
   });
-  for (const l of ['bldg-3d', 'pois', 'lot-pts']) {
+  map.on('click', 'pano-pts', e => {
+    if (S.session || EDIT) return;
+    const id = e.features[0]?.properties?.id;
+    if (id) openPano(id);
+  });
+  for (const l of ['bldg-3d', 'pois', 'lot-pts', 'pano-pts']) {
     map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
     map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
   }
@@ -524,6 +541,7 @@ function showPlace(id, { fly = true } = {}) {
       ${c.departments?.length ? `<div class="card"><h4>Inside</h4><ul>${c.departments.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
       ${insideCard(p)}
       ${p.kind === 'building' && S.parking ? (lots => lots.length ? `<div class="card"><h4>Visitor parking nearby</h4><div class="list">${lots.map(([d, l]) => resultRow(l, '').replace('</span></span></button>', ` · ${formatDist(d)}</span></span></button>`)).join('')}</div></div>` : '')(visitorLotsNear(p)) : ''}
+      ${panoCard(p)}
       ${c.hours ? `<div class="card"><h4>Hours</h4>${esc(c.hours)}</div>` : ''}
       ${p.alt ? `<p class="fine">Also known as: ${esc(p.alt)}</p>` : ''}
     </div>`, { expanded: false });
@@ -533,6 +551,45 @@ function showPlace(id, { fly = true } = {}) {
   }
   history.replaceState(null, '', `#b=${encodeURIComponent(id)}`);
 }
+
+// ── 360° photos ─────────────────────────────────────────────────────────
+function panoCard(b) {
+  const list = [...(S.panos?.values() || [])].filter(x => x.building === b.id);
+  if (!list.length) return '';
+  return `<div class="card"><h4>360° photos</h4><div class="list">${list.map(x => `
+    <button class="r" data-act="pano" data-pano="${esc(x.id)}"><span class="sw p360" style="background:#0E6E78">360</span>
+      <span><span class="n">${esc(x.caption || 'Panorama')}</span><span class="m">${x.taken ? `Taken ${esc(x.taken)}` : 'Look around this spot'}</span></span></button>`).join('')}</div></div>`;
+}
+let panoBackHash = '';
+async function openPano(id) {
+  const x = S.panos.get(id);
+  if (!x) return;
+  if (!pano.open) panoBackHash = location.hash;
+  $('pano-title').textContent = x.caption || 'Panorama';
+  const b = x.building && S.places.get(x.building);
+  $('pano-meta').textContent = [b?.name, x.taken && `Taken ${x.taken}`].filter(Boolean).join(' · ');
+  $('pano-gyro').classList.remove('on');
+  $('pano-gyro').hidden = !('DeviceOrientationEvent' in window);
+  history.replaceState(null, '', `#pano=${encodeURIComponent(id)}`);
+  try { await pano.show(x); } catch (err) { console.warn(err); }
+}
+function closePano() {
+  pano.close();
+  history.replaceState(null, '', panoBackHash || location.pathname);
+}
+$('pano-x').onclick = closePano;
+$('pano-gyro').onclick = async () => {
+  const btn = $('pano-gyro');
+  if (pano.gyro) { pano.stopGyro(); btn.classList.remove('on'); return; }
+  try { await pano.startGyro(); btn.classList.add('on'); } catch (err) { toast(err.message); }
+};
+$('pano').addEventListener('gyro-missing', () => { $('pano-gyro').classList.remove('on'); toast('This device has no motion sensor: drag to look around'); });
+$('pano').addEventListener('view', e => {
+  const h = e.detail.heading;
+  $('pano-needle').style.transform = `rotate(${-h}deg)`;
+  $('pano-facing').textContent = `Facing ${compassWord(h)}`;
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && pano.open) closePano(); });
 
 function insideCard(b) {
   const units = insideOf(b, ['dept', 'office']).sort((x, y) => x.name.localeCompare(y.name));
@@ -1138,6 +1195,7 @@ $('sheet-content').addEventListener('click', e => {
     case 'simulate': startNav({ simulate: true }); break;
     case 'close-route': S.dest = null; closeRoute(); if (S.selected) showPlace(S.selected.id, { fly: false }); break;
     case 'pick-origin': startPickOrigin(); break;
+    case 'pano': openPano(e.target.closest('[data-act]').dataset.pano); break;
     case 'add-stop': startPickStop(); break;
     case 'stop-rm': S.stops.splice(+e.target.closest('[data-act]').dataset.i, 1); planRoute(); break;
     case 'stop-up': { const i = +e.target.closest('[data-act]').dataset.i; [S.stops[i - 1], S.stops[i]] = [S.stops[i], S.stops[i - 1]]; planRoute(); break; }
@@ -1161,7 +1219,15 @@ $('btn-north').onclick = () => map.easeTo({ bearing: 0, duration: 500 });
 // ── deep links: #b=<id>, #to=<id>[&from=<id>][&via=<id>,<id>] ───────────────────────────
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  const b = h.get('b'), to = h.get('to'), from = h.get('from');
+  const b = h.get('b'), to = h.get('to'), from = h.get('from'), pn = h.get('pano');
+  if (pn && S.panos.has(pn)) {
+    const x = S.panos.get(pn);
+    if (x.building && S.places.has(x.building)) showPlace(x.building, { fly: false });   // sets #b=…, the hash to return to
+    else { homeSheet(); history.replaceState(null, '', location.pathname); }
+    map.jumpTo({ center: [x.lng, x.lat], zoom: 17.5 });
+    openPano(pn);
+    return;
+  }
   if (to && S.places.has(to)) {
     const p = S.places.get(to);
     S.stops = (h.get('via') || '').split(',').filter(Boolean).map(id => S.places.get(id))
@@ -1208,4 +1274,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 // expose for testing in the console
-window.__campus = { S, map, locator, startNav, directionsTo, planRoute };
+window.__campus = { S, map, locator, startNav, directionsTo, planRoute, pano, openPano };

@@ -90,6 +90,20 @@
   </div>
 </section>
 
+<!-- ── 360° photo ───────────────────────────────────────── -->
+<section id="pano" aria-label="360° photo">
+  <canvas></canvas>
+  <div class="pano-top">
+    <div><div class="pano-kicker">360° photo</div><div id="pano-title"></div><div id="pano-meta"></div></div>
+    <button id="pano-x" class="pano-x" aria-label="Close photo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="pano-msg" hidden></div>
+  <div class="pano-bottom">
+    <div class="pano-compass"><span class="rose"><i id="pano-needle"></i></span><span id="pano-facing"></span></div>
+    <button id="pano-gyro" class="pill-btn dark">Move phone to look</button>
+  </div>
+</section>
+
 <div id="toast" role="status"></div>
 
 <script type="module" src="js/app.js"></script>

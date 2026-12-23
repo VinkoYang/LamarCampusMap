@@ -1,0 +1,4 @@
+{
+ "about": "360-degree photos shown on the map. Add entries with tools/add_pano.py (see README). Fields: id, lng, lat, heading (compass bearing of the image centre, degrees from north), file (path from the site root), building (place id, optional), caption, taken (YYYY-MM-DD).",
+ "panos": []
+}
