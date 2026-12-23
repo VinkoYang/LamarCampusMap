@@ -130,3 +130,11 @@ python tools/build_directory.py ../../04_data/directory_raw_YYYY-MM-DD.json
 
 - ISE 系办:系主页写 Cherry 2612,faculty 页写 Cherry 2000;2026-12-23 确认是 2000。
 - 楼内具体位置(哪条走廊)需要 Facilities 的平面图,本子 v3.0 的内容。
+
+## 停车场和官方楼名(2026-12-23)
+
+- `tools/build_parking.py` 生成 `data/parking.json`:57 个停车场,每个都带停车类型。类型按 2026–27 版 LU Building & Parking Map 的图例照抄;图例没列、但图上涂成绿色的停车场标为 All permit;A-1、H-8、T-4 在图上没有颜色,标"图上没标类型"。
+- 停车场的位置:2026–27 版 PDF 没有文字层,2024–25 版有,而且两版是同一张底图。所以用 2024–25 版里楼号的位置做控制点做局部拟合,把停车场标签放到地图上。留一法误差中位约 15 m,80% 的点在 26 m 以内。只有一个标签落进 OSM 停车场轮廓时才挂上轮廓,其他的标为近似位置。
+- 楼名:OSM 里有几栋楼名字过时或没名字,在 `build_data.py` 的 `NAME_FIX` 里改了。OSM 的 "Visitor Center" 其实是 Boomtown 博物馆的;OSM 的 "Human Resources" 是 Evans Welcome Center(招生处),所以默认起点改成了 Welcome Center。另外补了 Reaud、Dade Phelan(原 CICE)、Planning & Construction 三栋楼的名字。
+- `data/content.json`:48 栋楼按 2026–27 版图例填了官方名、楼号和楼里的单位。地图上的标注仍用简短的 OSM 名。
+- 两版 PDF 都存在 `04_data/`。新学年出新地图时:更新 LEGEND、COLOR_ALL_PERMIT、EXTRA_LABELS,再重新跑这个脚本。

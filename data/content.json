@@ -1,21 +1,29 @@
 {
- "_readme": "Text shown on each building's card. Fill desc / departments / hours only with information checked against lamar.edu. Keys are building ids from data/buildings.geojson; 'name' is for reference only. Leave a field empty to hide it.",
+ "_readme": "Per building: display_name (official name), ref (building number on the campus map), departments (units in the building), aliases, desc, hours. Fill only with information from lamar.edu. Names, numbers and units of the entries with a \"source\" come from the 2026-2027 Building & Parking Map legend (checked 2026-12-23).",
  "buildings": {
   "archer-building": {
    "name": "Archer Building",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "O.B. Archer Physics Building",
+   "aliases": [
+    "Archer Building"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "55",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "art": {
    "name": "Art",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Art & Design Building",
+   "aliases": [
+    "Art"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "69",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "art-house": {
    "name": "Art House",
@@ -23,7 +31,9 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "63",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "baptist-student-center": {
    "name": "Baptist Student Center",
@@ -31,71 +41,118 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "39",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "barnes-noble-at-lamar-university": {
    "name": "Barnes & Noble at Lamar University",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Barnes & Noble Bookstore",
+   "aliases": [
+    "Barnes & Noble at Lamar University"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "56",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "brooks-shivers-dining-hall": {
    "name": "Brooks–Shivers Dining Hall",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Brooks-Shivers Dining Hall",
+   "aliases": [
+    "Brooks–Shivers Dining Hall"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "38",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "campbell-hall-cardinal-village-iv": {
    "name": "Campbell Hall (Cardinal Village IV)",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Campbell Hall",
+   "aliases": [
+    "Campbell Hall (Cardinal Village IV)"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "17",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "carl-parker-building": {
    "name": "Carl Parker Building",
    "display_name": "",
    "aliases": [],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Digital Learning Center",
+    "Post Office",
+    "University Press",
+    "Undergraduate Advising Center"
+   ],
+   "hours": "",
+   "ref": "51",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "chemistry": {
    "name": "Chemistry",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Chemistry Building",
+   "aliases": [
+    "Chemistry"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "61",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "cherry-engineering": {
    "name": "Cherry Engineering",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Lloyd B. Cherry Engineering Building",
+   "aliases": [
+    "Cherry Engineering"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Charles & Eleanor Garrett Engineering Center",
+    "Engineering Research Center",
+    "Center for Advances in Port Management",
+    "Center for Midstream Management & Science",
+    "Center for Resiliency"
+   ],
+   "hours": "",
+   "ref": "29",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "combs-hall-cardinal-village-iii": {
    "name": "Combs Hall (Cardinal Village III)",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Combs Hall",
+   "aliases": [
+    "Combs Hall (Cardinal Village III)"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Housing & Residence Life Central Office"
+   ],
+   "hours": "",
+   "ref": "41",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "communication": {
    "name": "Communication",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Communication Building",
+   "aliases": [
+    "Communication"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Accessibility Resource Center"
+   ],
+   "hours": "",
+   "ref": "48",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "custodial-services": {
    "name": "Custodial Services",
@@ -107,11 +164,15 @@
   },
   "dauphin-athletic-complex": {
    "name": "Dauphin Athletic Complex",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Dauphin Athletics Complex",
+   "aliases": [
+    "Dauphin Athletic Complex"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "76",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "dishman-art-museum": {
    "name": "Dishman Art Museum",
@@ -119,7 +180,9 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "70",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "early-childhood-development-center": {
    "name": "Early Childhood Development Center",
@@ -131,11 +194,15 @@
   },
   "education": {
    "name": "Education",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Education Building",
+   "aliases": [
+    "Education"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "24",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "engineering-research-center": {
    "name": "Engineering Research Center",
@@ -147,67 +214,92 @@
   },
   "family-consumer-sciences": {
    "name": "Family & Consumer Sciences",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Nutrition, Hospitality and Human Services Building",
+   "aliases": [
+    "Family & Consumer Sciences"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "36",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "gentry-hall-cardinal-village-i": {
    "name": "Gentry Hall (Cardinal Village I)",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Gentry Hall",
+   "aliases": [
+    "Gentry Hall (Cardinal Village I)"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "27",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "geology": {
    "name": "Geology",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Geology Building",
+   "aliases": [
+    "Geology"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "58",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "h-c-galloway-college-of-business": {
    "name": "H. C. Galloway College of Business",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "H.C. Galloway Building",
+   "aliases": [
+    "H. C. Galloway College of Business"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Center for Career & Professional Development",
+    "College of Business"
+   ],
+   "hours": "",
+   "ref": "54",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "hayes-biology": {
    "name": "Hayes Biology",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Edwin S. Hayes Building",
+   "aliases": [
+    "Hayes Biology"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Biology"
+   ],
+   "hours": "",
+   "ref": "66",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "health-human-performance-complex-building-a": {
    "name": "Health & Human Performance Complex, Building A",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Health & Kinesiology Building",
+   "aliases": [
+    "Health & Human Performance Complex, Building A"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "62",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "health-human-performance-complex-building-b": {
    "name": "Health & Human Performance Complex, Building B",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Dance Annex",
+   "aliases": [
+    "Health & Human Performance Complex, Building B"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
-  },
-  "human-resources": {
-   "name": "Human Resources",
-   "display_name": "",
-   "aliases": [],
-   "desc": "",
-   "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "64",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "human-resources-annex": {
    "name": "Human Resources Annex",
@@ -223,15 +315,21 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "22",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "james-m-jimmy-simmons-music-building": {
    "name": "James M. \"Jimmy\" Simmons Music Building",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Susan & Jimmy Simmons Music Building",
+   "aliases": [
+    "James M. \"Jimmy\" Simmons Music Building"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "67",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "john-gray-center-a": {
    "name": "John Gray Center A",
@@ -259,75 +357,120 @@
   },
   "lamar-university-shipping-and-receiving": {
    "name": "Lamar University Shipping and Receiving",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Shipping & Receiving",
+   "aliases": [
+    "Lamar University Shipping and Receiving"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "73",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "lucas-engineering": {
    "name": "Lucas Engineering",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Lucas Engineering Building",
+   "aliases": [
+    "Lucas Engineering"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "35",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "maes": {
    "name": "Maes",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Thomas M. Maes II Building",
+   "aliases": [
+    "Maes"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "23",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "mamie-mcfaddin-ward": {
    "name": "Mamie McFaddin Ward",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "McFaddin Ward Health Science Building",
+   "aliases": [
+    "Mamie McFaddin Ward"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "71",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "mary-john-gray-library": {
    "name": "Mary & John Gray Library",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Mary and John Gray Library",
+   "aliases": [
+    "Mary & John Gray Library"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "IT Help Desk",
+    "STAR Services",
+    "Starbucks",
+    "Writing Center"
+   ],
+   "hours": "",
+   "ref": "37",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "monroe-hall-cardinal-village-v": {
    "name": "Monroe Hall (Cardinal Village V)",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Monroe Hall",
+   "aliases": [
+    "Monroe Hall (Cardinal Village V)"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Papa Johns Pizza - Convenience Store"
+   ],
+   "hours": "",
+   "ref": "19",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "montagne-center": {
    "name": "Montagne Center",
    "display_name": "",
    "aliases": [],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Neches Arena"
+   ],
+   "hours": "",
+   "ref": "74",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "morris-hall-cardinal-village-ii": {
    "name": "Morris Hall (Cardinal Village II)",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Morris Hall",
+   "aliases": [
+    "Morris Hall (Cardinal Village II)"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "25",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "plummer": {
    "name": "Plummer",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Otho Plummer Building",
+   "aliases": [
+    "Plummer"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Finance & Contracts"
+   ],
+   "hours": "",
+   "ref": "34",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "president-s-house": {
    "name": "President's House",
@@ -351,47 +494,77 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "60",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "setzer-student-center": {
    "name": "Setzer Student Center",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Richard W. Setzer Student Center",
+   "aliases": [
+    "Setzer Student Center"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "Barnes & Noble Bookstore",
+    "Marketplace",
+    "Chick-fil-A",
+    "Panda Express",
+    "Crave"
+   ],
+   "hours": "",
+   "ref": "57",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "sheila-umphrey-recreational-sports-center": {
    "name": "Sheila Umphrey Recreational Sports Center",
    "display_name": "",
    "aliases": [],
    "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "McDonald Gym",
+    "Student Health Center",
+    "The Patio"
+   ],
+   "hours": "",
+   "ref": "47",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "social-behavioral-sciences": {
    "name": "Social & Behavioral Sciences",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Social & Behavioral Sciences Building",
+   "aliases": [
+    "Social & Behavioral Sciences"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "59",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "speech-and-hearing": {
    "name": "Speech and Hearing",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Speech & Hearing Sciences Building",
+   "aliases": [
+    "Speech and Hearing"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "21",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "texas-success-initiative-developmental-studies": {
    "name": "Texas Success Initiative/Developmental  Studies",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Texas Academy of Leadership in the Humanities",
+   "aliases": [
+    "Texas Success Initiative/Developmental  Studies"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "28",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "theater-arts": {
    "name": "Theater Arts",
@@ -403,27 +576,31 @@
   },
   "university-police": {
    "name": "University Police",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Lamar Police Department",
+   "aliases": [
+    "University Police"
+   ],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "50",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "university-theatre-kvlu": {
    "name": "University Theatre/KVLU",
-   "display_name": "",
-   "aliases": [],
+   "display_name": "Theatre Arts Building",
+   "aliases": [
+    "University Theatre/KVLU"
+   ],
    "desc": "",
-   "departments": [],
-   "hours": ""
-  },
-  "visitor-center": {
-   "name": "Visitor Center",
-   "display_name": "",
-   "aliases": [],
-   "desc": "",
-   "departments": [],
-   "hours": ""
+   "departments": [
+    "KVLU Public Radio",
+    "Studio Theatre",
+    "University Theatre"
+   ],
+   "hours": "",
+   "ref": "68",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "wesley-foundation-methodist-center": {
    "name": "Wesley Foundation Methodist Center",
@@ -431,15 +608,93 @@
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "40",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   },
   "wimberly": {
    "name": "Wimberly",
+   "display_name": "G.A. Wimberly Sr. Student Services Building",
+   "aliases": [
+    "Wimberly"
+   ],
+   "desc": "",
+   "departments": [
+    "Cashier",
+    "Parking",
+    "Financial Aid & Scholarships",
+    "Photo ID",
+    "Graduate Studies",
+    "International Student Services"
+   ],
+   "hours": "",
+   "ref": "53",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
+  },
+  "nancy-and-ken-evans-welcome-center": {
+   "name": "Nancy and Ken Evans Welcome Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [
+    "Admissions",
+    "Campus Tours"
+   ],
+   "hours": "",
+   "ref": "4",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
+  },
+  "spindletop-gladys-city-boomtown-museum-visitor-center": {
+   "name": "Spindletop-Gladys City Boomtown Museum Visitor Center",
+   "display_name": "Spindletop Boomtown Museum",
+   "aliases": [
+    "Spindletop-Gladys City Boomtown Museum Visitor Center"
+   ],
+   "desc": "",
+   "departments": [
+    "Boomtown Bar & Grill",
+    "The Pavilion at Boomtown Square"
+   ],
+   "hours": "",
+   "ref": "12",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
+  },
+  "wayne-a-reaud-building": {
+   "name": "Wayne A. Reaud Building",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [
+    "Administration",
+    "Reaud Honors College"
+   ],
+   "hours": "",
+   "ref": "1",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
+  },
+  "dade-phelan-building": {
+   "name": "Dade Phelan Building",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [
+    "Office of the Ombudsman",
+    "Small Business Development Center",
+    "Title IX Office"
+   ],
+   "hours": "",
+   "ref": "2",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
+  },
+  "planning-construction": {
+   "name": "Planning & Construction",
    "display_name": "",
    "aliases": [],
    "desc": "",
    "departments": [],
-   "hours": ""
+   "hours": "",
+   "ref": "3",
+   "source": "LU Building & Parking Map 2026-2027 (lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf)"
   }
  }
 }

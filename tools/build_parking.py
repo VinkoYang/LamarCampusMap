@@ -1,6 +1,12 @@
 """Build data/parking.json: Lamar parking lots with their permit rules.
 
-Source: "LU Building & Parking Map 2024-2025" (lamar.edu, PDF with a text layer).
+Sources (both on lamar.edu, same base drawing):
+  - "LU Building & Parking Map 2026-2027": current permit rules (LEGEND below,
+    copied from its legend) and lot colours (COLOR_ALL_PERMIT). Its text is
+    outlined, so it has no text layer.
+  - "LU Building & Parking Map 2024-2025": has a text layer, so it gives the
+    page position of every lot and building-number label. Lots new in
+    2026-27 are added by hand in EXTRA_LABELS (measured on the rendered page).
 The PDF is a drawn map, not a survey, so lot positions are found like this:
   1. read every text label and its position on the page (pypdf);
   2. building-number labels whose building we already have (by name) are
@@ -20,8 +26,10 @@ import pypdf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), 'data', 'parking.json')
-MAP_NAME = 'LU Building & Parking Map 2024-2025'
-MAP_URL = 'https://www.lamar.edu/_files/documents/finance-operations/2024-2025-parking-map.pdf'
+MAP_NAME = 'LU Building & Parking Map 2026-2027'
+MAP_URL = 'https://www.lamar.edu/_files/documents/finance-operations/lu-building-and-parking-map-26-27.pdf'
+# lots printed only on the 2026-27 map: page position (PDF points, y up) of the label
+EXTRA_LABELS = {'F-8': (352.0, 760.0)}
 
 # building number on the map -> building id in data/buildings.geojson (matched by name)
 NUM = {'29': 'cherry-engineering', '35': 'lucas-engineering', '23': 'maes', '37': 'mary-john-gray-library', '57': 'setzer-student-center',
@@ -35,16 +43,20 @@ NUM = {'29': 'cherry-engineering', '35': 'lucas-engineering', '23': 'maes', '37'
        '19': 'monroe-hall-cardinal-village-v', '25': 'morris-hall-cardinal-village-ii', '27': 'gentry-hall-cardinal-village-i',
        '68': 'theater-arts'}
 
-# "LAMAR UNIVERSITY PARKING LEGEND" of the 2024-2025 map, as written there
+# "LAMAR UNIVERSITY PARKING LEGEND" of the 2026-2027 map, as written there
 LEGEND = {
     'employee': ('Employee permit: faculty, administration, full-time staff',
-                 'A-4 A-6 C-1 D-4 D-7 F-3 F-7 G-2 G-3 G-6 G-9 H-6 H-7 J-5'),
+                 'A-4 A-6 C-1 D-4 D-7 F-3 F-7 F-8 G-2 G-3 G-6 G-9 H-6 H-7 J-5 J-7'),
     'gated': ('Gated employee parking', 'A-3 C-5 D-5 D-8 E-1 E-2 E-3 E-5 F-4 G-1 G-4 G-5 G-8'),
     'visitor': ('Visitor parking 7 AM–5 PM', 'C-3 E-2 E-4 F-3 F-6 F-7 G-3 G-7 G-9 H-1 H-3 H-4 H-5 H-6 H-7'),
     'temporary': ('Temporary all-permit parking', 'T-1 T-2 T-3 T-5 T-6 T-7 T-8 T-9 T-10'),
     'motorcycle': ('Motorcycle parking', 'C-1 C-3 E-4 F-3 F-4 F-5 H-3'),
     'ev': ('Electric car charging (4-hour limit)', 'A-5 D-4'),
 }
+# lots the legend does not list but that are drawn in the "All Permit Parking /
+# No Letter Permit" green on the 2026-27 map (colour sampled around each label)
+COLOR_ALL_PERMIT = 'A-2 A-5 C-2 C-4 D-1 D-2 F-1 F-2 H-2 J-4 J-6'.split()
+ALL_PERMIT = 'All permit parking (no letter permit needed)'
 LOT_NOTES = {
     'C-1': 'All permits after 12 noon only; senior permits 7 AM–12 PM.',
     'D-1': 'Compact cars only.',
@@ -108,6 +120,8 @@ def main(pdf, osm_raw):
         m = LOT_RE.fullmatch(s)
         if m:
             lots.setdefault(f'{m.group(1)}-{int(m.group(2))}', []).append(local_fit(x, y, ctrl))
+    for k, (x, y) in EXTRA_LABELS.items():
+        lots.setdefault(k, []).append(local_fit(x, y, ctrl))
     for k in lots:           # the same label printed twice in one spot
         pts = []
         for p in lots[k]:
@@ -134,6 +148,8 @@ def main(pdf, osm_raw):
     out = []
     for k in sorted(lots, key=lambda s: (s[0], int(s.split('-')[1]))):
         permits = [label for label, ls in LEGEND.values() if k in ls.split()]
+        if k in COLOR_ALL_PERMIT:
+            permits.insert(0, ALL_PERMIT)
         rings = [polys[i]['ring'] for i in lot_poly.get(k, [])]
         out.append({'id': 'lot-' + k.lower(), 'lot': k, 'points': lots[k], 'rings': rings, 'approx': not rings,
                     'permits': permits, 'note': LOT_NOTES.get(k, '')})

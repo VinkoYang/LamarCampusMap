@@ -1,11 +1,11 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v2.3-2026-12-23';
+const VERSION = 'v2.4-2026-12-23';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js',
   'data/buildings.geojson', 'data/pois.geojson', 'data/graph.json', 'data/campus.geojson',
-  'data/paths.geojson', 'data/content.json', 'data/directory.json', 'icons/icon-192.png',
+  'data/paths.geojson', 'data/content.json', 'data/directory.json', 'data/parking.json', 'icons/icon-192.png',
 ];
 const RUNTIME = 'runtime-' + VERSION;
 const MAX_RUNTIME = 1500;

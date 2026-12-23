@@ -65,7 +65,7 @@ NAME_FIX = {
     'way/259834307': ('Nancy and Ken Evans Welcome Center', 'Welcome Center; Admissions; Campus Tours; Visitor Center'),  # OSM: "Human Resources" (map #4; HR is #33 elsewhere)
     'way/259861461': ('Spindletop-Gladys City Boomtown Museum Visitor Center', 'Boomtown Museum; Gladys City'),           # OSM: "Visitor Center" (map #12)
     'way/866857042': ('Wayne A. Reaud Building', 'Reaud; Administration; Reaud Honors College'),                          # unnamed (map #1)
-    'way/1453142650': ('Center for Innovation, Commercialization & Entrepreneurship', 'CICE; Title IX Office; Ombudsman'),  # unnamed (map #2)
+    'way/1453142650': ('Dade Phelan Building', 'CICE; Center for Innovation, Commercialization & Entrepreneurship'),           # unnamed (map #2; CICE on the 2024-25 map)
     'way/1453142652': ('Planning & Construction', ''),                                                                      # unnamed (map #3)
 }
 DOOR_SNAP_M = 10      # a hand-marked door must be this close to a building wall

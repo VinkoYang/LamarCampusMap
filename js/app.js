@@ -95,8 +95,9 @@ const dataReady = Promise.all([
     const p = f.properties;
     const c = S.content[p.id] || {};
     S.places.set(p.id, {
-      id: p.id, kind: 'building', name: c.display_name || p.name || 'Campus building', named: !!p.name,
-      cat: c.cat || p.cat, center: [p.cx, p.cy], ref: p.ref, levels: p.levels, addr: p.addr,
+      id: p.id, kind: 'building', name: c.display_name || p.name || 'Campus building', named: !!(c.display_name || p.name),
+      short: shortName(p.name || c.display_name || ''),     // map-label name, used in compact rows ("Cherry Engineering 2628")
+      cat: c.cat || p.cat, center: [p.cx, p.cy], ref: c.ref || p.ref, levels: p.levels, addr: p.addr,
       alt: [p.alt, ...(c.aliases || [])].filter(Boolean).join('; '), osm: p.osm,
       access: S.graph.access[p.id] || [], content: c,
     });
@@ -172,7 +173,7 @@ function insideOf(b, kinds) { return [...S.places.values()].filter(p => p.buildi
 function roomPlace(b, room) {
   room = room.toUpperCase();
   const id = `room-${b.id}-${room.toLowerCase()}`;
-  if (!S.places.has(id)) S.places.set(id, insidePlace(b, { id, kind: 'room', name: `${shortName(b.name)} ${room}`, room, named: false }));
+  if (!S.places.has(id)) S.places.set(id, insidePlace(b, { id, kind: 'room', name: `${b.short} ${room}`, room, named: false }));
   return S.places.get(id);
 }
 function parseRoom(t) {
@@ -986,7 +987,7 @@ function resultRow(p, text) {
   }
   if (p.building) {
     sw = { dept: 'D', office: 'O', room: '#', person: p.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('') }[p.kind];
-    const at = `${shortName(p.building.name)}${p.room ? ` ${p.room}` : ''}`;
+    const at = `${p.building.short}${p.room ? ` ${p.room}` : ''}`;
     sub = p.kind === 'person' ? `${p.dept} · ${at}` : p.kind === 'room' ? `Room in ${p.building.name}` : at;
   }
   return `<button class="r" role="option" data-id="${esc(p.id)}"><span class="sw" style="background:${cat.color}">${esc(sw)}</span>
