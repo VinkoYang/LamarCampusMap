@@ -41,6 +41,8 @@ UNITS = [
 EMERITUS = re.compile(r'emerit|retired', re.I)
 # titled emeritus on the department list pages (2026-12-23) even where the profile page is not
 EMERITUS_NAMES = {'Hsing-Wei Chu', 'Robert Yuan', 'Harley Myler', 'T.C. Ho'}
+# profile room known to be out of date (told by ISE faculty, 2026-12-23); current office unknown
+STALE_NAMES = {'Ajit Patki'}
 
 
 def slug(s):
@@ -63,7 +65,7 @@ def main(raw_path, out='data/directory.json'):
         if 'name' not in p or not p['office']:
             continue
         name = clean_name(p['name'])
-        if EMERITUS.search(p.get('title') or '') or name in EMERITUS_NAMES:
+        if EMERITUS.search(p.get('title') or '') or name in EMERITUS_NAMES or name in STALE_NAMES:
             skipped.append(name); continue
         people.append({'id': 'f-' + slug(name), 'name': name, 'dept': p['dept'],
                        'building': p['office']['building'], 'room': p['office']['room'],

@@ -108,7 +108,7 @@ python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/l
 
 - 搜系名或缩写(ISE、ECE、dean)、老师姓名、"Cherry 2628" / "2628 cherry" / "Lucas rm 101" 都能找到。结果打开后导航到那栋楼,楼层从房间号首位推出来,页面上写明是推断。
 - 房间号不存一张表:输入"楼名 + 房间号"就现场生成,所以任何楼、任何房间都能搜;`#b=room-cherry-engineering-2628` 这样的链接也能分享。
-- 老师办公室只收个人页上写明了楼和房间号的(53 人里 30 个),去掉 4 位 emeritus,剩 26 人。没写的不猜,比如 "Office: C2621"、"Science and Technology Room 237"(OSM 里没有这个楼名)。
+- 老师办公室只收个人页上写明了楼和房间号的(53 人里 30 个),去掉 4 位 emeritus,再去掉页面已过时的 Ajit Patki(2026-12-23 告知,现办公室不明;在 `build_directory.py` 的 STALE_NAMES),剩 25 人。没写的不猜,比如 "Office: C2621"、"Science and Technology Room 237"(OSM 里没有这个楼名)。
 - 每条都带 lamar.edu 来源链接和核对日期。更新:
 
 ```
