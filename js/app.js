@@ -1,6 +1,6 @@
 // Lamar University campus map — main controller.
 import { dist, bearing, formatDist, walkMinutes, pointAlong } from './geo.js';
-import { WalkGraph, buildManeuvers, KIND } from './graph.js';
+import { WalkGraph, joinLegs, KIND } from './graph.js';
 import { Locator, NavSession, voice } from './nav.js';
 import { ARView } from './ar.js';
 
@@ -46,6 +46,8 @@ const S = {
   stepFree: localStorage.getItem('stepFree') === '1',
   session: null,
   pickingOrigin: false,
+  stops: [],               // places to pass through on the way, in order
+  pickingStop: false,
   is3D: true,
 };
 const locator = new Locator();
@@ -72,6 +74,17 @@ const destEl = document.createElement('div'); destEl.className = 'dest-pin';
 const destMarker = new maplibregl.Marker({ element: destEl });
 const startEl = document.createElement('div'); startEl.className = 'start-pin';
 const startMarker = new maplibregl.Marker({ element: startEl });
+let stopMarkers = [];
+function setStopMarkers(stops = []) {
+  stopMarkers.forEach(m => m.remove());
+  stopMarkers = stops.map(st => {
+    const el = document.createElement('div');
+    el.className = 'stop-pin';
+    el.textContent = st.idx + 1;
+    return new maplibregl.Marker({ element: el }).setLngLat(st.door).addTo(map);
+  });
+}
+const MAX_STOPS = 5;
 
 async function loadJSON(url) {
   const r = await fetch(url);
@@ -461,7 +474,7 @@ function setMode(m) {
 function homeSheet() {
   setMode('browse');
   highlight(null);
-  destMarker.remove(); startMarker.remove();
+  destMarker.remove(); startMarker.remove(); setStopMarkers();
   setSheet(`
     <div class="kicker">Beaumont, Texas</div>
     <div class="title">Lamar University<br>Campus Map</div>
@@ -477,6 +490,7 @@ function homeSheet() {
 // ── place detail ────────────────────────────────────────────────────────
 function onPlaceTap(id) {
   if (S.pickingOrigin) { chooseOrigin(id); return; }
+  if (S.pickingStop) { chooseStop(id); return; }
   showPlace(id);
 }
 
@@ -626,18 +640,39 @@ function doorOf(p) {
   return p.center;
 }
 
+// Walk from `from` through `stops` to `dest`, one leg per stop. Each leg
+// after the first leaves from the door the previous leg arrived at.
+// `first` = index of stops[0] in S.stops (for numbering after a reroute).
+function routeVia(from, stops, dest, first = 0) {
+  const legs = [];
+  let start = from;
+  for (const t of [...stops, dest]) {
+    const r = S.graph.route(start, t.access, { stepFree: S.stepFree });
+    if (!r) return null;
+    legs.push({ route: r, name: t.name });
+    const end = r.coords[r.coords.length - 1];
+    const door = t.access.reduce((b, a) => dist([a[1], a[2]], end) < dist([b[1], b[2]], end) ? a : b);
+    start = dist([door[1], door[2]], end) < 2 ? [door] : t.access;
+  }
+  return joinLegs(legs, first);
+}
+
 function planRoute() {
   const p = S.dest;
   const from = S.origin.kind === 'place' && S.origin.place.access?.length ? S.origin.place.access : S.origin.lngLat;
-  const route = S.graph.route(from, p.access, { stepFree: S.stepFree });
-  if (!route) { toast('No walking route found'); return; }
-  S.route = route;
-  S.maneuvers = buildManeuvers(route, p.name);
+  const res = routeVia(from, S.stops, p);
+  if (!res) {
+    toast(S.stops.length ? 'No walking route through these stops' : 'No walking route found');
+    if (S.stops.length && S.route) { S.stops.pop(); planRoute(); }
+    return;
+  }
+  const route = S.route = res.route;
+  S.maneuvers = res.maneuvers;
   previewSheet();
   drawRoute(route);
   const b = route.coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(route.coords[0], route.coords[0]));
   map.fitBounds(b, { padding: sheetPadding(), maxZoom: 18, pitch: S.is3D ? 40 : 0, duration: 900 });
-  history.replaceState(null, '', `#to=${encodeURIComponent(p.id)}${S.origin.kind === 'place' && !S.origin.auto ? `&from=${encodeURIComponent(S.origin.place.id)}` : ''}`);
+  history.replaceState(null, '', `#to=${encodeURIComponent(p.id)}${S.origin.kind === 'place' && !S.origin.auto ? `&from=${encodeURIComponent(S.origin.place.id)}` : ''}${S.stops.length ? `&via=${S.stops.map(x => encodeURIComponent(x.id)).join(',')}` : ''}`);
 }
 
 function drawRoute(route, along = 0) {
@@ -646,6 +681,7 @@ function drawRoute(route, along = 0) {
   map.getSource('route-done')?.setData(along > 0 ? line(sliceTo(route, along)) : emptyFC());
   destMarker.setLngLat(route.coords[route.coords.length - 1]).addTo(map);
   if (S.origin?.kind === 'place' && !S.session) startMarker.setLngLat(route.coords[0]).addTo(map); else startMarker.remove();
+  setStopMarkers((route.stops || []).filter(st => !st.reached));
 }
 function line(coords) { return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }; }
 function sliceFrom(route, s) {
@@ -672,12 +708,19 @@ function previewSheet() {
   else if (o.auto) notes.push(`Location is off or unavailable, so this route starts at the ${esc(o.label)}.`);
   if (openM > 40 && !S.stepFree) notes.push(`About ${formatDist(openM)} of this route crosses open ground (lawns, plazas, parking lots) where no walkway is mapped. To stay on mapped paths, turn on <b>Avoid stairs and unpaved shortcuts</b> below.`);
   if (o.kind === 'me' && r.snapDist > 60) notes.push(`You are ${formatDist(r.snapDist)} from the nearest mapped walkway; the first part of the route is a straight line.`);
+  const nStops = S.stops.length;
+  const legDist = (i) => (i < nStops ? r.stops[i].at : r.length) - (i > 0 ? r.stops[i - 1].at : 0);
+  const stopRows = S.stops.map((st, i) => `
+      <div class="leg stop"><span class="pt num">${i + 1}</span><span><span class="lbl">Stop ${i + 1} · ${walkMinutes(legDist(i))} min</span><br><span class="val">${esc(st.name)}</span></span>
+        ${i > 0 ? `<button class="mini" data-act="stop-up" data-i="${i}" aria-label="Move stop ${i + 1} earlier"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>` : ''}
+        <button class="mini" data-act="stop-rm" data-i="${i}" aria-label="Remove stop ${i + 1}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
   setSheet(`
-    <div class="big"><b>${walkMinutes(r.length)} min</b><span>${formatDist(r.length)} walk${stairs ? ' · includes stairs' : ''}</span></div>
+    <div class="big"><b>${walkMinutes(r.length)} min</b><span>${formatDist(r.length)} walk${nStops ? ` · ${nStops} stop${nStops > 1 ? 's' : ''}` : ''}${stairs ? ' · includes stairs' : ''}</span></div>
     <div class="legs">
-      <button class="leg" data-act="pick-origin"><span class="pt"></span><span><span class="lbl">From</span><br><span class="val">${esc(o.label)}</span></span><span class="chg">Change</span></button>
-      <div class="leg"><span class="pt end"></span><span><span class="lbl">To</span><br><span class="val">${esc(S.dest.name)}</span></span></div>
+      <button class="leg" data-act="pick-origin"><span class="pt"></span><span><span class="lbl">From</span><br><span class="val">${esc(o.label)}</span></span><span class="chg">Change</span></button>${stopRows}
+      <div class="leg"><span class="pt end"></span><span><span class="lbl">To${nStops ? ` · ${walkMinutes(legDist(nStops))} min` : ''}</span><br><span class="val">${esc(S.dest.name)}</span></span></div>
     </div>
+    ${nStops < MAX_STOPS ? `<button class="addstop" data-act="add-stop"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a stop</button>` : ''}
     <div class="actions">
       ${o.kind === 'me' ? `<button class="btn pri" data-act="start"><svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Start</button>`
                         : `<button class="btn go" data-act="simulate"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>Preview walk</button>`}
@@ -696,16 +739,17 @@ function previewSheet() {
 
 function closeRoute() {
   stopNav(false);
-  S.route = null; S.origin = null;
+  S.route = null; S.origin = null; S.stops = [];
   map.getSource('route')?.setData(emptyFC());
   map.getSource('route-done')?.setData(emptyFC());
-  destMarker.remove(); startMarker.remove();
+  destMarker.remove(); startMarker.remove(); setStopMarkers();
   if (S.dest) showPlace(S.dest.id, { fly: false }); else homeSheet();
 }
 
 // choose a different starting point
 function startPickOrigin() {
   S.pickingOrigin = true;
+  $('picking-text').textContent = 'Choose a starting point';
   $('picking').hidden = false;
   setMode('browse');
   sheet.classList.add('hide'); syncSheetHeight();
@@ -726,18 +770,38 @@ function chooseOrigin(id) {
   planRoute();
 }
 
+// add a stop on the way
+function startPickStop() {
+  S.pickingStop = true;
+  $('picking-text').textContent = `Choose stop ${S.stops.length + 1}`;
+  $('picking').hidden = false;
+  setMode('browse');
+  sheet.classList.add('hide'); syncSheetHeight();
+  openResults('');
+  $('q').focus();
+}
+function chooseStop(id) {
+  S.pickingStop = false;
+  $('picking').hidden = true;
+  closeResults();
+  const p = S.places.get(id);
+  if (!p?.access?.length) toast(p ? `No walking route to ${p.name}` : 'Not found');
+  else if (p === S.dest || S.stops.includes(p)) toast(`${p.name} is already on this route`);
+  else { S.stops.push(p); planRoute(); return; }
+  setMode('preview'); previewSheet();
+}
+
 // ── live navigation ─────────────────────────────────────────────────────
 function startNav({ simulate = false } = {}) {
   const dest = S.dest;
-  const reroute = (from) => {
-    const route = S.graph.route(from, dest.access, { stepFree: S.stepFree });
-    return route ? { route, maneuvers: buildManeuvers(route, dest.name) } : null;
-  };
+  const stops = S.stops.slice();
+  const reroute = (from, next) => routeVia(from, stops.slice(next), dest, next);
   S.session = new NavSession({ route: S.route, maneuvers: S.maneuvers, dest, reroute });
   S.session.simulated = simulate;
   S.follow = true;
   S.session.addEventListener('reroute', () => { S.route = S.session.route; drawRoute(S.route); toast('Rerouting'); });
   S.session.addEventListener('arrive', arrived);
+  S.session.addEventListener('stop', e => { toast(`Stop ${e.detail.idx + 1}: ${e.detail.name}`); setStopMarkers(S.session.pendingStops); });
   setMode('nav');
   startMarker.remove();
   navSheet();
@@ -748,7 +812,7 @@ function startNav({ simulate = false } = {}) {
     if (S.lastFix) onFix(S.lastFix);
   }
   requestWakeLock();
-  voice.say(`${S.maneuvers[0].text}. ${S.dest.name} is ${walkMinutes(S.route.length)} minutes away.`);
+  voice.say(`${S.maneuvers[0].text}. ${S.dest.name} is ${walkMinutes(S.route.length)} minutes away${stops.length ? `, with ${stops.length} stop${stops.length > 1 ? 's' : ''} on the way` : ''}.`);
   renderNav(S.session.state);
   map.easeTo({ center: S.route.coords[0], zoom: 18.3, pitch: S.is3D ? 55 : 0, bearing: bearing(S.route.coords[0], pointAlong(S.route.coords, S.route.cum, 20)), duration: 900,
     padding: navPadding() });
@@ -773,7 +837,7 @@ function renderNav(st) {
   if (!st) return;
   const n = st.next;
   $('sign-icon').innerHTML = turnSVG(n.type);
-  $('sign-dist').textContent = n.type === 'arrive' && st.toNext < 15 ? 'Here' : formatDist(st.toNext);
+  $('sign-dist').textContent = (n.type === 'arrive' || n.type === 'stop') && st.toNext < 15 ? 'Here' : formatDist(st.toNext);
   $('sign-text').textContent = n.text;
   const then = st.after && st.toNext < 60 && st.after.at - n.at < 40 ? st.after : null;
   $('sign-then').hidden = !then;
@@ -796,6 +860,7 @@ function renderNav(st) {
 
 function arrived() {
   const p = S.dest;
+  S.stops = []; setStopMarkers();
   renderNav(S.session.state);
   stopNav(true);
   setMode('detail');
@@ -1015,11 +1080,12 @@ results.addEventListener('click', e => {
   if (!r) return;
   q.value = ''; $('q-clear').hidden = true;
   if (S.pickingOrigin) { chooseOrigin(r.dataset.id); return; }
+  if (S.pickingStop) { chooseStop(r.dataset.id); return; }
   closeResults();
   showPlace(r.dataset.id);
 });
 map.on('click', () => { if (!results.hidden) closeResults(); });
-$('pick-cancel').onclick = () => { S.pickingOrigin = false; $('picking').hidden = true; closeResults(); previewSheet(); };
+$('pick-cancel').onclick = () => { S.pickingOrigin = S.pickingStop = false; $('picking').hidden = true; closeResults(); setMode('preview'); previewSheet(); };
 
 // category chips → list in the sheet
 let activeChip = null;
@@ -1058,6 +1124,7 @@ $('sheet-content').addEventListener('click', e => {
     case 'people': peopleSheet(S.selected); break;
     case 'locate': locateMe(); break;
     case 'directions':
+      S.stops = [];
       S.origin = S.parkedAt && S.parkedAt !== S.selected
         ? { kind: 'place', place: S.parkedAt, lngLat: S.parkedAt.center, label: S.parkedAt.name } : null;
       S.parkedAt = null;
@@ -1071,11 +1138,14 @@ $('sheet-content').addEventListener('click', e => {
     case 'simulate': startNav({ simulate: true }); break;
     case 'close-route': S.dest = null; closeRoute(); if (S.selected) showPlace(S.selected.id, { fly: false }); break;
     case 'pick-origin': startPickOrigin(); break;
+    case 'add-stop': startPickStop(); break;
+    case 'stop-rm': S.stops.splice(+e.target.closest('[data-act]').dataset.i, 1); planRoute(); break;
+    case 'stop-up': { const i = +e.target.closest('[data-act]').dataset.i; [S.stops[i - 1], S.stops[i]] = [S.stops[i], S.stops[i - 1]]; planRoute(); break; }
     case 'end': endNav(); break;
     case 'voice': voice.set(!voice.on); e.target.closest('.round').classList.toggle('muted', !voice.on); if (voice.on) voice.say('Voice guidance on.'); break;
     case 'ar': openAR(); break;
     case 'compass-start': startCompassTest(); break;
-    case 'done': S.route = null; S.origin = null; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
+    case 'done': S.route = null; S.origin = null; S.stops = []; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
   }
 });
 
@@ -1088,12 +1158,14 @@ $('btn-3d').onclick = () => {
 };
 $('btn-north').onclick = () => map.easeTo({ bearing: 0, duration: 500 });
 
-// ── deep links: #b=<id>, #to=<id>[&from=<id>] ───────────────────────────
+// ── deep links: #b=<id>, #to=<id>[&from=<id>][&via=<id>,<id>] ───────────────────────────
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const b = h.get('b'), to = h.get('to'), from = h.get('from');
   if (to && S.places.has(to)) {
     const p = S.places.get(to);
+    S.stops = (h.get('via') || '').split(',').filter(Boolean).map(id => S.places.get(id))
+      .filter(x => x?.access?.length && x !== p).slice(0, MAX_STOPS);
     S.selected = p;
     if (from && S.places.has(from)) {
       const f = S.places.get(from);
@@ -1117,6 +1189,7 @@ function toast(msg) {
 
 // arrow glyphs for maneuvers
 function turnSVG(type) {
+  if (type === 'stop') return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle class="head" cx="12" cy="12" r="3.2"/></svg>';
   if (type === 'arrive') return '<svg viewBox="0 0 24 24"><path d="M6 21V4"/><path class="head" d="M6 4h12l-3 4 3 4H6Z"/></svg>';
   if (type === 'depart') return '<svg viewBox="0 0 24 24"><circle cx="12" cy="18" r="2.5"/><path d="M12 15.5V5"/><path class="head" d="M12 2 17 8H7Z"/></svg>';
   if (type === 'uturn') return '<svg viewBox="0 0 24 24"><path d="M16 21V10a5 5 0 0 0-10 0v4"/><path class="head" d="M6 19 2 13h8Z"/></svg>';

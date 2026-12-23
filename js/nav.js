@@ -93,8 +93,12 @@ export class NavSession extends EventTarget {
     this.offCount = 0;
     this.spoken = new Set();
     this.arrived = false;
+    this.floor = 0;          // progress can't fall back past a stop already reached
+    this.nextStop = 0;       // index (in the user's stop list) of the next stop to visit
     this.state = this.snapshot(null);
   }
+
+  get pendingStops() { return (this.route.stops || []).filter(s => !s.reached); }
 
   setRoute(route, maneuvers) {
     this.route = route;
@@ -103,6 +107,7 @@ export class NavSession extends EventTarget {
     this.segIdx = 0;
     this.offCount = 0;
     this.spoken = new Set();
+    this.floor = 0;
   }
 
   // project onto the route near the last known segment (avoids jumping to a
@@ -114,7 +119,7 @@ export class NavSession extends EventTarget {
     for (let i = from; i < coords.length - 1; i++) {
       const r = projectOnSegment(p, coords[i], coords[i + 1]);
       const along = cum[i] + r.t * (cum[i + 1] - cum[i]);
-      if (along < this.along - 25) continue;
+      if (along < this.along - 25 || along < this.floor) continue;
       // prefer progress: penalise candidates far ahead
       const score = r.d + Math.max(0, along - this.along - 60) * 0.25;
       if (!best || score < best.score) best = { i, along, d: r.d, score };
@@ -137,7 +142,7 @@ export class NavSession extends EventTarget {
       this.offCount++;
       if (this.offCount >= OFF_ROUTE_FIXES && (fix.accuracy || 10) < 40) {
         this.offCount = 0;
-        const res = this.rerouteFn(p);
+        const res = this.rerouteFn(p, this.nextStop);
         if (res) {
           this.setRoute(res.route, res.maneuvers);
           this.dispatchEvent(new CustomEvent('reroute'));
@@ -150,9 +155,19 @@ export class NavSession extends EventTarget {
       this.along = Math.max(this.along, loc.along);
       this.segIdx = loc.i;
     }
+    // reached the next stop? (walked up to it along the route, or stand at its door)
+    const stop = this.pendingStops[0];
+    if (stop && (this.along > stop.at - ARRIVE_M || (this.along > stop.at - 80 && dist(p, stop.door) < ARRIVE_M))) {
+      stop.reached = true;
+      this.along = Math.max(this.along, stop.at);
+      this.floor = stop.at;
+      this.nextStop = stop.idx + 1;
+      voice.say(`Stop ${stop.idx + 1}, ${stop.name}.${stop.then ? ` When you are ready, ${stop.then.toLowerCase()}.` : ''}`);
+      this.dispatchEvent(new CustomEvent('stop', { detail: stop }));
+    }
     const remaining = Math.max(0, this.route.length - this.along);
     const door = this.route.coords[this.route.coords.length - 1];
-    if (remaining < ARRIVE_M || dist(p, door) < ARRIVE_M) {
+    if (remaining < ARRIVE_M || (dist(p, door) < ARRIVE_M && !this.pendingStops.length)) {
       this.arrived = true;
       voice.say(`You have arrived at ${this.dest.name}.`);
       this.state = this.snapshot(fix, 0);
@@ -180,10 +195,10 @@ export class NavSession extends EventTarget {
   announce() {
     const { next, toNext } = this.state;
     const key = (tag) => `${next.at.toFixed(0)}:${tag}`;
-    if (next.type === 'arrive') {
+    if (next.type === 'arrive' || next.type === 'stop') {
       if (toNext < 40 && !this.spoken.has(key('near'))) {
         this.spoken.add(key('near'));
-        voice.say(`${this.dest.name} is ahead, in ${formatDist(toNext)}.`);
+        voice.say(`${next.type === 'stop' ? next.name : this.dest.name} is ahead, in ${formatDist(toNext)}.`);
       }
       return;
     }

@@ -304,3 +304,52 @@ export function buildManeuvers(route, destName) {
 export function compassWord(b) {
   return ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(b / 45) % 8];
 }
+
+/**
+ * Join legs routed one after another (origin → stop 1 → … → destination)
+ * into one route plus one maneuver list.
+ * legs:  [{route, name}] in walking order; the last one is the destination.
+ * first: index of the first stop in the user's full stop list (after a
+ *        reroute, the stops already visited are no longer in `legs`).
+ * The route gets `stops`: [{at, idx, name, door, then}] for every leg but
+ * the last; `then` is the heading to take when leaving the stop.
+ */
+export function joinLegs(legs, first = 0) {
+  if (legs.length === 1) {
+    const r = legs[0].route;
+    return { route: { ...r, stops: [] }, maneuvers: buildManeuvers(r, legs[0].name) };
+  }
+  let coords = [], kinds = [], junction = [];
+  const starts = [];
+  for (const { route: r } of legs) {
+    const joined = coords.length && dist(coords[coords.length - 1], r.coords[0]) < 0.5;
+    if (coords.length && !joined) kinds.push(KIND.FOOT);
+    starts.push(joined ? coords.length - 1 : coords.length);
+    coords = coords.concat(joined ? r.coords.slice(1) : r.coords);
+    junction = junction.concat(joined ? r.junction.slice(1) : r.junction);
+    kinds = kinds.concat(r.kinds);
+  }
+  const cum = cumulative(coords);
+  const route = { coords, kinds, cum, junction, length: cum[cum.length - 1], snapDist: legs[0].route.snapDist, stops: [] };
+  const maneuvers = [];
+  legs.forEach(({ route: r, name }, i) => {
+    const off = cum[starts[i]], idxOff = starts[i];
+    const ms = buildManeuvers(r, name).map(m => ({ ...m, at: m.at + off, idx: m.idx + idxOff }));
+    if (i > 0) {
+      // the stop announcement carries the "head …" that would start this leg
+      const dep = ms.shift();
+      route.stops[i - 1].then = dep.text;
+    }
+    if (i < legs.length - 1) {
+      const end = ms[ms.length - 1];
+      const n = first + i + 1;
+      end.type = 'stop';
+      end.text = `Stop ${n}: ${name}`;
+      end.name = name;
+      route.stops.push({ at: end.at, idx: first + i, name, door: coords[starts[i + 1]] });
+    }
+    maneuvers.push(...ms);
+  });
+  for (let i = 1; i < maneuvers.length; i++) maneuvers[i].leg = maneuvers[i].at - maneuvers[i - 1].at;
+  return { route, maneuvers };
+}

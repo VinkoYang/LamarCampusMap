@@ -135,6 +135,16 @@ body[data-mode="nav"] #fab { top: auto; bottom: calc(var(--sheet-h, 120px) + 12p
 .leg .lbl { font-size: 12px; color: var(--mute); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
 .leg .val { font-size: 16px; font-weight: 700; }
 .leg .chg { margin-left: auto; font-size: 13px; color: var(--red); font-weight: 700; }
+.leg .pt.num { width: 20px; height: 20px; margin: 0 -3px; border: none; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800;
+  display: grid; place-items: center; position: relative; z-index: 1; }
+.leg.stop .mini { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--mute); }
+.leg.stop .mini:first-of-type { margin-left: auto; }
+.leg.stop .mini svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.leg.stop .mini:active { background: rgba(0,0,0,.06); }
+.addstop { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 6px 24px; padding: 6px 0; font-size: 14px; font-weight: 700; color: var(--red); }
+.addstop svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.stop-pin { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; border: 3px solid #fff; font: 800 12px/18px var(--body);
+  text-align: center; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .legs::before { content: ''; position: absolute; left: 6px; top: 26px; bottom: 26px; border-left: 2px dotted #B9AEA3; }
 .big { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
 .big b { font: 800 46px/1 var(--display); }
