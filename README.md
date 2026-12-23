@@ -1,157 +1,101 @@
 # LamarCampusMap
 
-## 项目描述
+Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开,可"添加到主屏幕"像 app 一样用;不需要安装,iPhone 和 Android 都能用。
 
-LamarCampusMap 是一个交互式的 Lamar University 校园地图应用，使用 MapLibre GL 库构建。提供校园建筑搜索、地图导航和图层切换功能，帮助学生和访客轻松找到校园内的位置。
+线上地址(发布后):https://vinkoyang.github.io/LamarCampusMap/
 
-## 功能特性
+## 功能(v2,2026-12-23)
 
-- **交互式地图**: 使用 MapLibre GL 显示校园地图，支持缩放和平移
-- **搜索功能**: 快速搜索校园建筑和地点
-- **地图控制**: 缩放控制按钮和定位功能
-- **图层切换**: 多个地图图层选项（街道、卫星等）
-- **图例**: 显示地图符号和颜色的说明
-- **响应式设计**: 适配移动设备和桌面端
+- 校园 3D 地图:96 栋校内建筑按类别上色,55 栋有名字;停车场、餐饮、公交站等 16 个地点。
+- 搜索(建筑名、别名、楼号)和分类浏览(Academic / Engineering / Student life / Housing / Athletics / Parking / Food)。
+- 步行路线:任意两点之间,给出时间、距离和逐步转向提示;可以改起点(比如从停车场出发)。
+- 实时导航:GPS 跟随、顶部路牌式转向提示、语音播报、偏离 22 m 以上自动重算、到达判断、导航时屏幕常亮。
+- AR 指引:后摄像头画面上叠一个贴地箭头,指向前方约 15 m 的路线点;目的地在视野内时显示一个标签和距离。用手机罗盘,不需要 WebXR。
+- 无障碍选项:"Avoid stairs and unpaved shortcuts" 只走已画的路,避开台阶和草地直穿。
+- 不在校园的访客:路线从 Visitor Center 起算,"Preview walk" 在地图上演示走一遍(约 90 秒)。
+- 深链接:`#b=<建筑id>` 打开某栋楼,`#to=<id>` 直接出路线,`#to=<id>&from=<id>` 指定起点。可以做成二维码贴在楼门口或迎新材料上。
+- 离线:打开过一次后,app 本体和校园数据会缓存;看过的地图瓦片也会缓存。
+- 画路模式 `?edit=1`:见下文。
+
+## 文件
+
+```
+index.html              页面骨架
+css/app.css             样式(Lamar 红 #C8102E;标题 Big Shoulders Display,正文 Atkinson Hyperlegible)
+js/app.js               主程序:地图、搜索、卡片、路线预览、导航界面、深链接
+js/graph.js             步行路网、最短路(Dijkstra + 二叉堆)、转向提示生成
+js/nav.js               GPS / 演示走路、导航会话(进度、偏航重算、到达、语音)
+js/ar.js                摄像头 AR 箭头、罗盘朝向计算
+js/edit.js              画路模式
+js/geo.js               距离、方位角等几何小函数
+data/*.geojson, graph.json   由 tools/build_data.py 生成,不要手改
+data/content.json       建筑卡片文字(简介、楼里有哪些系、开放时间),手填
+tools/fetch_osm.py      从 OpenStreetMap 下载校园数据
+tools/build_data.py     生成 data/ 下的文件
+sw.js, manifest.webmanifest, icons/   PWA
+```
+
+根目录的 `LamarCampus.geojson`、`lamar_paths.geojson`、`test.html` 是 v1 留下的,新版不再用。
+
+## 本地运行
+
+```bash
+python -m http.server 8000
+```
+
+浏览器打开 http://localhost:8000 。GPS、摄像头、罗盘只在 https 或 localhost 下可用;手机实测要用发布后的 https 地址。
+
+## 更新地图数据
+
+```bash
+python tools/fetch_osm.py ../../04_data/osm_raw_YYYY-MM-DD.json
+python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/lamar_paths_1.geojson [更多手画文件...]
+```
+
+`build_data.py` 做的事:
+
+1. 用 OSM 里 "Lamar University" 的校园边界(relation 10706204)筛出校内建筑。隔壁 Lamar Institute of Technology 的楼不算。
+2. 把所有能走的路(步行道、过街、校内车道、街道)建成路网;繁忙道路权重更高,优先走步行道。
+3. 合并手画的步行道:端点在 8 m 内会吸附到已有路上。
+4. **开阔地直穿**:OSM 在校园中心几乎没画步行道,所以在校园空地铺了一层 25 m 间距的网格点,每栋有名字的楼外墙外 3 m 每隔 12 m 放一个"楼边到达点"。45 m 以内、不穿楼、不横穿主干道的点之间允许直线走,权重 ×1.35。路线会停在离来路最近的那一面墙。
+5. 只保留最大的连通路网,输出 `data/`。
+
+路线质量(55 栋有名字的建筑两两之间,路线长度 / 直线距离):
+
+| | 中位数 | 90% 分位 |
+|---|---|---|
+| 只用 OSM 路网 | 1.66 | 3.10 |
+| 加开阔地直穿 + 拉直 | 1.12 | 1.32 |
+
+前端还会把路线里连续的开阔地段"拉直"(两点连线不穿楼、不横穿主干道、不超过 120 m 就跳过中间点),小角度转弯("Bear left/right")只在真实路口才提示。抽样路线的转向提示从每公里 11.9 条降到 6.3 条。
+
+无障碍模式不用开阔地直穿,目前仍是 1.57 / 2.62。要改善这一项,只能补画真实的步行道。
+
+## 画路模式(补步行道)
+
+打开 `…/index.html?edit=1`(本地或线上都行):
+
+1. 底图换成卫星图;白线是已有步行道,黄线是车道,青色是你画的。
+2. 选类型(Walkway / Street crossing / Stairs),点 **New line**,在图上逐点点击;点会自动吸附到附近已有的路口。**Finish** 或双击结束。
+3. 点 **Export** 下载 `added_paths_日期.geojson`,放进 `04_data/`,跑一次 `build_data.py`,把这个文件加在命令末尾。
+4. 草稿存在这台电脑浏览器的 localStorage 里,导出之前别清浏览器数据。**Import** 可以把以前导出的文件读回来接着改。
+
+卫星图来自 Esri World Imagery,只在画路模式里用。
+
+## 建筑介绍
+
+`data/content.json` 里每栋有名字的楼一条:`desc`(一两句简介)、`departments`(楼里的系和办公室)、`hours`、`aliases`(搜索别名,比如 "Gray Library")、`display_name`(想改显示名时填)。留空的字段不会显示。只填对照 lamar.edu 核实过的信息。
+
+## 还没在真机上验证的
+
+- iPhone Safari:罗盘权限弹窗、竖握时 `webkitCompassHeading` 是否等于摄像头朝向。
+- Android Chrome:`deviceorientationabsolute` 算出的摄像头朝向(公式在 `js/ar.js` 的 `cameraHeading`)。
+- 校园里实际走一圈:GPS 在楼边的漂移、22 m 偏航阈值、12 m 到达阈值是否合适。
 
 ## 技术栈
 
-- HTML5
-- CSS3
-- JavaScript
-- [MapLibre GL](https://maplibre.org/) - 开源地图库
-
-## 如何运行
-
-### 方法1: 本地开发服务器（推荐）
-
-1. 克隆项目到本地：
-   ```bash
-   git clone <repository-url>
-   cd LamarCampusMap
-   ```
-
-2. 启动本地HTTP服务器：
-   ```bash
-   python3 -m http.server 8000
-   ```
-
-3. 在浏览器中打开：`http://localhost:8000`
-
-### 方法2: 直接在浏览器中打开
-
-直接在浏览器中双击打开 `index.html` 文件。
-
-**注意**: 这种方式可能由于浏览器的同源策略限制而无法正常加载地图资源。
-
-### 方法3: GitHub Pages
-
-在线访问：https://vinkoyang.github.io/LamarCampusMap/
-
-### 方法4: Github Codespace Terminal
-
-```python -m http.server 8080```
-## 浏览器支持
-
-- Chrome (推荐)
-- Firefox
-- Safari
-- Edge
-
-### 方法4: GitHub Codespace 终端
-```python -m http.server 8000```
-## 最近更新 (2026-04-16)
-
-### 🔄 架构重构：从硬编码数据迁移到外部 GeoJSON
-
-本次更新对应用架构进行了重大优化，将所有地理数据源从硬编码转换为外部 GeoJSON 文件加载，提高了代码维护性和可扩展性。
-
-#### 📍 建筑数据（OSM Buildings）
-
-**之前**：
-- 建筑数据硬编码在 HTML 中（`const OSM_BUILDINGS` 全局对象）
-- 每次更新需要修改 HTML 文件
-
-**现在**：
-- ✅ 从 `LamarCampus.geojson` 文件异步加载建筑数据
-- ✅ 使用 `async/await` 处理异步加载
-- ✅ 代码更整洁，减少了 ~450 行硬编码 GeoJSON
-
-**实现细节**：
-```javascript
-const osmBuildingsRes = await fetch('LamarCampus.geojson');
-const osmBuildingsData = await osmBuildingsRes.json();
-map.addSource('osm-buildings', { type:'geojson', data:osmBuildingsData });
-```
-
-#### 🏢 真实 3D 建筑渲染
-
-**新增功能**：
-- ✅ `osm-bldg-3d` 图层：3D 建筑挤压效果
-  - 根据 OSM 数据的 `levels` 属性计算高度
-  - 每层 4.5 米，默认 12 米
-  - 红色填充（#C8102E），90% 透明度
-- ✅ `osm-bldg-outline` 图层：建筑轮廓线
-- ✅ `osm-bldg-labels` 图层：显示真实建筑名称
-
-#### 🛣️ 路径系统（Walkways）
-
-**之前**：
-- 使用 Dijkstra 算法预构建全局图 (`const G = buildGraph()`)
-- 路径由 `walkwaysGeoJSON()` 函数动态生成
-- 依赖硬编码的 `NODES` 和 `EDGES` 数据
-
-**现在**：
-- ✅ 从 `lamar_paths.geojson` 外部文件加载路径
-- ✅ 删除 `buildGraph()` 函数和 `const G` 全局变量
-- ✅ 删除 `walkwaysGeoJSON()` 函数
-- ✅ Dijkstra 算法保留但优化为按需计算
-
-**新增的 paths source**：
-```javascript
-map.addSource('paths', { 
-  type: 'geojson', 
-  data: './lamar_paths.geojson' 
-});
-```
-
-#### 📊 数据文件结构
-
-```
-LamarCampusMap/
-├── index.html                 # 主页面（删除了硬编码 OSM 数据）
-├── LamarCampus.geojson       # OSM 建筑数据（方式 A：直接加载）
-├── lamar_paths.geojson       # 校园路径数据
-└── README.md                 # 本文件
-```
-
-#### 🎯 优化效果
-
-| 指标 | 改进前 | 改进后 |
-|------|--------|--------|
-| HTML 文件大小 | ~883 KB | ~433 KB (-51%) |
-| 初始加载方式 | 全硬编码 | 异步加载 |
-| 代码维护性 | 低 | 高 |
-| 数据更新流程 | 修改 HTML | 更新 GeoJSON 文件 |
-| 代码可扩展性 | 受限 | 灵活 |
-
-#### 🔧 技术实现
-
-- **OSM 建筑加载**：使用 `fetch()` 和 `async/await` 异步加载
-- **图层配置**：MapLibre GL 的 `fill-extrusion` 和 `symbol` 类型
-- **高度计算**：`['*',['to-number',['get','levels']],4.5]` 动态表达式
-- **路径渲染**：`dasharray: [2,2]` 虚线效果
-
-#### 🚀 后续改进方向
-
-- 🔲 支持动态图层切换
-- 🔲 实时路径规划优化
-- 🔲 建筑搜索功能增强
-- 🔲 地理数据编辑工具
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request 来改进这个项目！
+原生 HTML / CSS / JavaScript(ES modules),无构建步骤;[MapLibre GL JS](https://maplibre.org/) 4.7;底图 [OpenFreeMap](https://openfreemap.org/) Positron;数据 © OpenStreetMap contributors(ODbL)。
 
 ## 许可证
 
-本项目采用 MIT 许可证。
+代码 MIT。地图数据遵循 ODbL。

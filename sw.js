@@ -1,0 +1,54 @@
+// Offline support: app shell + campus data are cached on install; map tiles,
+// fonts and libraries are cached as they are used (stale-while-revalidate).
+const VERSION = 'v2-2026-12-22';
+const SHELL = [
+  './', 'index.html', 'css/app.css', 'manifest.webmanifest',
+  'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js',
+  'data/buildings.geojson', 'data/pois.geojson', 'data/graph.json', 'data/campus.geojson',
+  'data/paths.geojson', 'data/content.json', 'icons/icon-192.png',
+];
+const RUNTIME = 'runtime-' + VERSION;
+const MAX_RUNTIME = 1500;
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open('shell-' + VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(k => !k.endsWith(VERSION)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === location.origin) {
+    // own files: network first (so updates show up), cache as fallback
+    e.respondWith(fetch(req).then(res => {
+      const copy = res.clone();
+      caches.open('shell-' + VERSION).then(c => c.put(req, copy));
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true })));
+    return;
+  }
+  if (/tiles\.openfreemap\.org|fonts\.(googleapis|gstatic)\.com|unpkg\.com/.test(url.host)) {
+    e.respondWith(caches.open(RUNTIME).then(async c => {
+      const hit = await c.match(req);
+      const net = fetch(req).then(res => {
+        if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trim(c); }
+        return res;
+      }).catch(() => hit);
+      return hit || net;
+    }));
+  }
+});
+
+let trimming = false;
+async function trim(c) {
+  if (trimming) return;
+  trimming = true;
+  const keys = await c.keys();
+  for (let i = 0; i < keys.length - MAX_RUNTIME; i++) await c.delete(keys[i]);
+  trimming = false;
+}

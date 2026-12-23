@@ -1,0 +1,445 @@
+{
+ "_readme": "Text shown on each building's card. Fill desc / departments / hours only with information checked against lamar.edu. Keys are building ids from data/buildings.geojson; 'name' is for reference only. Leave a field empty to hide it.",
+ "buildings": {
+  "archer-building": {
+   "name": "Archer Building",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "art": {
+   "name": "Art",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "art-house": {
+   "name": "Art House",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "baptist-student-center": {
+   "name": "Baptist Student Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "barnes-noble-at-lamar-university": {
+   "name": "Barnes & Noble at Lamar University",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "brooks-shivers-dining-hall": {
+   "name": "Brooks–Shivers Dining Hall",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "campbell-hall-cardinal-village-iv": {
+   "name": "Campbell Hall (Cardinal Village IV)",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "carl-parker-building": {
+   "name": "Carl Parker Building",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "chemistry": {
+   "name": "Chemistry",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "cherry-engineering": {
+   "name": "Cherry Engineering",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "combs-hall-cardinal-village-iii": {
+   "name": "Combs Hall (Cardinal Village III)",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "communication": {
+   "name": "Communication",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "custodial-services": {
+   "name": "Custodial Services",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "dauphin-athletic-complex": {
+   "name": "Dauphin Athletic Complex",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "dishman-art-museum": {
+   "name": "Dishman Art Museum",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "early-childhood-development-center": {
+   "name": "Early Childhood Development Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "education": {
+   "name": "Education",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "engineering-research-center": {
+   "name": "Engineering Research Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "family-consumer-sciences": {
+   "name": "Family & Consumer Sciences",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "gentry-hall-cardinal-village-i": {
+   "name": "Gentry Hall (Cardinal Village I)",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "geology": {
+   "name": "Geology",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "h-c-galloway-college-of-business": {
+   "name": "H. C. Galloway College of Business",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "hayes-biology": {
+   "name": "Hayes Biology",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "health-human-performance-complex-building-a": {
+   "name": "Health & Human Performance Complex, Building A",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "health-human-performance-complex-building-b": {
+   "name": "Health & Human Performance Complex, Building B",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "human-resources": {
+   "name": "Human Resources",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "human-resources-annex": {
+   "name": "Human Resources Annex",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "hydraulics-lab": {
+   "name": "Hydraulics Lab",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "james-m-jimmy-simmons-music-building": {
+   "name": "James M. \"Jimmy\" Simmons Music Building",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "john-gray-center-a": {
+   "name": "John Gray Center A",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "john-gray-center-b": {
+   "name": "John Gray Center B",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "john-gray-center-c": {
+   "name": "John Gray Center C",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "lamar-university-shipping-and-receiving": {
+   "name": "Lamar University Shipping and Receiving",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "lucas-engineering": {
+   "name": "Lucas Engineering",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "maes": {
+   "name": "Maes",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "mamie-mcfaddin-ward": {
+   "name": "Mamie McFaddin Ward",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "mary-john-gray-library": {
+   "name": "Mary & John Gray Library",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "monroe-hall-cardinal-village-v": {
+   "name": "Monroe Hall (Cardinal Village V)",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "montagne-center": {
+   "name": "Montagne Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "morris-hall-cardinal-village-ii": {
+   "name": "Morris Hall (Cardinal Village II)",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "plummer": {
+   "name": "Plummer",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "president-s-house": {
+   "name": "President's House",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "rothwell-recital-hall": {
+   "name": "Rothwell Recital Hall",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "science-auditorium": {
+   "name": "Science Auditorium",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "setzer-student-center": {
+   "name": "Setzer Student Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "sheila-umphrey-recreational-sports-center": {
+   "name": "Sheila Umphrey Recreational Sports Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "social-behavioral-sciences": {
+   "name": "Social & Behavioral Sciences",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "speech-and-hearing": {
+   "name": "Speech and Hearing",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "texas-success-initiative-developmental-studies": {
+   "name": "Texas Success Initiative/Developmental  Studies",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "theater-arts": {
+   "name": "Theater Arts",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "university-police": {
+   "name": "University Police",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "university-theatre-kvlu": {
+   "name": "University Theatre/KVLU",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "visitor-center": {
+   "name": "Visitor Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "wesley-foundation-methodist-center": {
+   "name": "Wesley Foundation Methodist Center",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  },
+  "wimberly": {
+   "name": "Wimberly",
+   "display_name": "",
+   "aliases": [],
+   "desc": "",
+   "departments": [],
+   "hours": ""
+  }
+ }
+}

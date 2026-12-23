@@ -1,0 +1,808 @@
+// Lamar University campus map — main controller.
+import { dist, bearing, formatDist, walkMinutes, pointAlong } from './geo.js';
+import { WalkGraph, buildManeuvers, KIND } from './graph.js';
+import { Locator, NavSession, voice } from './nav.js';
+import { ARView } from './ar.js';
+
+const CAMPUS_CENTER = [-94.0745, 30.0405];
+const ON_CAMPUS_M = 2500;          // farther than this from campus = treat as remote visitor
+const DEFAULT_ORIGIN_ID = 'visitor-center';
+const EDIT = new URLSearchParams(location.search).has('edit');
+
+const CAT = {
+  academic:    { label: 'Academic',      color: '#C8102E', short: 'A' },
+  engineering: { label: 'Engineering',   color: '#8E0B20', short: 'E' },
+  library:     { label: 'Library',       color: '#2E4A7D', short: 'L' },
+  student:     { label: 'Student life',  color: '#D9640B', short: 'S' },
+  housing:     { label: 'Housing',       color: '#6E4A8E', short: 'H' },
+  recreation:  { label: 'Athletics & recreation', color: '#2F6B45', short: 'R' },
+  arts:        { label: 'Arts',          color: '#A3326B', short: 'Ar' },
+  health:      { label: 'Health',        color: '#0F7680', short: '+' },
+  admin:       { label: 'Administration & services', color: '#4A4340', short: 'Ad' },
+  other:       { label: 'Building',      color: '#A79C93', short: '·' },
+  parking:     { label: 'Parking',       color: '#1E5AA8', short: 'P' },
+  food:        { label: 'Food',          color: '#D9640B', short: 'F' },
+  bus:         { label: 'Bus stop',      color: '#1F7A4D', short: 'B' },
+  police:      { label: 'Police',        color: '#1B1716', short: '!' },
+  post:        { label: 'Post office',   color: '#4A4340', short: 'M' },
+  bike:        { label: 'Bike parking',  color: '#1F7A4D', short: 'b' },
+  ev:          { label: 'EV charging',   color: '#1F7A4D', short: 'ev' },
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ── state ───────────────────────────────────────────────────────────────
+const S = {
+  places: new Map(),       // id → place {id, kind:'building'|'poi', name, cat, center, ...}
+  graph: null,
+  content: {},
+  selected: null,
+  dest: null,
+  origin: null,            // {kind:'me'|'place', place?, lngLat, label}
+  route: null,
+  maneuvers: null,
+  stepFree: localStorage.getItem('stepFree') === '1',
+  session: null,
+  pickingOrigin: false,
+  is3D: true,
+};
+const locator = new Locator();
+const ar = new ARView($('ar'));
+let wakeLock = null;
+
+// ── map ─────────────────────────────────────────────────────────────────
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  center: CAMPUS_CENTER, zoom: 15.7, pitch: 45, bearing: -12,
+  minZoom: 13.5, maxZoom: 20.5,
+  maxBounds: [[-94.105, 30.015], [-94.045, 30.070]],
+  attributionControl: { compact: true },
+  dragRotate: true, pitchWithRotate: true,
+});
+map.touchZoomRotate.enableRotation();
+
+const meEl = document.createElement('div');
+meEl.className = 'me';
+meEl.innerHTML = '<div class="cone"></div><div class="dot"></div>';
+const meMarker = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
+const destEl = document.createElement('div'); destEl.className = 'dest-pin';
+const destMarker = new maplibregl.Marker({ element: destEl });
+const startEl = document.createElement('div'); startEl.className = 'start-pin';
+const startMarker = new maplibregl.Marker({ element: startEl });
+
+async function loadJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+
+const dataReady = Promise.all([
+  loadJSON('data/buildings.geojson'), loadJSON('data/pois.geojson'), loadJSON('data/graph.json'),
+  loadJSON('data/campus.geojson'), loadJSON('data/paths.geojson'),
+  loadJSON('data/content.json').catch(() => ({ buildings: {} })),
+]).then(([buildings, pois, graph, campus, paths, content]) => {
+  S.graph = new WalkGraph(graph);
+  S.graph.setObstacles(buildings.features.map(f => f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]));
+  S.content = content.buildings || {};
+  for (const f of buildings.features) {
+    const p = f.properties;
+    const c = S.content[p.id] || {};
+    S.places.set(p.id, {
+      id: p.id, kind: 'building', name: c.display_name || p.name || 'Campus building', named: !!p.name,
+      cat: c.cat || p.cat, center: [p.cx, p.cy], ref: p.ref, levels: p.levels, addr: p.addr,
+      alt: [p.alt, ...(c.aliases || [])].filter(Boolean).join('; '), osm: p.osm,
+      access: S.graph.access[p.id] || [], content: c,
+    });
+  }
+  let k = 0;
+  for (const f of pois.features) {
+    const p = f.properties;
+    const id = `poi-${p.cat}-${k++}`;
+    p.id = id;
+    const access = poiAccess(f.geometry.coordinates);
+    let name = p.name;
+    if (!name) {
+      let best = null, bd = 250;
+      for (const b of S.places.values()) {
+        if (b.kind !== 'building' || !b.named) continue;
+        const d = dist(b.center, f.geometry.coordinates);
+        if (d < bd) { bd = d; best = b; }
+      }
+      name = `${CAT[p.cat]?.label || 'Place'}${best ? ` near ${shortName(best.name)}` : ''}`;
+    }
+    S.places.set(id, {
+      id, kind: 'poi', name, named: !!p.name, cat: p.cat,
+      center: f.geometry.coordinates, access, restricted: p.access === 'private', content: {},
+    });
+  }
+  return { buildings, pois, campus, paths };
+});
+
+// a POI has no footprint: connect it to the nearest network node(s)
+function poiAccess(pt) {
+  const g = S.graph;
+  if (!g.mapped) {
+    g.mapped = new Uint8Array(g.n);
+    for (const e of g.edges) if (e.kind !== KIND.OPEN) { g.mapped[e.a] = 1; g.mapped[e.b] = 1; }
+  }
+  let best = -1, bd = Infinity, bestM = -1, bdM = Infinity;
+  for (let i = 0; i < g.n; i++) {
+    const d = dist(pt, g.coord[i]);
+    if (d < bd) { bd = d; best = i; }
+    if (g.mapped[i] && d < bdM) { bdM = d; bestM = i; }
+  }
+  const out = [];
+  if (best >= 0) out.push([best, pt[0], pt[1]]);
+  if (bestM >= 0 && bestM !== best) out.push([bestM, pt[0], pt[1]]);
+  return out;
+}
+
+map.on('load', async () => {
+  const { buildings, pois, campus, paths } = await dataReady;
+  // the base style's flat building layer would show under ours
+  if (map.getLayer('building')) map.setLayoutProperty('building', 'visibility', 'none');
+
+  for (const f of buildings.features) {
+    const p = f.properties;
+    p.h = p.height || (p.levels ? p.levels * 4 : (p.name ? 11 : 5));
+  }
+  const labelPts = { type: 'FeatureCollection', features: buildings.features.filter(f => f.properties.name).map(f => ({
+    type: 'Feature', properties: { id: f.properties.id, name: shortName(f.properties.name) },
+    geometry: { type: 'Point', coordinates: [f.properties.cx, f.properties.cy] } })) };
+
+  map.addSource('campus', { type: 'geojson', data: campus });
+  map.addSource('paths', { type: 'geojson', data: paths });
+  map.addSource('bldg', { type: 'geojson', data: buildings, promoteId: 'id' });
+  map.addSource('labels', { type: 'geojson', data: labelPts });
+  map.addSource('pois', { type: 'geojson', data: pois });
+  map.addSource('route', { type: 'geojson', data: emptyFC() });
+  map.addSource('route-done', { type: 'geojson', data: emptyFC() });
+  map.addSource('acc', { type: 'geojson', data: emptyFC() });
+
+  map.addLayer({ id: 'campus-fill', type: 'fill', source: 'campus', paint: { 'fill-color': '#C8102E', 'fill-opacity': 0.035 } });
+  map.addLayer({ id: 'campus-line', type: 'line', source: 'campus',
+    paint: { 'line-color': '#C8102E', 'line-width': 1.5, 'line-opacity': 0.45, 'line-dasharray': [3, 2] } });
+  const walkWidth = ['interpolate', ['linear'], ['zoom'], 15, 0.8, 18, 2.2, 20, 4];
+  map.addLayer({ id: 'walk', type: 'line', source: 'paths', minzoom: 15,
+    filter: ['all', ['!=', ['get', 'kind'], 'road'], ['!=', ['get', 'kind'], 'steps']],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#8A7E75', 'line-opacity': 0.75, 'line-width': walkWidth } });
+  map.addLayer({ id: 'walk-steps', type: 'line', source: 'paths', minzoom: 15, filter: ['==', ['get', 'kind'], 'steps'],
+    paint: { 'line-color': '#8A7E75', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 2, 18, 5, 20, 9], 'line-dasharray': [0.4, 0.4] } });
+  map.addLayer({ id: 'acc', type: 'fill', source: 'acc', paint: { 'fill-color': '#1E6FD9', 'fill-opacity': 0.12 } });
+  map.addLayer({ id: 'route-done', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#9C918A', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 3, 19, 8], 'line-opacity': 0.8 } });
+  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 6, 19, 14] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#C8102E', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 3.5, 19, 9] } });
+  map.addLayer({ id: 'bldg-3d', type: 'fill-extrusion', source: 'bldg', paint: {
+    'fill-extrusion-color': ['case',
+      ['boolean', ['feature-state', 'sel'], false], '#1B1716',
+      ['match', ['get', 'cat'], ...Object.entries(CAT).filter(([k]) => !['parking','food','bus','police','post','bike','ev'].includes(k)).flatMap(([k, v]) => [k, v.color]), '#A79C93']],
+    'fill-extrusion-height': ['get', 'h'],
+    'fill-extrusion-opacity': 0.88,
+    'fill-extrusion-vertical-gradient': true,
+  } });
+  map.addLayer({ id: 'pois', type: 'circle', source: 'pois', minzoom: 15,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 6, 18, 11],
+      'circle-color': ['match', ['get', 'cat'], 'parking', CAT.parking.color, 'food', CAT.food.color, 'bus', CAT.bus.color, '#4A4340'],
+      'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'pois-txt', type: 'symbol', source: 'pois', minzoom: 15.5,
+    layout: { 'text-field': ['match', ['get', 'cat'], 'parking', 'P', 'food', 'F', 'bus', 'B', 'police', '!', 'bike', 'b', 'ev', 'EV', '•'],
+      'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 9, 18, 13], 'text-allow-overlap': true },
+    paint: { 'text-color': '#fff' } });
+  map.addLayer({ id: 'labels', type: 'symbol', source: 'labels', minzoom: 15.3,
+    layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 15.3, 10.5, 18, 14], 'text-max-width': 7,
+      'text-padding': 3, 'symbol-sort-key': ['length', ['get', 'name']] },
+    paint: { 'text-color': '#1B1716', 'text-halo-color': 'rgba(251,248,243,.95)', 'text-halo-width': 1.8 } });
+
+  map.on('click', 'bldg-3d', e => {
+    if (S.session || EDIT) return;
+    const id = e.features[0]?.properties?.id;
+    if (id) onPlaceTap(id);
+  });
+  map.on('click', 'pois', e => {
+    if (S.session || EDIT) return;
+    const p = e.features[0]?.properties;
+    if (p?.id) onPlaceTap(p.id);
+  });
+  for (const l of ['bldg-3d', 'pois']) {
+    map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
+  }
+  map.on('rotate', () => $('btn-north').style.setProperty('--b', `${-map.getBearing()}deg`));
+  map.on('dragstart', () => { if (S.session) S.follow = false; });
+
+  if (EDIT) {
+    map.doubleClickZoom.disable();
+    const { startEditor } = await import('./edit.js');
+    startEditor({ map, toast });
+    return;
+  }
+  readHash();
+});
+
+function emptyFC() { return { type: 'FeatureCollection', features: [] }; }
+function shortName(n) {
+  return n.replace(/\s*\(Cardinal Village (\w+)\)/, ' (CV $1)').replace(/^James M\. "Jimmy" Simmons Music Building$/, 'Simmons Music Building')
+    .replace(/^Health & Human Performance Complex, Building (\w)$/, 'HHP Complex $1');
+}
+
+let selectedFeatureId = null;
+function highlight(id) {
+  if (selectedFeatureId) map.setFeatureState({ source: 'bldg', id: selectedFeatureId }, { sel: false });
+  selectedFeatureId = id && S.places.get(id)?.kind === 'building' ? id : null;
+  if (selectedFeatureId) map.setFeatureState({ source: 'bldg', id: selectedFeatureId }, { sel: true });
+}
+
+// ── sheet ───────────────────────────────────────────────────────────────
+const sheet = $('sheet');
+function setSheet(html, { expanded = false, hidden = false } = {}) {
+  $('sheet-content').innerHTML = html;
+  sheet.classList.toggle('hide', hidden);
+  sheet.classList.toggle('peek', !expanded);
+  $('sheet-content').scrollTop = 0;
+  requestAnimationFrame(syncSheetHeight);
+}
+function syncSheetHeight() {
+  const h = sheet.classList.contains('hide') || innerWidth >= 760 ? 0 : sheet.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--sheet-h', `${h}px`);
+}
+$('sheet-grab').onclick = () => { sheet.classList.toggle('peek'); requestAnimationFrame(syncSheetHeight); };
+new ResizeObserver(syncSheetHeight).observe(sheet);
+
+function setMode(m) {
+  document.body.dataset.mode = m;
+  // see the route through the buildings while walking it
+  if (map.getLayer('bldg-3d')) map.setPaintProperty('bldg-3d', 'fill-extrusion-opacity', m === 'nav' || m === 'preview' ? 0.45 : 0.88);
+}
+
+function homeSheet() {
+  setMode('browse');
+  highlight(null);
+  destMarker.remove(); startMarker.remove();
+  setSheet(`
+    <div class="kicker">Beaumont, Texas</div>
+    <div class="title">Lamar University<br>Campus Map</div>
+    <div class="meta"><span>Tap a building, or search for one, to get walking directions.</span></div>
+    <div class="actions">
+      <button class="btn pri" data-act="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Where to?</button>
+      <button class="btn" data-act="locate">Near me</button>
+    </div>
+    <p class="fine more">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
+      Walking paths last updated ${esc((S.graph?.osmTimestamp || '').slice(0, 10))}.</p>`);
+}
+
+// ── place detail ────────────────────────────────────────────────────────
+function onPlaceTap(id) {
+  if (S.pickingOrigin) { chooseOrigin(id); return; }
+  showPlace(id);
+}
+
+function showPlace(id, { fly = true } = {}) {
+  const p = S.places.get(id);
+  if (!p) return;
+  S.selected = p;
+  setMode('detail');
+  highlight(id);
+  closeResults();
+  setChip(null);
+  const cat = CAT[p.cat] || CAT.other;
+  const c = p.content || {};
+  const meta = [p.ref && `Bldg ${esc(p.ref)}`, p.levels && `${p.levels} floor${p.levels > 1 ? 's' : ''}`, p.addr && esc(p.addr),
+    p.restricted && 'Permit / restricted'].filter(Boolean);
+  const here = S.lastFix ? dist(S.lastFix.lngLat, p.center) : null;
+  if (here != null && here < ON_CAMPUS_M) meta.unshift(`${formatDist(here)} away`);
+  const hasDirections = p.access?.length > 0;
+  setSheet(`
+    <div class="kicker"><span class="dot" style="background:${cat.color}"></span>${esc(cat.label)}</div>
+    <div class="title">${esc(p.name)}</div>
+    ${meta.length ? `<div class="meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
+    <div class="actions">
+      ${hasDirections ? `<button class="btn pri" data-act="directions"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M19 5h-8M19 5v8"/></svg>Directions</button>` : ''}
+      <button class="btn" data-act="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg>Share</button>
+    </div>
+    <div class="more">
+      ${c.desc ? `<div class="card">${esc(c.desc)}</div>` : ''}
+      ${c.departments?.length ? `<div class="card"><h4>Inside</h4><ul>${c.departments.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+      ${c.hours ? `<div class="card"><h4>Hours</h4>${esc(c.hours)}</div>` : ''}
+      ${p.alt ? `<p class="fine">Also known as: ${esc(p.alt)}</p>` : ''}
+    </div>`, { expanded: false });
+  if (fly) {
+    const pad = sheetPadding();
+    map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), 17.2), pitch: S.is3D ? 50 : 0, padding: pad, duration: 900, essential: true });
+  }
+  history.replaceState(null, '', `#b=${encodeURIComponent(id)}`);
+}
+
+function sheetPadding() {
+  const wide = innerWidth >= 760;
+  return wide ? { left: 420, top: 60, right: 60, bottom: 40 } : { top: 120, bottom: Math.min(360, sheet.getBoundingClientRect().height + 30), left: 30, right: 60 };
+}
+
+async function share(p) {
+  const url = `${location.origin}${location.pathname}#b=${encodeURIComponent(p.id)}`;
+  try {
+    if (navigator.share) await navigator.share({ title: p.name, text: `${p.name} — Lamar University campus map`, url });
+    else { await navigator.clipboard.writeText(url); toast('Link copied'); }
+  } catch { /* cancelled */ }
+}
+
+// ── directions ──────────────────────────────────────────────────────────
+async function directionsTo(p) {
+  S.dest = p;
+  if (!S.origin || S.origin.kind !== 'place') {
+    const fix = await getFix(6000);
+    if (fix && dist(fix.lngLat, CAMPUS_CENTER) < ON_CAMPUS_M) {
+      S.origin = { kind: 'me', lngLat: fix.lngLat, label: 'Your location' };
+    } else {
+      const vc = S.places.get(DEFAULT_ORIGIN_ID);
+      S.origin = { kind: 'place', place: vc, lngLat: doorOf(vc), label: vc?.name || 'Visitor Center', auto: true,
+        remote: !!fix };
+    }
+  }
+  planRoute();
+}
+
+function doorOf(p) {
+  if (p?.access?.length) return [p.access[0][1], p.access[0][2]];
+  return p.center;
+}
+
+function planRoute() {
+  const p = S.dest;
+  const from = S.origin.kind === 'place' && S.origin.place.access?.length ? S.origin.place.access : S.origin.lngLat;
+  const route = S.graph.route(from, p.access, { stepFree: S.stepFree });
+  if (!route) { toast('No walking route found'); return; }
+  S.route = route;
+  S.maneuvers = buildManeuvers(route, p.name);
+  previewSheet();
+  drawRoute(route);
+  const b = route.coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(route.coords[0], route.coords[0]));
+  map.fitBounds(b, { padding: sheetPadding(), maxZoom: 18, pitch: S.is3D ? 40 : 0, duration: 900 });
+  history.replaceState(null, '', `#to=${encodeURIComponent(p.id)}${S.origin.kind === 'place' && !S.origin.auto ? `&from=${encodeURIComponent(S.origin.place.id)}` : ''}`);
+}
+
+function drawRoute(route, along = 0) {
+  const ahead = along > 0 ? sliceFrom(route, along) : route.coords;
+  map.getSource('route')?.setData(line(ahead));
+  map.getSource('route-done')?.setData(along > 0 ? line(sliceTo(route, along)) : emptyFC());
+  destMarker.setLngLat(route.coords[route.coords.length - 1]).addTo(map);
+  if (S.origin?.kind === 'place' && !S.session) startMarker.setLngLat(route.coords[0]).addTo(map); else startMarker.remove();
+}
+function line(coords) { return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }; }
+function sliceFrom(route, s) {
+  const out = [pointAlong(route.coords, route.cum, s)];
+  for (let i = 0; i < route.coords.length; i++) if (route.cum[i] > s) out.push(route.coords[i]);
+  return out.length > 1 ? out : [out[0], out[0]];
+}
+function sliceTo(route, s) {
+  const out = [];
+  for (let i = 0; i < route.coords.length; i++) if (route.cum[i] < s) out.push(route.coords[i]);
+  out.push(pointAlong(route.coords, route.cum, s));
+  return out.length > 1 ? out : [out[0], out[0]];
+}
+
+function previewSheet() {
+  setMode('preview');
+  highlight(S.dest.kind === 'building' ? S.dest.id : null);
+  const r = S.route, m = S.maneuvers;
+  const o = S.origin;
+  const stairs = r.kinds.includes(KIND.STEPS);
+  const openM = r.kinds.reduce((s, k, i) => s + (k === KIND.OPEN ? r.cum[i + 1] - r.cum[i] : 0), 0);
+  const notes = [];
+  if (o.auto && o.remote) notes.push(`You are not on campus right now, so this route starts at the ${esc(o.label)}. <b>Preview walk</b> plays the route on the map.`);
+  else if (o.auto) notes.push(`Location is off or unavailable, so this route starts at the ${esc(o.label)}.`);
+  if (openM > 40 && !S.stepFree) notes.push(`About ${formatDist(openM)} of this route crosses open ground (lawns, plazas, parking lots) where no walkway is mapped. To stay on mapped paths, turn on <b>Avoid stairs and unpaved shortcuts</b> below.`);
+  if (o.kind === 'me' && r.snapDist > 60) notes.push(`You are ${formatDist(r.snapDist)} from the nearest mapped walkway; the first part of the route is a straight line.`);
+  setSheet(`
+    <div class="big"><b>${walkMinutes(r.length)} min</b><span>${formatDist(r.length)} walk${stairs ? ' · includes stairs' : ''}</span></div>
+    <div class="legs">
+      <button class="leg" data-act="pick-origin"><span class="pt"></span><span><span class="lbl">From</span><br><span class="val">${esc(o.label)}</span></span><span class="chg">Change</span></button>
+      <div class="leg"><span class="pt end"></span><span><span class="lbl">To</span><br><span class="val">${esc(S.dest.name)}</span></span></div>
+    </div>
+    <div class="actions">
+      ${o.kind === 'me' ? `<button class="btn pri" data-act="start"><svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Start</button>`
+                        : `<button class="btn go" data-act="simulate"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>Preview walk</button>`}
+      <button class="btn sm" data-act="close-route">Close</button>
+    </div>
+    ${notes.map(n => `<div class="note">${n}</div>`).join('')}
+    <div class="more">
+      <label class="switch"><span>Avoid stairs and unpaved shortcuts</span><input type="checkbox" id="stepfree" ${S.stepFree ? 'checked' : ''}></label>
+      <div class="steps">${m.map(x => `
+        <div class="step"><span class="turn">${turnSVG(x.type)}</span><span>${esc(x.text)}</span><span class="d">${x.leg ? formatDist(x.leg) : ''}</span></div>`).join('')}
+      </div>
+      <p class="fine">Routes follow mapped walkways and campus drives. Some shortcuts across lawns and between buildings are not mapped yet.</p>
+    </div>`, { expanded: false });
+  $('stepfree').onchange = e => { S.stepFree = e.target.checked; localStorage.setItem('stepFree', S.stepFree ? '1' : '0'); planRoute(); };
+}
+
+function closeRoute() {
+  stopNav(false);
+  S.route = null; S.origin = null;
+  map.getSource('route')?.setData(emptyFC());
+  map.getSource('route-done')?.setData(emptyFC());
+  destMarker.remove(); startMarker.remove();
+  if (S.dest) showPlace(S.dest.id, { fly: false }); else homeSheet();
+}
+
+// choose a different starting point
+function startPickOrigin() {
+  S.pickingOrigin = true;
+  $('picking').hidden = false;
+  setMode('browse');
+  sheet.classList.add('hide'); syncSheetHeight();
+  openResults('');
+  $('q').focus();
+}
+function chooseOrigin(id) {
+  S.pickingOrigin = false;
+  $('picking').hidden = true;
+  closeResults();
+  if (id === 'me') {
+    if (!S.lastFix) { toast('Location not available'); previewSheet(); return; }
+    S.origin = { kind: 'me', lngLat: S.lastFix.lngLat, label: 'Your location' };
+  } else {
+    const p = S.places.get(id);
+    S.origin = { kind: 'place', place: p, lngLat: doorOf(p), label: p.name };
+  }
+  planRoute();
+}
+
+// ── live navigation ─────────────────────────────────────────────────────
+function startNav({ simulate = false } = {}) {
+  const dest = S.dest;
+  const reroute = (from) => {
+    const route = S.graph.route(from, dest.access, { stepFree: S.stepFree });
+    return route ? { route, maneuvers: buildManeuvers(route, dest.name) } : null;
+  };
+  S.session = new NavSession({ route: S.route, maneuvers: S.maneuvers, dest, reroute });
+  S.session.simulated = simulate;
+  S.follow = true;
+  S.session.addEventListener('reroute', () => { S.route = S.session.route; drawRoute(S.route); toast('Rerouting'); });
+  S.session.addEventListener('arrive', arrived);
+  setMode('nav');
+  startMarker.remove();
+  navSheet();
+  if (simulate) {
+    locator.simulate(S.route, Math.max(2.75, S.route.length / 90));   // whole route in ~90 s
+  } else {
+    locator.start();
+    if (S.lastFix) onFix(S.lastFix);
+  }
+  requestWakeLock();
+  voice.say(`${S.maneuvers[0].text}. ${S.dest.name} is ${walkMinutes(S.route.length)} minutes away.`);
+  renderNav(S.session.state);
+  map.easeTo({ center: S.route.coords[0], zoom: 18.3, pitch: S.is3D ? 55 : 0, bearing: bearing(S.route.coords[0], pointAlong(S.route.coords, S.route.cum, 20)), duration: 900,
+    padding: navPadding() });
+}
+
+function navPadding() { return innerWidth >= 760 ? { left: 420, top: 160, bottom: 40, right: 40 } : { top: 170, bottom: 190, left: 20, right: 20 }; }
+
+function navSheet() {
+  setSheet(`
+    <div class="navbar">
+      <div class="eta"><b id="nv-min">—</b><span id="nv-sub">—</span></div>
+      <div class="sp"></div>
+      <button class="round ar" data-act="ar" aria-label="Camera guidance">AR</button>
+      <button class="round ${voice.on ? '' : 'muted'}" data-act="voice" aria-label="Voice guidance">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9Z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button class="round end" data-act="end" aria-label="End navigation"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="progress"><i id="nv-prog"></i></div>`, { expanded: true });
+}
+
+function renderNav(st) {
+  if (!st) return;
+  const n = st.next;
+  $('sign-icon').innerHTML = turnSVG(n.type);
+  $('sign-dist').textContent = n.type === 'arrive' && st.toNext < 15 ? 'Here' : formatDist(st.toNext);
+  $('sign-text').textContent = n.text;
+  const then = st.after && st.toNext < 60 && st.after.at - n.at < 40 ? st.after : null;
+  $('sign-then').hidden = !then;
+  if (then) $('sign-then').innerHTML = `Then <span class="turn">${turnSVG(then.type)}</span> ${esc(then.text)}`;
+  $('sign').classList.toggle('off', st.offRoute);
+  const min = $('nv-min');
+  if (min) {
+    min.textContent = `${walkMinutes(st.remaining)} min`;
+    const eta = new Date(Date.now() + st.remaining / 1.25 * 1000);
+    $('nv-sub').innerHTML = `${formatDist(st.remaining)} · arrive ${eta.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${S.session?.simulated ? '<span class="sim-tag">Preview</span>' : ''}`;
+    $('nv-prog').style.width = `${(st.progress * 100).toFixed(1)}%`;
+  }
+  // AR overlay mirrors the sign
+  $('ar-icon').innerHTML = turnSVG(n.type);
+  $('ar-dist').textContent = $('sign-dist').textContent;
+  $('ar-text').textContent = n.text;
+  $('ar-remaining').textContent = `${formatDist(st.remaining)} · ${walkMinutes(st.remaining)} min`;
+  ar.update(st);
+}
+
+function arrived() {
+  const p = S.dest;
+  renderNav(S.session.state);
+  stopNav(true);
+  setMode('detail');
+  setSheet(`
+    <div class="arrive-badge"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg></div>
+    <div class="kicker">You have arrived</div>
+    <div class="title">${esc(p.name)}</div>
+    <div class="actions"><button class="btn pri" data-act="done">Done</button><button class="btn" data-act="share">Share</button></div>`, { expanded: true });
+}
+
+function stopNav(clearRoute) {
+  if (ar.open) ar.stop();
+  if (S.session?.simulated) {
+    locator.stopSim();
+    // put the marker back where the phone really is (or hide it)
+    if (S.lastFix) { meMarker.setLngLat(S.lastFix.lngLat); meEl.classList.remove('sim'); }
+    else { meMarker.remove(); map.getSource('acc')?.setData(emptyFC()); }
+  }
+  S.session = null;
+  releaseWakeLock();
+  map.getSource('route-done')?.setData(emptyFC());
+  if (clearRoute) map.getSource('route')?.setData(emptyFC());
+}
+
+function endNav() {
+  stopNav(false);
+  setMode('preview');
+  drawRoute(S.route);
+  previewSheet();
+}
+
+async function openAR() {
+  try {
+    await ar.start({ name: S.dest.name, door: S.route.coords[S.route.coords.length - 1] });
+    $('ar-dest').textContent = S.dest.name;
+    ar.update(S.session?.state);
+  } catch (e) {
+    toast(e.message || 'Camera not available');
+  }
+}
+$('ar-close').onclick = () => ar.stop();
+
+async function requestWakeLock() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; }
+}
+function releaseWakeLock() { wakeLock?.release?.(); wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.session) requestWakeLock(); });
+
+// ── location ────────────────────────────────────────────────────────────
+locator.addEventListener('fix', e => onFix(e.detail));
+locator.addEventListener('error', e => {
+  const code = e.detail?.code;
+  if (code === 1) toast('Location permission is off. Turn it on in browser settings for live directions.');
+});
+
+function onFix(fix) {
+  if (!fix.simulated) {
+    S.lastFix = fix;
+    if (S.session?.simulated) return;             // a preview walk owns the marker
+  } else if (!S.session?.simulated) return;       // stray tick after a preview ended
+  meMarker.setLngLat(fix.lngLat).addTo(map);
+  meEl.classList.toggle('sim', !!fix.simulated);
+  const h = fix.heading ?? (ar.heading != null ? ar.heading : null);
+  meEl.classList.toggle('has-h', h != null);
+  if (h != null) meEl.style.setProperty('--h', `${h}deg`);
+  map.getSource('acc')?.setData(fix.accuracy > 8 ? circle(fix.lngLat, fix.accuracy) : emptyFC());
+  $('btn-locate').classList.add('on');
+  const ses = S.session;
+  if (ses && (ses.simulated === !!fix.simulated)) {
+    const st = ses.update(fix);
+    if (!S.session) return;     // arrived
+    drawRoute(ses.route, st.along);
+    renderNav(st);
+    if (S.follow) {
+      const ahead = pointAlong(ses.route.coords, ses.route.cum, st.along + 25);
+      map.easeTo({ center: fix.lngLat, bearing: bearing(fix.lngLat, ahead), duration: 600, padding: navPadding(), essential: true });
+    }
+  }
+}
+
+function getFix(timeout) {
+  if (S.lastFix && Date.now() - S.lastFix.t < 30000 && !S.lastFix.simulated) return Promise.resolve(S.lastFix);
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (!done) { done = true; locator.removeEventListener('fix', h); resolve(v); } };
+    const h = e => { if (!e.detail.simulated) finish(e.detail); };
+    locator.addEventListener('fix', h);
+    locator.addEventListener('error', () => finish(null), { once: true });
+    locator.start();
+    setTimeout(() => finish(null), timeout);
+    toast('Finding your location…');
+  });
+}
+
+function circle(c, r) {
+  const pts = [];
+  for (let i = 0; i <= 40; i++) {
+    const a = i / 40 * 2 * Math.PI;
+    pts.push([c[0] + r * Math.cos(a) / (111320 * Math.cos(c[1] * Math.PI / 180)), c[1] + r * Math.sin(a) / 110540]);
+  }
+  return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } };
+}
+
+async function locateMe() {
+  const fix = await getFix(10000);
+  if (!fix) { toast('Location unavailable'); return; }
+  if (dist(fix.lngLat, CAMPUS_CENTER) > ON_CAMPUS_M) {
+    toast(`You are ${formatDist(dist(fix.lngLat, CAMPUS_CENTER))} from campus`);
+    return;
+  }
+  map.flyTo({ center: fix.lngLat, zoom: 17.5, duration: 800 });
+  if (S.session) S.follow = true;
+}
+
+// ── search ──────────────────────────────────────────────────────────────
+const q = $('q'), results = $('results');
+function norm(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9& ]+/g, ' ').trim(); }
+
+function search(text) {
+  const t = norm(text);
+  const all = [...S.places.values()].filter(p => p.named || p.kind === 'poi');
+  if (!t) return all.filter(p => p.kind === 'building').sort((a, b) => a.name.localeCompare(b.name));
+  const words = t.split(/\s+/);
+  const scored = [];
+  for (const p of all) {
+    const name = norm(p.name), hay = `${name} ${norm(p.alt)} ${norm(p.ref)} ${norm(CAT[p.cat]?.label)} ${norm((p.content.departments || []).join(' '))}`;
+    if (!words.every(w => hay.includes(w))) continue;
+    let s = 0;
+    if (name === t) s += 100;
+    if (name.startsWith(t)) s += 40;
+    if (name.split(' ').some(w => w.startsWith(words[0]))) s += 20;
+    if (name.includes(t)) s += 10;
+    if (p.kind === 'poi') s -= 5;
+    scored.push([s, p]);
+  }
+  return scored.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1]);
+}
+
+function resultRow(p, text) {
+  const cat = CAT[p.cat] || CAT.other;
+  let name = esc(p.name);
+  const t = text.trim();
+  if (t) {
+    const i = p.name.toLowerCase().indexOf(t.toLowerCase());
+    if (i >= 0) name = `${esc(p.name.slice(0, i))}<mark>${esc(p.name.slice(i, i + t.length))}</mark>${esc(p.name.slice(i + t.length))}`;
+  }
+  const d = S.lastFix && dist(S.lastFix.lngLat, p.center) < ON_CAMPUS_M ? ` · ${formatDist(dist(S.lastFix.lngLat, p.center))}` : '';
+  return `<button class="r" role="option" data-id="${esc(p.id)}"><span class="sw" style="background:${cat.color}">${esc(cat.short)}</span>
+    <span><span class="n">${name}</span><span class="m">${esc(cat.label)}${d}</span></span></button>`;
+}
+
+function openResults(text) {
+  let list = search(text);
+  const extra = S.pickingOrigin && S.lastFix ? `<button class="r" data-id="me"><span class="sw" style="background:#1E6FD9">●</span><span><span class="n">Your location</span></span></button>` : '';
+  results.innerHTML = extra + (list.length ? list.slice(0, 40).map(p => resultRow(p, text)).join('') : `<div class="empty">No match for “${esc(text)}”.</div>`);
+  results.hidden = false;
+  $('q-clear').hidden = !text;
+}
+function closeResults() { results.hidden = true; q.blur(); }
+
+q.addEventListener('focus', () => openResults(q.value));
+q.addEventListener('input', () => openResults(q.value));
+q.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const first = results.querySelector('.r'); if (first) first.click(); }
+  if (e.key === 'Escape') closeResults();
+});
+$('q-clear').onclick = () => { q.value = ''; openResults(''); q.focus(); };
+results.addEventListener('click', e => {
+  const r = e.target.closest('.r');
+  if (!r) return;
+  q.value = ''; $('q-clear').hidden = true;
+  if (S.pickingOrigin) { chooseOrigin(r.dataset.id); return; }
+  closeResults();
+  showPlace(r.dataset.id);
+});
+map.on('click', () => { if (!results.hidden) closeResults(); });
+$('pick-cancel').onclick = () => { S.pickingOrigin = false; $('picking').hidden = true; closeResults(); previewSheet(); };
+
+// category chips → list in the sheet
+let activeChip = null;
+function setChip(cat) {
+  activeChip = cat;
+  document.querySelectorAll('#chips button').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+}
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const cat = b.dataset.cat;
+  if (activeChip === cat) { setChip(null); homeSheet(); return; }
+  setChip(cat);
+  const cats = cat === 'academic' ? ['academic', 'library', 'arts', 'health'] : cat === 'student' ? ['student', 'admin'] : [cat];
+  const list = [...S.places.values()].filter(p => cats.includes(p.cat) && (p.named || p.kind === 'poi'))
+    .sort((a, b) => (S.lastFix ? dist(S.lastFix.lngLat, a.center) - dist(S.lastFix.lngLat, b.center) : 0) || a.name.localeCompare(b.name));
+  setMode('browse');
+  highlight(null);
+  setSheet(`<div class="kicker">${list.length} places</div><div class="title">${esc(b.textContent)}</div>
+    <div class="list">${list.map(p => resultRow(p, '')).join('')}</div>`, { expanded: true });
+  if (list.length) {
+    const bb = list.reduce((x, p) => x.extend(p.center), new maplibregl.LngLatBounds(list[0].center, list[0].center));
+    map.fitBounds(bb, { padding: { top: 140, bottom: innerWidth >= 760 ? 40 : 380, left: innerWidth >= 760 ? 420 : 40, right: 60 }, maxZoom: 17.5, duration: 800 });
+  }
+});
+
+// ── sheet actions ───────────────────────────────────────────────────────
+$('sheet-content').addEventListener('click', e => {
+  const r = e.target.closest('.r');
+  if (r) { showPlace(r.dataset.id); return; }
+  const a = e.target.closest('[data-act]')?.dataset.act;
+  if (!a) return;
+  switch (a) {
+    case 'search': q.focus(); break;
+    case 'locate': locateMe(); break;
+    case 'directions': S.origin = null; directionsTo(S.selected); break;
+    case 'share': share(S.dest && document.body.dataset.mode !== 'detail' ? S.dest : (S.selected || S.dest)); break;
+    case 'start': startNav(); break;
+    case 'simulate': startNav({ simulate: true }); break;
+    case 'close-route': S.dest = null; closeRoute(); if (S.selected) showPlace(S.selected.id, { fly: false }); break;
+    case 'pick-origin': startPickOrigin(); break;
+    case 'end': endNav(); break;
+    case 'voice': voice.set(!voice.on); e.target.closest('.round').classList.toggle('muted', !voice.on); if (voice.on) voice.say('Voice guidance on.'); break;
+    case 'ar': openAR(); break;
+    case 'done': S.route = null; S.origin = null; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
+  }
+});
+
+// ── map buttons ─────────────────────────────────────────────────────────
+$('btn-locate').onclick = locateMe;
+$('btn-3d').onclick = () => {
+  S.is3D = !S.is3D;
+  map.easeTo({ pitch: S.is3D ? 50 : 0, duration: 500 });
+  $('btn-3d').textContent = S.is3D ? '3D' : '2D';
+};
+$('btn-north').onclick = () => map.easeTo({ bearing: 0, duration: 500 });
+
+// ── deep links: #b=<id>, #to=<id>[&from=<id>] ───────────────────────────
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const b = h.get('b'), to = h.get('to'), from = h.get('from');
+  if (to && S.places.has(to)) {
+    const p = S.places.get(to);
+    S.selected = p;
+    if (from && S.places.has(from)) {
+      const f = S.places.get(from);
+      S.origin = { kind: 'place', place: f, lngLat: doorOf(f), label: f.name };
+      S.dest = p;
+      planRoute();
+    } else directionsTo(p);
+  } else if (b && S.places.has(b)) showPlace(b);
+  else homeSheet();
+}
+
+// ── misc ────────────────────────────────────────────────────────────────
+let toastT;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// arrow glyphs for maneuvers
+function turnSVG(type) {
+  if (type === 'arrive') return '<svg viewBox="0 0 24 24"><path d="M6 21V4"/><path class="head" d="M6 4h12l-3 4 3 4H6Z"/></svg>';
+  if (type === 'depart') return '<svg viewBox="0 0 24 24"><circle cx="12" cy="18" r="2.5"/><path d="M12 15.5V5"/><path class="head" d="M12 2 17 8H7Z"/></svg>';
+  if (type === 'uturn') return '<svg viewBox="0 0 24 24"><path d="M16 21V10a5 5 0 0 0-10 0v4"/><path class="head" d="M6 19 2 13h8Z"/></svg>';
+  const ang = { straight: 0, 'slight-left': -45, 'slight-right': 45, left: -90, right: 90 }[type] ?? 0;
+  const r = ang * Math.PI / 180, L = 7;
+  const ex = 12 + L * Math.sin(r), ey = 11 - L * Math.cos(r);
+  const hx = 12 + (L + 4.5) * Math.sin(r), hy = 11 - (L + 4.5) * Math.cos(r);
+  const px = Math.cos(r) * 4, py = Math.sin(r) * 4;
+  return `<svg viewBox="0 0 24 24"><path d="M12 22V11L${ex.toFixed(2)} ${ey.toFixed(2)}"/>` +
+    `<path class="head" d="M${hx.toFixed(2)} ${hy.toFixed(2)} L${(ex + px).toFixed(2)} ${(ey + py).toFixed(2)} L${(ex - px).toFixed(2)} ${(ey - py).toFixed(2)}Z"/></svg>`;
+}
+
+// offline shell
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// expose for testing in the console
+window.__campus = { S, map, locator, startNav, directionsTo, planRoute };
