@@ -57,6 +57,17 @@ def hav(a, b):
     return 2 * R * math.asin(math.sqrt(x))
 
 
+# OSM names that are out of date or missing, fixed from the LU Building & Parking
+# Map 2024-2025 (building numbers placed on the map, see tools/build_parking.py)
+# and lamar.edu: the Welcome Center is "at the corner of Jim Gilligan Way and
+# Rolfe Christopher Drive" (lamar.edu/admissions/campus-tours/directions-to-campus.html).
+NAME_FIX = {
+    'way/259834307': ('Nancy and Ken Evans Welcome Center', 'Welcome Center; Admissions; Campus Tours; Visitor Center'),  # OSM: "Human Resources" (map #4; HR is #33 elsewhere)
+    'way/259861461': ('Spindletop-Gladys City Boomtown Museum Visitor Center', 'Boomtown Museum; Gladys City'),           # OSM: "Visitor Center" (map #12)
+    'way/866857042': ('Wayne A. Reaud Building', 'Reaud; Administration; Reaud Honors College'),                          # unnamed (map #1)
+    'way/1453142650': ('Center for Innovation, Commercialization & Entrepreneurship', 'CICE; Title IX Office; Ombudsman'),  # unnamed (map #2)
+    'way/1453142652': ('Planning & Construction', ''),                                                                      # unnamed (map #3)
+}
 DOOR_SNAP_M = 10      # a hand-marked door must be this close to a building wall
 LAT0 = 30.04
 MX = 111320.0 * math.cos(math.radians(LAT0))
@@ -152,13 +163,13 @@ def building_cat(name, tags):
         return 'engineering'
     if 'library' in n:
         return 'library'
-    if re.search(r'\bart\b|art house|music|theat|recital|dishman|wimberly', n):
+    if re.search(r'\bart\b|art house|music|theat|recital|dishman|museum|wimberly', n):
         return 'arts'
     if re.search(r'nursing|speech|hearing|allied health', n):
         return 'health'
     if re.search(r'montagne|athletic|recreational sports|health & human performance|stadium|ice box|dauphin', n) or b == 'stadium':
         return 'recreation'
-    if re.search(r'plummer|human resources|police|president|visitor center|shipping|custodial', n):
+    if re.search(r'plummer|human resources|police|president|visitor center|welcome center|reaud|planning & construction|shipping|custodial', n):
         return 'admin'
     if re.search(r'setzer|student center|dining|bookstore|eagles|baptist student|wesley', n) or b == 'retail':
         return 'student'
@@ -238,6 +249,9 @@ def main(raw_path, extra_paths):
         if not on_campus(c):
             continue
         name = t.get('name') or t.get('official_name') or ''
+        fix_alt = ''
+        if osm_id in NAME_FIX:
+            name, fix_alt = NAME_FIX[osm_id]
         cat = building_cat(name, t)
         base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') if name else 'bldg-' + osm_id.split('/')[1]
         seen_ids[base] += 1
@@ -245,7 +259,7 @@ def main(raw_path, extra_paths):
         ent = [ll(n) for rn in rings_nodes for n in rn if n in entrances]
         props = {
             'id': bid, 'name': name, 'cat': cat, 'osm': osm_id,
-            'ref': t.get('ref', ''), 'alt': '; '.join(x for x in (t.get('alt_name'), t.get('official_name'), t.get('short_name')) if x and x != name),
+            'ref': t.get('ref', ''), 'alt': '; '.join(x for x in (fix_alt, t.get('alt_name'), t.get('official_name'), t.get('short_name')) if x and x != name),
             'levels': int(float(t['building:levels'])) if re.match(r'^\d+(\.\d+)?$', t.get('building:levels', '')) else None,
             'height': float(t['height']) if re.match(r'^\d+(\.\d+)?$', t.get('height', '')) else None,
             'addr': ' '.join(x for x in (t.get('addr:housenumber'), t.get('addr:street')) if x),

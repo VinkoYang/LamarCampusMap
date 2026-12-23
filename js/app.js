@@ -6,7 +6,7 @@ import { ARView } from './ar.js';
 
 const CAMPUS_CENTER = [-94.0745, 30.0405];
 const ON_CAMPUS_M = 2500;          // farther than this from campus = treat as remote visitor
-const DEFAULT_ORIGIN_ID = 'visitor-center';
+const DEFAULT_ORIGIN_ID = 'nancy-and-ken-evans-welcome-center';   // Admissions, campus tours
 const EDIT = new URLSearchParams(location.search).has('edit');
 const COMPASS_TEST = new URLSearchParams(location.search).has('compass');
 
@@ -84,7 +84,10 @@ const dataReady = Promise.all([
   loadJSON('data/campus.geojson'), loadJSON('data/paths.geojson'),
   loadJSON('data/content.json').catch(() => ({ buildings: {} })),
   loadJSON('data/directory.json').catch(() => ({ units: [], people: [] })),
-]).then(([buildings, pois, graph, campus, paths, content, directory]) => {
+  loadJSON('data/parking.json').catch(() => null),
+]).then(([buildings, pois, graph, campus, paths, content, directory, parking]) => {
+  // lots from the campus parking map replace OSM's unnamed parking points
+  if (parking) pois.features = pois.features.filter(f => f.properties.cat !== 'parking');
   S.graph = new WalkGraph(graph);
   S.graph.setObstacles(buildings.features.map(f => f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]));
   S.content = content.buildings || {};
@@ -120,7 +123,8 @@ const dataReady = Promise.all([
     });
   }
   addDirectory(directory);
-  return { buildings, pois, campus, paths };
+  addParking(parking);
+  return { buildings, pois, campus, paths, parking };
 });
 
 // ── departments, offices, faculty rooms, room numbers ─────────────────────
@@ -144,6 +148,24 @@ function addDirectory(dir) {
     if (b) S.places.set(p.id, insidePlace(b, { id: p.id, kind: 'person', name: p.name, room: p.room,
       dept: S.directory.depts[p.dept] || '', source: p.source }));
   }
+}
+function addParking(pk) {
+  S.parking = pk;
+  if (!pk) return;
+  for (const l of pk.lots) {
+    const center = l.rings.length ? ringCenter(l.rings[0]) : l.points[0];
+    S.places.set(l.id, { id: l.id, kind: 'lot', name: `Lot ${l.lot}`, named: true, cat: 'parking', center,
+      access: poiAccess(center), lot: l, content: {}, alt: `${l.lot.replace('-', '')}; ${l.permits.join('; ')}` });
+  }
+}
+function ringCenter(r) {
+  let x = 0, y = 0;
+  for (const p of r.slice(0, -1)) { x += p[0]; y += p[1]; }
+  return [x / (r.length - 1), y / (r.length - 1)];
+}
+function visitorLotsNear(p, n = 2) {
+  return [...S.places.values()].filter(l => l.kind === 'lot' && l.lot.permits.some(s => s.startsWith('Visitor')))
+    .map(l => [dist(l.center, p.center), l]).sort((a, b) => a[0] - b[0]).slice(0, n);
 }
 function insideOf(b, kinds) { return [...S.places.values()].filter(p => p.building === b && kinds.includes(p.kind)); }
 // a typed room number ("Cherry 2628", "2628 cherry", "lucas rm 101") becomes a place on demand
@@ -194,7 +216,7 @@ function poiAccess(pt) {
 }
 
 map.on('load', async () => {
-  const { buildings, pois, campus, paths } = await dataReady;
+  const { buildings, pois, campus, paths, parking } = await dataReady;
   // the base style's flat building layer would show under ours
   if (map.getLayer('building')) map.setLayoutProperty('building', 'visibility', 'none');
 
@@ -214,6 +236,15 @@ map.on('load', async () => {
   // doors (from OSM or marked in the editor): small markers on the walls
   map.addSource('doors', { type: 'geojson', data: { type: 'FeatureCollection', features: buildings.features.flatMap(f =>
     (f.properties.doors || []).map(d => ({ type: 'Feature', properties: { sf: d.step_free ? 1 : 0 }, geometry: { type: 'Point', coordinates: d.c } }))) } });
+  if (parking) {
+    map.addSource('lots', { type: 'geojson', data: { type: 'FeatureCollection', features: [
+      ...parking.lots.flatMap(l => l.rings.map(r => ({ type: 'Feature', properties: { lot: l.lot }, geometry: { type: 'Polygon', coordinates: [r] } }))),
+      ...parking.other_parking.map(o => ({ type: 'Feature', properties: { lot: '' }, geometry: { type: 'Polygon', coordinates: [o.ring] } })),
+    ] } });
+    map.addSource('lot-pts', { type: 'geojson', data: { type: 'FeatureCollection', features: parking.lots.flatMap(l =>
+      l.points.map(p => ({ type: 'Feature', properties: { id: l.id, lot: l.lot, v: l.permits.some(s => s.startsWith('Visitor')) ? 1 : 0 },
+        geometry: { type: 'Point', coordinates: p } }))) } });
+  }
   map.addSource('route', { type: 'geojson', data: emptyFC() });
   map.addSource('route-done', { type: 'geojson', data: emptyFC() });
   map.addSource('acc', { type: 'geojson', data: emptyFC() });
@@ -243,6 +274,18 @@ map.on('load', async () => {
     'fill-extrusion-opacity': 0.88,
     'fill-extrusion-vertical-gradient': true,
   } });
+  if (parking) {
+    map.addLayer({ id: 'lots-fill', type: 'fill', source: 'lots', minzoom: 14,
+      paint: { 'fill-color': CAT.parking.color, 'fill-opacity': 0.12 } }, 'bldg-3d');
+    map.addLayer({ id: 'lots-line', type: 'line', source: 'lots', minzoom: 14,
+      paint: { 'line-color': CAT.parking.color, 'line-width': 1.2, 'line-opacity': 0.5 } }, 'bldg-3d');
+    map.addLayer({ id: 'lot-pts', type: 'circle', source: 'lot-pts', minzoom: 14.5,
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14.5, 7, 18, 13], 'circle-color': CAT.parking.color,
+        'circle-stroke-color': ['case', ['==', ['get', 'v'], 1], '#FFD54A', '#fff'], 'circle-stroke-width': ['case', ['==', ['get', 'v'], 1], 3, 2] } });
+    map.addLayer({ id: 'lot-txt', type: 'symbol', source: 'lot-pts', minzoom: 14.5,
+      layout: { 'text-field': ['get', 'lot'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 7, 18, 11],
+        'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+  }
   map.addLayer({ id: 'doors', type: 'circle', source: 'doors', minzoom: 17,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 17, 3, 19, 6], 'circle-color': ['case', ['==', ['get', 'sf'], 1], '#1F7A4D', '#1B1716'],
       'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
@@ -270,7 +313,12 @@ map.on('load', async () => {
     const p = e.features[0]?.properties;
     if (p?.id) onPlaceTap(p.id);
   });
-  for (const l of ['bldg-3d', 'pois']) {
+  map.on('click', 'lot-pts', e => {
+    if (S.session || EDIT) return;
+    const p = e.features[0]?.properties;
+    if (p?.id) onPlaceTap(p.id);
+  });
+  for (const l of ['bldg-3d', 'pois', 'lot-pts']) {
     map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer');
     map.on('mouseleave', l, () => map.getCanvas().style.cursor = '');
   }
@@ -440,6 +488,7 @@ function showPlace(id, { fly = true } = {}) {
   closeResults();
   setChip(null);
   if (p.building) { insideSheet(p, fly); return; }
+  if (p.kind === 'lot') { lotSheet(p, fly); return; }
   const cat = CAT[p.cat] || CAT.other;
   const c = p.content || {};
   const meta = [p.ref && `Bldg ${esc(p.ref)}`, p.levels && `${p.levels} floor${p.levels > 1 ? 's' : ''}`, p.addr && esc(p.addr),
@@ -459,6 +508,7 @@ function showPlace(id, { fly = true } = {}) {
       ${c.desc ? `<div class="card">${esc(c.desc)}</div>` : ''}
       ${c.departments?.length ? `<div class="card"><h4>Inside</h4><ul>${c.departments.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
       ${insideCard(p)}
+      ${p.kind === 'building' && S.parking ? (lots => lots.length ? `<div class="card"><h4>Visitor parking nearby</h4><div class="list">${lots.map(([d, l]) => resultRow(l, '').replace('</span></span></button>', ` · ${formatDist(d)}</span></span></button>`)).join('')}</div></div>` : '')(visitorLotsNear(p)) : ''}
       ${c.hours ? `<div class="card"><h4>Hours</h4>${esc(c.hours)}</div>` : ''}
       ${p.alt ? `<p class="fine">Also known as: ${esc(p.alt)}</p>` : ''}
     </div>`, { expanded: false });
@@ -509,6 +559,30 @@ function insideSheet(p, fly) {
   history.replaceState(null, '', `#b=${encodeURIComponent(p.id)}`);
 }
 
+function lotSheet(p, fly) {
+  const l = p.lot, pk = S.parking;
+  const here = S.lastFix ? dist(S.lastFix.lngLat, p.center) : null;
+  const meta = [here != null && here < ON_CAMPUS_M && `${formatDist(here)} away`, l.approx && 'Approximate position'].filter(Boolean);
+  setSheet(`
+    <div class="kicker"><span class="dot" style="background:${CAT.parking.color}"></span>Parking</div>
+    <div class="title">Lot ${esc(l.lot)}</div>
+    ${meta.length ? `<div class="meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
+    <div class="actions">
+      <button class="btn pri" data-act="directions"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M19 5h-8M19 5v8"/></svg>Directions</button>
+      <button class="btn" data-act="parked">I parked here</button>
+      <button class="btn" data-act="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg>Share</button>
+    </div>
+    <div class="more">
+      <div class="card"><h4>Who can park</h4>${l.permits.length ? `<ul>${l.permits.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`
+        : 'This lot has no type in the map legend; check the permit rules.'}${l.note ? `<p>${esc(l.note)}</p>` : ''}</div>
+      <p class="fine">From the <a href="${esc(pk.source_url)}" target="_blank" rel="noopener">${esc(pk.source)}</a>${l.approx
+        ? `; the lot is placed from that map's drawing (typically within ${pk.placement_error_m.p80} m)` : ''}.
+        Rules change each year: see <a href="${esc(pk.rules_url)}" target="_blank" rel="noopener">lamar.edu/parking</a>.</p>
+    </div>`, { expanded: false });
+  if (fly) map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), 17), pitch: 0, padding: sheetPadding(), duration: 900, essential: true });
+  history.replaceState(null, '', `#b=${encodeURIComponent(p.id)}`);
+}
+
 function peopleSheet(b) {
   const people = insideOf(b, ['person']).sort((x, y) => x.name.localeCompare(y.name));
   setMode('browse');
@@ -539,7 +613,7 @@ async function directionsTo(p) {
       S.origin = { kind: 'me', lngLat: fix.lngLat, label: 'Your location' };
     } else {
       const vc = S.places.get(DEFAULT_ORIGIN_ID);
-      S.origin = { kind: 'place', place: vc, lngLat: doorOf(vc), label: vc?.name || 'Visitor Center', auto: true,
+      S.origin = { kind: 'place', place: vc, lngLat: doorOf(vc), label: vc?.name || 'Welcome Center', auto: true,
         remote: !!fix };
     }
   }
@@ -906,6 +980,10 @@ function resultRow(p, text) {
   }
   const d = S.lastFix && dist(S.lastFix.lngLat, p.center) < ON_CAMPUS_M ? ` · ${formatDist(dist(S.lastFix.lngLat, p.center))}` : '';
   let sw = cat.short, sub = cat.label;
+  if (p.kind === 'lot') {
+    sw = 'P';
+    sub = p.lot.permits.length ? p.lot.permits.map(s => s.split(/[:(]/)[0].trim()).join(' · ') : 'Parking';
+  }
   if (p.building) {
     sw = { dept: 'D', office: 'O', room: '#', person: p.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('') }[p.kind];
     const at = `${shortName(p.building.name)}${p.room ? ` ${p.room}` : ''}`;
@@ -978,7 +1056,15 @@ $('sheet-content').addEventListener('click', e => {
     case 'building': showPlace(S.selected.building.id, { fly: false }); break;
     case 'people': peopleSheet(S.selected); break;
     case 'locate': locateMe(); break;
-    case 'directions': S.origin = null; directionsTo(S.selected); break;
+    case 'directions':
+      S.origin = S.parkedAt && S.parkedAt !== S.selected
+        ? { kind: 'place', place: S.parkedAt, lngLat: S.parkedAt.center, label: S.parkedAt.name } : null;
+      S.parkedAt = null;
+      directionsTo(S.selected); break;
+    case 'parked':
+      S.parkedAt = S.selected;
+      toast(`Walking from ${S.selected.name}: now pick where you are going`);
+      q.focus(); break;
     case 'share': share(S.dest && document.body.dataset.mode !== 'detail' ? S.dest : (S.selected || S.dest)); break;
     case 'start': startNav(); break;
     case 'simulate': startNav({ simulate: true }); break;
