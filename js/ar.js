@@ -12,6 +12,9 @@ export class ARView {
     this.arrow = root.querySelector('.ar-arrow');
     this.pin = root.querySelector('.ar-pin');
     this.hint = root.querySelector('.ar-hint');
+    this.debugEl = root.querySelector('.ar-debug');
+    this.source = '';
+    this.beta = null;
     this.heading = null;        // smoothed heading of the camera direction
     this.hx = 0; this.hy = 0;   // smoothed unit vector
     this.upright = true;
@@ -60,12 +63,15 @@ export class ARView {
   onOrient(e) {
     let h = null;
     const beta = e.beta ?? 90;
+    this.beta = e.beta;
     this.upright = Math.abs(beta) > 50;
     if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
       h = e.webkitCompassHeading;                 // iOS: degrees clockwise from north
+      this.source = 'iOS webkitCompassHeading';
     } else if (e.absolute || this.absolute) {
       if (e.alpha == null) return;
       h = cameraHeading(e.alpha, e.beta, e.gamma);
+      this.source = 'absolute orientation';
     } else {
       return;                                     // relative-only orientation is no use as a compass
     }
@@ -86,6 +92,11 @@ export class ARView {
     const fix = s?.fix;
     let heading = this.heading;
     if (heading == null && fix?.heading != null) heading = fix.heading;   // GPS course as fallback
+    if (this.root.classList.contains('debug')) {
+      this.debugEl.hidden = false;
+      this.debugEl.textContent = heading == null ? 'No compass reading yet'
+        : `Camera faces ${Math.round(heading)}° · ${this.source || 'GPS course'} · tilt ${this.beta == null ? '?' : Math.round(this.beta)}°`;
+    }
     if (!fix || heading == null) {
       this.hint.textContent = !fix ? 'Waiting for GPS…' : 'Calibrating compass — wave the phone in a figure 8';
       this.hint.hidden = false;

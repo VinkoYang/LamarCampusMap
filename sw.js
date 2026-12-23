@@ -1,6 +1,6 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v2-2026-12-22';
+const VERSION = 'v2.1-2026-12-23';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js',

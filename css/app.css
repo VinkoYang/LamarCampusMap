@@ -222,6 +222,8 @@ body[data-mode="nav"] #sign { display: grid; animation: drop .35s cubic-bezier(.
 .ar-pin .d { display: inline-block; margin-top: 4px; font: 800 18px var(--display); text-shadow: 0 1px 4px #000; }
 .ar-pin i { display: block; width: 2px; height: 40px; background: #fff; margin: 2px auto 0; box-shadow: 0 0 4px #000; }
 .ar-hint { position: absolute; left: 50%; top: 52%; transform: translateX(-50%); background: rgba(27,23,22,.85); padding: 10px 14px; border-radius: 12px; font-size: 15px; font-weight: 700; text-align: center; width: max-content; max-width: 84vw; }
+.ar-debug { position: absolute; left: 12px; right: 12px; top: calc(118px + var(--safe-t)); background: rgba(255,244,214,.92); color: #3D2F00;
+  border-radius: 10px; padding: 8px 12px; font: 700 16px var(--body); text-align: center; }
 .ar-bottom { position: absolute; left: 12px; right: 12px; bottom: calc(14px + var(--safe-b)); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #ar-remaining { font: 800 22px var(--display); text-shadow: 0 1px 6px #000; }
 .pill-btn { padding: 13px 18px; border-radius: 999px; font-weight: 700; font-size: 15px; }

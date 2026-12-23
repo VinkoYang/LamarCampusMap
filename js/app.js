@@ -8,6 +8,7 @@ const CAMPUS_CENTER = [-94.0745, 30.0405];
 const ON_CAMPUS_M = 2500;          // farther than this from campus = treat as remote visitor
 const DEFAULT_ORIGIN_ID = 'visitor-center';
 const EDIT = new URLSearchParams(location.search).has('edit');
+const COMPASS_TEST = new URLSearchParams(location.search).has('compass');
 
 const CAT = {
   academic:    { label: 'Academic',      color: '#C8102E', short: 'A' },
@@ -223,6 +224,7 @@ map.on('load', async () => {
     startEditor({ map, toast });
     return;
   }
+  if (COMPASS_TEST) { compassTestSheet(); return; }
   readHash();
 });
 
@@ -565,6 +567,38 @@ async function openAR() {
 }
 $('ar-close').onclick = () => ar.stop();
 
+// ── compass test (?compass=1): checks the AR heading anywhere, no campus needed ──
+function compassTestSheet() {
+  setMode('detail');
+  setSheet(`
+    <div class="kicker">AR compass test</div>
+    <div class="title">Does the arrow point north?</div>
+    <div class="meta"><span>Works anywhere; you do not need to be on campus.</span></div>
+    <div class="actions"><button class="btn pri" data-act="compass-start">Open camera</button></div>
+    <div class="card"><ol style="padding-left:18px">
+      <li>Stand away from large metal objects and speakers.</li>
+      <li>Hold the phone upright, camera facing ahead, as if taking a photo.</li>
+      <li>Turn slowly until the red arrow points straight ahead and the “North” tag is centred. You should now be facing north.</li>
+      <li>Check with the phone's own Compass app: it should read about 0° (N). Then face east, south and west and compare the number at the top of the camera view with the Compass app.</li>
+    </ol></div>
+    <p class="fine">A difference under about 10° is fine. Write down the phone model, browser and any direction that is off.</p>`, { expanded: true });
+}
+
+async function startCompassTest() {
+  const here = S.lastFix?.lngLat || CAMPUS_CENTER;     // position does not matter for this test
+  const north = [here[0], here[1] + 0.0027];           // ~300 m due north
+  $('ar').classList.add('debug');
+  try {
+    await ar.start({ name: 'North', door: north });
+  } catch (e) { toast(e.message || 'Camera not available'); return; }
+  $('ar-dest').textContent = 'North';
+  $('ar-icon').innerHTML = '';
+  $('ar-dist').textContent = 'N';
+  $('ar-text').textContent = 'The arrow points to north';
+  $('ar-remaining').textContent = '';
+  ar.update({ fix: { lngLat: here, heading: null }, lookAhead: north });
+}
+
 async function requestWakeLock() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; }
 }
@@ -745,6 +779,7 @@ $('sheet-content').addEventListener('click', e => {
     case 'end': endNav(); break;
     case 'voice': voice.set(!voice.on); e.target.closest('.round').classList.toggle('muted', !voice.on); if (voice.on) voice.say('Voice guidance on.'); break;
     case 'ar': openAR(); break;
+    case 'compass-start': startCompassTest(); break;
     case 'done': S.route = null; S.origin = null; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
   }
 });
