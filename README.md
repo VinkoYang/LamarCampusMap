@@ -29,6 +29,7 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 - 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;十种天气、连续的四季、一键晚霞。界面中英文切换。10 个任务、20 只藏起来的红雀;Setzer 中庭和 Boomtown 四间屋子可以进去;走近一群人能听到交谈(浏览器自带语音,可关)。
 - 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
 - 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|partly|high|overcast|fog|drizzle|rain|storm|snow|severe&season=spring|summer|autumn|winter`;`#xy=<东>,<北>,<朝向>` 从任意一点开始;`#scene=sunset|mist|storm|snow` 直接进一个场景。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
+- 图片版:`walk.html?pictures`,12 处 360 度全景,不加载 3D。没有 WebGL 2 或 import map 的设备自动用它。全景在 `img/walk/pano-*.webp`,从 3D 校园里渲染,建筑外观大改后要重做。`?high` 强制高画质,`?low` 强制低画质。
 - 画质:触屏设备自动用轻量版;`?low` / `?high` 强制;`?debug` 在控制台给 `dbg`。
 
 **哪些是测量的:** 地形、楼高、屋顶坡度、树的位置/高度/冠幅来自 USGS 激光雷达(TX Statewide D24;校园最北约 440 m 新版没覆盖,用 2016 年 Neches);地面颜色来自 2024-10-17 NAIP 航拍;楼的轮廓来自 OSM。Cardinal Village III–V 的内院 OSM 画成实心,按激光雷达挖开。92 个 OSM 没有的建筑体由激光雷达补出(多数在校外,没有名字)。其中 Science & Technology(20 号)靠校园地图标签命名,标签和楼中心差约 23 m。

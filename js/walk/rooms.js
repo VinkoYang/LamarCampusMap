@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { Solids } from './solid.js';
 import { Person } from './people.js';
+import { place } from './window.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -52,8 +53,9 @@ function setzer(low) {
   const terrazzo = R.mat(speck(512, '#dcd7ce', ['#a9a297', '#f6f3ec', '#c4b39c', '#8d877e'], 5200, 1.4), 9, 11, { roughness: .28 }), white = R.mat(null, 1, 1, { color: '#f4f1ea', roughness: .9 }), agg = speck(512, '#d3c3a6', ['#a8957a', '#ece1cb', '#bba888', '#e2d3b6', '#8f7e66'], 9000, 3), wood = R.mat(planks('#7d4a35', 10), 1.6, 1, { roughness: .7 }), cream = '#f1e8d4', CHAR = '#3a3837', TEAL = '#2f97ab', GREY = '#a4a7a9', SEAT = '#8a8683', TOP = '#6d564b';
   R.slab(-X, Z0, X, Z1, 0, terrazzo); R.wall(-X, Z1, -X, Z0, H, white); R.wall(X, Z0, X, Z1, H, white);
   // both ends are glass: a bright view of trees behind dark frames, doors in the middle
-  const out = new THREE.MeshBasicMaterial({ map: cnv(1024, 512, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h * .62); s.addColorStop(0, '#9cc3e4'); s.addColorStop(1, '#e8f0f2'); g.fillStyle = s; g.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { const u = i / 700; g.fillStyle = `hsl(${rnd(84, 112)},${rnd(26, 42)}%,${rnd(24, 44) + 14 * (1 - u)}%)`; g.beginPath(); g.ellipse(Math.random() * w, h * rnd(.4, .72), rnd(6, 22), rnd(5, 16), 0, 0, 7); g.fill(); } g.fillStyle = '#86a766'; g.fillRect(0, h * .72, w, h); g.fillStyle = '#cfc4b6'; g.fillRect(0, h * .86, w, h); }) }); R.view = { material: out };
-  R.wall(X + 2, Z1 + 3, -X - 2, Z1 + 3, H, out); R.wall(-X - 2, Z0 - 3, X + 2, Z0 - 3, H, out);
+  // what lies behind the glass is the campus itself (window.js): one end is the front door, the other the west porch. The two are
+  // 111 m apart in the building and 44 m here
+  R.locate = W => { const y = (W.pads || []).find(q => Math.hypot(q.ax + 30.2, q.ay - 339.5) < 3)?.z ?? 6.8, yaw = Math.atan2(.892, .452); R.glass = [{ x: 0, z: Z1, nx: 0, nz: 1, w: X * 2, y: 3, m: place(0, Z1, -24.7, y, -350.4, yaw), cut: .7 }, { x: 0, z: Z0, nx: 0, nz: -1, w: X * 2, y: 3, m: place(0, Z0, -128.7, y, -391, yaw), cut: .5 }]; };
   const pane = new THREE.MeshStandardMaterial({ color: '#cfe2e8', transparent: true, opacity: .12, roughness: .05, side: THREE.DoubleSide, depthWrite: false });
   for (const [z, s] of [[Z1 - .06, 1], [Z0 + .06, -1]]) { for (let i = 0; i <= 14; i++) k.box(-X + i * X / 7, H / 2, z, .09, H, .16, '#26282a'); for (const y of [.08, 2.6, M, 7, H - .1]) k.box(0, y, z, X * 2, .12, .16, '#26282a'); R.add(new THREE.Mesh(new THREE.PlaneGeometry(X * 2, H), pane), 0, H / 2, z); for (const x of [-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6]) k.box(x, 1.3, z, .1, 2.6, .22, '#151617'); for (const x of [-3, -1.8, -.6, .6, 1.8, 3]) k.box(x + .42, 1.1, z - s * .16, .03, .9, .03, '#c9ccd0'); k.box(0, 2.72, z - s * .12, .6, .2, .05, '#1c5c33').box(0, 2.72, z - s * .16, .44, .09, .02, '#7dffa0', .8); }
   // waffle ceiling: cream cells, three rows of skylights over the hall
@@ -96,7 +98,7 @@ function setzer(low) {
   P({ x: -12.4, z: 12.1, yaw: 0, who: 'desk' }); for (const z of [-14, -.8, 5.8]) P({ x: 15.1, z, yaw: -W / 2, who: 'cook' }); P({ x: 12.9, z: -13.4, yaw: W / 2, idle: 'text' }); P({ x: 12.8, z: 5.9, yaw: W / 2 });
   const T1 = q => q.x > 8 && q.x < 11 && q.z > 10, T2 = q => q.x > 8 && Math.abs(q.z + 1.2) < 1.2, E1 = q => q.x < -8 && q.z > 6.5 && q.y < 1, E2 = q => q.x < -8 && q.z < -2 && q.z > -6 && q.y < 1; at(T1, { idle: 'talk', pal: 1 }); at(T1, { pal: 1 }); at(T1, { idle: 'text' }); at(T2, { pal: 1 }); at(T2, { pal: 1 }); at(E1, { idle: 'talk', pal: 1 }); at(E1, { pal: 1 }); at(E1, { idle: 'text' }); at(E2, { idle: 'text' });
   P({ x: -10.4, z: -14.6, yaw: 0 }); P({ x: -10.4, z: -10.6, yaw: W }); P({ x: 3.6, z: 14, path: [[3.6, 13], [3.4, 0], [3, -12, 3], [4, -20], [3.8, 13, 2]] }); P({ x: -3.4, z: -6, path: [[-3.4, -7], [-3.6, 3], [-3, 12.6, 4], [-3.8, 6], [-3.2, -20, 2]] }); P({ x: -8.6, z: -4, y: M, path: [[-8.6, -16], [-8.6, 12, 3]] });
-  R.tick = n => { const d = 1 - n; sun.intensity = 1.6 * d; R.hemi.intensity = 2.1 + .5 * d; out.color.setScalar(.04 + .96 * d); sky.color.setRGB(.05 + .95 * d, .07 + .93 * d, .13 + .87 * d); }; return R;
+  R.tick = n => { const d = 1 - n; sun.intensity = 1.6 * d * (1 - .75 * (R.dull ||= 0)); R.hemi.intensity = 2.1 + .5 * d; sky.color.setRGB(.05 + .95 * d, .07 + .93 * d, .13 + .87 * d); }; return R;
 }
 
 // ── a room in Gladys City: boards, a counter, shelves, and things that go with the name ──
@@ -125,7 +127,7 @@ export class Rooms {
   door(id, x, z, r, name, make, more) { this.doors.push({ id, x, z, r, name, make, ...more }); }
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
   open(d, me) {
-    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.cast(this.ids, me).catch(() => {}); } this.now = R;
+    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.cast(this.ids, me).catch(() => {}); } this.now = R; R.dark ||= R.scene.background; if (!R.glass) { R.locate?.(W); R.glass ||= []; }
     // while inside, the world answers for this room
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }

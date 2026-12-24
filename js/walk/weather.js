@@ -65,7 +65,11 @@ export class Sky extends Weather {
   cover(world) {                     // canopies and covered walks also stop the rain
     const t = this.roof, n = t.image.width, a = t.image.data, cell = 2 * world.half / n;
     for (const r of world.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, ux = r.dx / l, uz = r.dz / l; for (let u = -r.e; u <= l + r.e; u += .8) for (let v = -r.h; v <= r.h; v += .8) { const i = ((r.x + ux * u - uz * v + world.half) / cell) | 0, j = ((r.z + uz * u + ux * v + world.half) / cell) | 0; if (i >= 0 && j >= 0 && i < n && j < n) a[j * n + i] = Math.max(a[j * n + i], r.top); } }
-    t.needsUpdate = true;
+    for (const { r, y0, y1 } of world.canopies || []) {      // roofs on columns in front of doors
+      const P = Array.isArray(r[0]) ? r.map(q => [q[0], -q[1]]) : r.reduce((o, v, i) => (i % 2 ? o[o.length - 1].push(-v) : o.push([v]), o), []), X = P.map(q => q[0]), Z = P.map(q => q[1]), at = v => (v + world.half) / cell; const cx = (Math.min(...X) + Math.max(...X)) / 2, cz = (Math.min(...Z) + Math.max(...Z)) / 2; if (y0 < world.height(cx, cz) + 2.2) continue;
+      for (let j = Math.max(0, at(Math.min(...Z)) | 0); j <= Math.min(n - 1, at(Math.max(...Z))); j++) for (let i = Math.max(0, at(Math.min(...X)) | 0); i <= Math.min(n - 1, at(Math.max(...X))); i++) { const x = (i + .5) * cell - world.half, z = (j + .5) * cell - world.half; let inn = false; for (let a = 0, b = P.length - 1; a < P.length; b = a++) if ((P[a][1] > z) !== (P[b][1] > z) && x < (P[b][0] - P[a][0]) * (z - P[a][1]) / (P[b][1] - P[a][1]) + P[a][0]) inn = !inn; if (inn) a[j * n + i] = Math.max(a[j * n + i], y1); }
+    }
+    t.needsUpdate = true; world.dry = (x, z, y) => { const i = ((x + world.half) / cell) | 0, j = ((z + world.half) / cell) | 0; return i >= 0 && j >= 0 && i < n && j < n && a[j * n + i] > y; };      // is there a roof over this spot
   }
   placeSplash(eye) { const k = this.sp.key; super.placeSplash(eye); if (k === this.sp.key) return; const a = this.sp.cells.array; for (let i = 0; i < a.length; i += 4) if (a[i + 3] && this.real.under(a[i], a[i + 2])) a[i + 3] = 0; }
   makeSnow(low) {

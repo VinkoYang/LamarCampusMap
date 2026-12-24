@@ -29,7 +29,7 @@ export function buildBuildings(world) {
     for (const v of a.concat(...hs)) { R.p.push(v.x, y, -v.y); R.n.push(0, down ? -1 : 1, 0); R.c.push(...c); }
   };
   const tri = (P, c) => { const k = R.p.length / 3, a = new THREE.Vector3(...P[1]).sub(new THREE.Vector3(...P[0])), b = new THREE.Vector3(...P[2]).sub(new THREE.Vector3(...P[0])), n = a.cross(b).normalize(); for (const p of P) { R.p.push(...p); R.n.push(n.x, n.y, n.z); R.c.push(...c); } for (let i = 1; i + 1 < P.length; i++) R.i.push(k, k + i, k + i + 1); };
-  const prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); wall(r, y0, y1, y0, L, .37 + (L.use || 0)); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) lid(r, [], y0, rgb(L.wall), true); };
+  const prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); wall(r, y0, y1, y0, L, .37 + (L.use || 0)); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) { lid(r, [], y0, rgb(L.wall), true); (world.canopies ||= []).push({ r, y0, y1 }); } };
   const face = (A, B) => {                                          // frame on a wall: u along it, n outward (counter-clockwise outline)
     const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len, at = (u, n) => [A[0] + ux * u + uy * n, A[1] + uy * u - ux * n];
     return { len, at, box: (u0, u1, n0, n1) => [...at(u0, n1), ...at(u1, n1), ...at(u1, n0), ...at(u0, n0)] };

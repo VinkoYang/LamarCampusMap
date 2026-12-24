@@ -60,7 +60,7 @@ export class WalkGraph {
     let best = null;
     for (let i = 0; i < this.edges.length; i++) {
       const e = this.edges[i];
-      if (opts.stepFree && (e.kind === KIND.STEPS || e.kind === KIND.OPEN)) continue;
+      if (opts.stepFree && (e.kind === KIND.STEPS || (e.kind === KIND.OPEN && !opts.paved?.(e)))) continue;
       const A = this.coord[e.a], B = this.coord[e.b];
       // cheap bbox reject (~150 m)
       if (best && (Math.min(A[0], B[0]) - p[0] > 0.0016 || p[0] - Math.max(A[0], B[0]) > 0.0016 ||
@@ -72,8 +72,9 @@ export class WalkGraph {
   }
 
   edgeWeight(e, opts) {
-    // step-free: no stairs, and no unmapped shortcuts across lawns (surface unknown)
-    if (opts.stepFree && (e.kind === KIND.STEPS || e.kind === KIND.OPEN)) return Infinity;
+    // step-free: no stairs, and no unmapped shortcuts across lawns (surface unknown,
+    // unless the caller can tell that a shortcut is paved and level: opts.paved(edge))
+    if (opts.stepFree && (e.kind === KIND.STEPS || (e.kind === KIND.OPEN && !opts.paved?.(e)))) return Infinity;
     return e.d * e.cost;
   }
 

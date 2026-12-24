@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const C = new THREE.Color();
 // a smooth skin over rings: [x, y, z, half width, half height] along the body
-function sweep(out, rings, part, top, belly, seg = 10, cap = 1) {
+export function sweep(out, rings, part, top, belly, seg = 10, cap = 1) {
   const k0 = out.p.length / 3, n = rings.length, a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), l = new THREE.Vector3(1, 0, 0), ct = C.set(top).clone(), cb = new THREE.Color(belly);
   for (let i = 0; i < n; i++) { const r = rings[i]; a.fromArray(rings[Math.max(0, i - 1)]); b.fromArray(rings[Math.min(n - 1, i + 1)]); t.subVectors(b, a).normalize(); u.crossVectors(t, l).normalize(); if (Math.abs(t.x) > .8) u.set(0, 1, 0); const L = new THREE.Vector3().crossVectors(u, t).normalize();
     for (let j = 0; j < seg; j++) { const q = j / seg * 6.2832, c = Math.cos(q), s = Math.sin(q); out.p.push(r[0] + L.x * c * r[3] + u.x * s * r[4], r[1] + L.y * c * r[3] + u.y * s * r[4], r[2] + L.z * c * r[3] + u.z * s * r[4]); const N = new THREE.Vector3().addScaledVector(L, c / r[3]).addScaledVector(u, s / r[4]).normalize(); out.n.push(N.x, N.y, N.z); const w = Math.max(0, Math.min(1, .5 - N.y * 1.1)), m = .9 + .2 * ((Math.sin(i * 7.3 + j * 3.1) * 43.7) % 1); out.c.push((ct.r + (cb.r - ct.r) * w) * m, (ct.g + (cb.g - ct.g) * w) * m, (ct.b + (cb.b - ct.b) * w) * m); out.b.push(part, i / (n - 1)); } }

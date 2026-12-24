@@ -25,6 +25,7 @@
   </div>
 </header>
 <canvas id="mini" width="352" height="352" role="button" tabindex="0" aria-label="Small map. Opens the campus map"></canvas>
+<button id="mini-r" title="Range of the small map (Z)" aria-label="Change the range of the small map">90 m</button>
 <div id="compass" aria-hidden="true"><canvas width="560" height="56"></canvas></div>
 
 <aside id="tools" aria-label="View controls">
@@ -62,12 +63,13 @@
 <div id="stick" aria-hidden="true"><i></i></div>
 <div id="pads"><button id="b-run" aria-pressed="false" data-t>run</button><button id="b-jump" aria-label="Jump">↑</button></div>
 <div id="photo-bar" hidden><button id="ph-shot" class="pri" data-t>Take photo</button><button id="ph-pose" data-t>Pose</button><label><span data-t>Zoom</span><input id="ph-zoom" type="range" min="12" max="95" value="47"></label><button id="ph-x" data-t>Leave photo mode</button></div>
+<section id="lesson" hidden aria-live="polite" aria-label="First steps"></section>
 <p id="drill" role="status" hidden><b data-t>Simulation</b> <span data-t>This is not a real warning</span></p>
 <div id="toast" role="status"></div>
 
 <section id="map" hidden aria-label="Campus map">
   <canvas id="map-c"></canvas>
-  <div class="side"><h2 data-t>Campus map</h2><p id="map-tip"></p><button id="map-go" hidden data-t>Go to this spot</button><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p><p class="key zip"><i></i><span data-t>City bus loop (made up)</span></p></div>
+  <div class="side"><h2 data-t>Campus map</h2><p id="map-tip"></p><button id="map-go" hidden data-t>Go to this spot</button><label class="free"><input type="checkbox" id="map-free"><span><b data-t>Avoid stairs and lawns</b><small data-t>Uses the stairs marked on the map. Steps and ramps at doors are not checked.</small></span></label><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p><p class="key zip"><i></i><span data-t>City bus loop (made up)</span></p></div>
   <div class="zoom"><button id="map-in" aria-label="Zoom in">+</button><button id="map-out" aria-label="Zoom out">−</button></div>
   <button id="map-x" aria-label="Close">×</button>
 </section>
@@ -84,12 +86,19 @@
       <div class="from"><label><span data-t>Start from</span><select id="from"></select></label><button id="on-map" data-t>Pick a spot on the map</button></div>
       <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
     </div>
-    <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p>
+    <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p><p class="instead"><a href="walk.html?pictures">See pictures instead</a></p>
     <p class="src">Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Walls are modelled by eye from photographs. People, traffic, buses, animals, weather, benches, lamps, road signs and flagpoles are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence.</p>
   </div>
   <div class="pick-who"><span data-t>Choose who you walk as</span><div><button id="who-prev" data-ta="Previous person" aria-label="Previous person">‹</button><output id="who"></output><button id="who-next" data-ta="Next person" aria-label="Next person">›</button></div></div>
 </section>
 <noscript>This page needs JavaScript. The 2D map is at index.html.</noscript>
-<script type="module" src="js/walk/main.js"></script>
+<script>
+  // the live campus needs WebGL 2 and import maps; everything else gets the pictures
+  (function () {
+    var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) { /* none */ }
+    window.can3d = !!gl && !!HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'); if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
+    var s = document.createElement('script'); s.type = 'module'; s.src = window.can3d && !/[?&]pictures\b/.test(location.search) ? 'js/walk/main.js' : 'js/walk/still.js'; document.body.appendChild(s);
+  })();
+</script>
 </body>
 </html>
