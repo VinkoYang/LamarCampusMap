@@ -14,7 +14,7 @@ export const LOOKS = {
   'wayne-a-reaud-building': { custom: 1, wall: dark, trim: stone, cap: stone, type: T.WINDOWS, bay: 4.2, win: .27, storey: 4.7, base: 1.1 },
   'dade-phelan-building': { wall: '#a15a42', trim: stone, cap: stone, type: T.TALL, bay: 5, storey: 4.6, win: .7 },
   'science-technology-building': { custom: 1, wall: '#9f5842', trim: steel, cap: '#8d9194' },
-  'plummer': { wall: white, trim: white, cap: white, type: T.FRETS, bay: 1.7, storey: 2.45, win: .5, smooth: 1, hole: [202.5, 245.5, 8.6], eave: 1.6 },
+  'plummer': { custom: 1, wall: '#a9573a', trim: white, cap: white, hole: court },
   'science-auditorium': { wall: '#b0694c', trim: white, cap: white, type: T.FRAMES, bay: 5.2, storey: 6, win: .5, eave: 1.8 },
   'wimberly': { wall: cream, trim: '#8b8272', cap: white, type: T.RIBBON, bay: 3.2, win: .5, storey: 3.6, smooth: 1 },
   'lucas-engineering': { wall: cream, trim: '#8b8272', cap: white, type: T.RIBBON, bay: 3, win: .5, storey: 3.7, smooth: 1 },
@@ -31,7 +31,7 @@ export const LOOKS = {
   'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
-import { halls, RINGS } from './halls.js';
+import { halls, RINGS } from './halls.js';  import { ring, court } from './interiors/plummer-outside.js'; RINGS.plummer = ring();
 // the lidar is older than the library's renovation: this is the outline of its new ground floor
 RINGS['mary-john-gray-library'] = [-83.9, 174.7, -52.1, 174.7, -52.1, 179.6, -47.6, 179.6, -47.6, 184.8, -40.2, 184.8, -40.2, 189.5, -37.65, 189.5, -37.65, 213.65, -40.2, 213.65, -40.2, 218.3, -47.6, 218.3, -47.6, 223.6, -52.2, 223.6, -52.2, 228.3, -84.2, 228.3, -84.2, 223.6, -88.8, 223.6, -88.8, 218.3, -96.5, 218.3, -96.5, 213.2, -92.9, 213.2, -92.9, 205.7, -95.1, 205.7, -95.1, 197.4, -92.9, 197.4, -92.9, 189.8, -96.5, 189.8, -96.5, 184.8, -88.8, 184.8, -88.8, 179.6, -83.9, 179.6];
 const HOUSE = ['#d9d4c8', '#c9c2b2', '#b9b4a8', '#e2ded4', '#a9a79c', '#a8694c'];

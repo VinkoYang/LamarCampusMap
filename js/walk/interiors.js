@@ -9,5 +9,6 @@
 //   color  optional: walls of the short passage behind the outer door
 import science from './interiors/science-technology-building.js';
 import library from './interiors/mary-john-gray-library.js';
+import plummer from './interiors/plummer.js';
 
-export const MORE = [science, library];
+export const MORE = [science, library, plummer];

@@ -1,7 +1,7 @@
 // Covered walks and shelters measured from the lidar (tools/build_covered.py), and raised entrances with steps.
 // Step heights at the library, Reaud and Science & Technology come from the lidar ground points. At Setzer the survey is
 // older than the renovation, so the four steps there are counted from photographs. Rails and low walls are by eye.
-import { inRing } from './world.js';
+import { inRing } from './world.js'; import { plummerOutside } from './interiors/plummer-outside.js';
 
 const TINT = { 'Lucas to Plummer and Communication': ['#f0eee8', '#f0eee8'], 'East of Setzer': ['#c4c8bd', '#d3d5cd'], 'Arts': ['#bcbab0', '#a8a89f'], 'Library to Wimberly': ['#cfc8b8', '#a5a7a5'], 'Lucas wings': ['#ddd6c6', '#cfc8b8'], 0: ['#b3b1a7', '#8f9290'] };
 export function buildCovered(K, world, data) {
@@ -61,7 +61,7 @@ export function treadAt(world, x, y) { const s = stairAt(world, x, y); let h = M
 export const openPad = (world, x, y) => (world.pads || []).some(p => (p.poly && inRing(p.poly, x, y)) || (p.open && inRing(p.open, x, y)));
 
 export function entrances(K, world, by) {
-  const E = o => entrance(K, world, o);
+  const E = o => entrance(K, world, o); if (by.plummer) plummerOutside(K, world, by.plummer, E);
   E({ A: [-81, 179.3], B: [-50, 179.3], n0: 0, n1: 7.9, u0: 7.2, u1: 23.8, z: 6.20, k: 3, rails: [7.6, 15.5, 23.4], side: false, ramp: 1 });                          // Gray Library, south
   E({ A: [-50, 224], B: [-82, 224], n0: 0, n1: 8.9, u0: 7.5, u1: 24.5, z: 6.44, k: 2, rails: [7.9, 24.1], side: false, ramp: 1 });                                    // Gray Library, north
   { const A = [-30.2, 339.5], B = [-19.1, 361.2], l = Math.hypot(B[0] - A[0], B[1] - A[1]); E({ A, B, n0: 0, n1: 3.1, U0: .4, U1: l - .4, u0: l / 2 - 5.6, u1: l / 2 + 5.6, z: K.ground(-22, 349) + .62, k: 4, rails: [l / 2 - 5.3, l / 2, l / 2 + 5.3], walls: .4, in: .5, ramp: 0 }); }     // Setzer
