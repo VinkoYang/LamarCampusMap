@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { buildBuildings } from './buildings.js';
 import { buildStreets, placeCars, carAt } from './streets.js';
+import { Solids } from './solid.js';
+import { padAt, openPad } from './covered.js';
 
 const RAD = Math.PI / 180;
 export class World {
@@ -12,7 +14,7 @@ export class World {
     const p = this.lat0 * RAD, s = 1 - 0.00669438 * Math.sin(p) ** 2;
     this.mx = 6378137 / Math.sqrt(s) * Math.cos(p) * RAD;
     this.my = 6378137 * (1 - 0.00669438) / s ** 1.5 * RAD;
-    this.group = new THREE.Group();
+    this.group = new THREE.Group(); this.solid = new Solids(); this.movers = [];
     this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 } };
   }
   // any lit material can take a snow cover on faces that look up
@@ -82,6 +84,8 @@ export class World {
   // ── buildings ──
   buildBuildings() {
     buildBuildings(this);
+  }
+  hash() {
     // 25 m hash for walking into walls and for "what am I looking at"
     this.cell = new Map();
     for (const b of this.b) for (let i = Math.floor(b.box[0] / 25); i <= Math.floor(b.box[2] / 25); i++) for (let j = Math.floor(b.box[1] / 25); j <= Math.floor(b.box[3] / 25); j++) {
@@ -98,18 +102,27 @@ export class World {
     }
     return null;
   }
+  stand(x, z) { return Math.max(this.height(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
+  under(x, z, y) { for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && (y === undefined || y < r.top)) return r; } return null; }
   // the surface under your feet: the ground, or a footbridge if you are already up on it
   floor(x, z, y) {
-    const g = this.height(x, z); for (const d of this.decks || []) { const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < -.01 || t > 1.01) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; const h = d.a[1] + (d.b[1] - d.a[1]) * t; if (h > g - .2 && y > h - .9) return h; }
+    const g = this.stand(x, z); for (const d of this.decks || []) { const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < -.01 || t > 1.01) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; const h = d.a[1] + (d.b[1] - d.a[1]) * t; if (h > g - .2 && y > h - .9) return h; }
     return g;
   }
   setLawn(img) {                     // small copy of the surface map, to know where grass is
     const c = document.createElement('canvas'), n = this.lawnN = 2000; c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, L = this.lawn = new Uint8Array(n * n), A = this.tar = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) { L[i] = d[4 * i]; A[i] = d[4 * i + 1]; }
   }
+  pave(f, len) { const n = this.lawnN; if (!this.lawn) return; for (let u = 0; u <= len; u += .5) { const [[x, y], h] = f(u); for (let a = -h; a <= h; a += .5) for (let b = -h; b <= h; b += .5) { const i = (x + a + this.half) | 0, j = n - 1 - ((-y + b + this.half) | 0); if (i >= 0 && j >= 0 && i < n && j < n) this.lawn[j * n + i] = 0; } } }      // no grass here
   roadAt(x, z) { const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return !!this.tar && i >= 0 && j >= 0 && i < n && j < n && this.tar[j * n + i] > 110; }
   grassAt(x, z) { if (!this.lawn) return false; const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return i >= 0 && j >= 0 && i < n && j < n && this.lawn[j * n + i] > 170; }     // the bitmap is stored bottom row first
   edge(b, x, z) { return ringDist(b.ring, x, -z); }
-  blocked(x, z) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open) || !!carAt(this, x, z, .3); }
+  // y = height of the feet; me = the vehicle that is asking, if any
+  blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }
+  mover(x, z, pad) { for (const m of this.movers) { const a = x - m.x, b = z - m.z; if (Math.abs(a * m.ux + b * m.uz) < m.l + pad && Math.abs(a * m.uz - b * m.ux) < m.w + pad) return true; } return false; }
+  // sideways shift nearest to `want` along (nx, nz) that is clear of posts and trunks; null if there is none
+  shift(x, z, nx, nz, want, pad = .3, max = 2.4) { for (let k = 0; k <= max; k += .3) for (const s of k ? [1, -1] : [1]) { const o = want + k * s, X = x + nx * o, Z = z + nz * o; const b = this.at(X, Z); if (!this.solid.hit(X, Z, pad) && (!b || b.open || openPad(this, X, -Z))) return o; } return 0; }
+  // lateral offset for someone following a line: looks a little ahead so the step aside comes before the post
+  dodge(x, z, ux, uz, want, ahead, pad = .3) { let best = want; for (const d of [ahead, ahead * .5, 0]) { const o = this.shift(x + ux * d, z + uz * d, -uz, ux, want, pad); if (Math.abs(o - want) > Math.abs(best - want)) best = o; } return best; }
   lookAt(o, dir, max) {             // first building along a view ray
     for (let t = 2; t < max; t += t < 40 ? 1 : 2.5) {
       const x = o.x + dir.x * t, z = o.z + dir.z * t, y = o.y + dir.y * t;
@@ -126,7 +139,7 @@ export class World {
       const x = T[4 * i] / 20 - this.half, z = T[4 * i + 1] / 20 - this.half;
       t.set([x, this.height(x, z), z, T[4 * i + 2] / 100, T[4 * i + 3] / 100], 5 * i);
     }
-    this.nt = n;
+    this.nt = n; for (let i = 0; i < n; i++) { const x = t[5 * i], z = t[5 * i + 2]; if (Math.abs(x) < 520 && Math.abs(z) < 760) this.solid.round(x, z, (.1 + t[5 * i + 3] * .0125) * 1.25); }
     const tex = leafTexture(this.q.low ? 256 : 512);
     const leaf = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, alphaToCoverage: true });
     leaf.onBeforeCompile = s => {

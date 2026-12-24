@@ -68,12 +68,10 @@ kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius:
 .keys { color: #3A3330; margin-bottom: 14px; } .keys kbd { margin-right: 2px; } .touch { display: none; }
 .top { display: flex; justify-content: space-between; } .lang { color: var(--mute); text-decoration: underline; }
 .ready h3 { font: 700 14px var(--body); margin: 12px 0 6px; } .loading .ready, .loading .pick-who { display: none; }
-#starts, .walks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.walks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .walks button { padding: 10px 12px; background: #EFE8DD; color: var(--ink); text-align: left; font-weight: 700; } .walks small { display: block; font-weight: 400; color: var(--mute); font-size: 12px; line-height: 1.25; margin-top: 2px; } .walks button:hover { background: var(--ink); color: #fff; } .walks button:hover small { color: #d8d0c8; }
-#starts button span + span { display: none; }
-#starts button { display: flex; justify-content: space-between; padding: 12px 12px; background: #EFE8DD; font-weight: 700; text-align: left; }
-#starts button:first-child { background: var(--red); color: #fff; }
-#starts button:hover { background: var(--ink); color: #fff; }
+#explore { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 12px; padding: 15px 18px 14px; background: var(--red); color: #fff; text-align: left; } #explore b { font: 800 32px/1 var(--display); } #explore:hover { background: var(--red-dk); }
+.from { display: grid; grid-template-columns: 1fr auto; gap: 2px; margin-top: 2px; } .from label { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 12px; background: #EFE8DD; white-space: nowrap; } .from select { flex: 1; min-width: 0; font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 12px 4px; } .from button { padding: 12px; background: var(--ink); color: #fff; font-weight: 700; } .from button:hover { background: var(--red); }
 .load { height: 6px; background: var(--line); } .load i { display: block; height: 100%; width: 0; background: var(--red); transition: width .25s; }
 body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load-text { margin-top: 8px; color: var(--mute); }
 .src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
@@ -83,6 +81,9 @@ body.gate > :not(#view):not(#gate):not(#toast), body.loading > :not(#view):not(#
 #gate { pointer-events: none; } #gate:not(.off) .plate, #gate:not(.off) .pick-who { pointer-events: auto; } body.loading #gate, body.linked #gate:not(.off) { background: var(--ink); }
 .pick-who { margin: auto 12% 3vh auto; text-align: center; background: var(--glass); padding: 10px 14px; } .pick-who div { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; } .pick-who button { width: 48px; height: 48px; background: var(--red); font: 800 30px/1 var(--display); } .pick-who button:hover { background: var(--red-dk); } .pick-who output { min-width: 74px; font: 800 24px var(--display); }
 
+#near { position: fixed; z-index: 3; left: 12px; bottom: calc(26px + var(--b)); display: flex; width: min(370px, calc(100vw - 24px)); background: var(--paper); color: var(--ink); text-align: left; opacity: 0; transform: translateY(14px); transition: opacity .3s, transform .3s; pointer-events: none; } #near.on { opacity: 1; transform: none; pointer-events: auto; }
+#near i { flex: none; min-width: 58px; display: grid; place-items: center; padding: 0 10px; background: var(--red); color: #fff; font: 800 30px/1 var(--display); } #near span { padding: 10px 14px 11px; } #near b { display: block; font: 800 22px/1.05 var(--display); } #near small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.35; color: #3A3330; }
+body.picking #gate { display: none; } body.picking #map { visibility: visible !important; } #map-go { width: 100%; padding: 12px; margin-top: 10px; background: var(--red); color: #fff; font-weight: 700; } #map-go:hover { background: var(--red-dk); }
 #talk { position: fixed; z-index: 6; left: 50%; bottom: calc(22px + var(--b)); transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); background: var(--paper); color: var(--ink); border-top: 8px solid var(--red); padding: 14px 18px; }
 #talk p { font-size: 18px; } #talk p b { display: block; font-size: 13px; color: var(--mute); } #talk div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; } #talk button { padding: 10px 14px; background: #EFE8DD; font-weight: 700; text-align: left; } #talk button:hover { background: var(--red); color: #fff; } #talk kbd { margin-right: 8px; }
 #wheel { position: fixed; z-index: 6; left: 50%; top: 50%; width: 0; height: 0; } #wheel button { position: absolute; width: 92px; height: 92px; margin: -46px; border-radius: 50%; background: var(--glass); display: grid; place-content: center; justify-items: center; font-size: 14px; transform: rotate(var(--a)) translate(128px) rotate(calc(-1 * var(--a))); } #wheel b { font-size: 28px; line-height: 1.1; } #wheel button:hover, #wheel button:focus-visible { background: var(--red); } #wheel kbd { font-size: 10px; margin-top: 2px; }
@@ -101,6 +102,7 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
   #compass { display: none; } #mini { width: 104px; height: 104px; } #gate { flex-direction: column-reverse; align-items: stretch; padding: 10px; gap: 8px; } #gate .plate { padding: 14px 16px; width: 100%; margin-top: 0; max-height: 54vh; overflow: auto; } #gate h1 { font-size: 34px; margin: 2px 0 8px; } .pick-who { margin: auto auto 0; padding: 4px 8px; } .pick-who > span { display: none; } .pick-who div { margin: 0; } #map .side { width: auto; right: 72px; } #map .side p, #map .side h3, #map .side .walks { display: none; } #photo-bar label span { display: none; }
   #tools button { padding: 0 11px; } #sky { right: 12px; left: 12px; width: auto; top: calc(70px + var(--t)); z-index: 6; }
   #trip { top: calc(182px + var(--t)); left: 12px; right: 110px; transform: none; max-width: none; flex-wrap: wrap; } #trip div { min-width: 100%; } #trip button { padding: 9px 14px; flex: 1; margin: 0 1px 0 0; }
+  #near { left: 12px; right: 110px; width: auto; bottom: auto; top: calc(182px + var(--t)); } #near b { font-size: 18px; } #near i { min-width: 44px; font-size: 24px; }
   #prompt { bottom: calc(30px + var(--b)); } #look-name { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

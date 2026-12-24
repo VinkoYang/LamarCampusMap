@@ -45,7 +45,7 @@ export function buildStreets(world, head, buf) {
   // parked cars
   const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const col = new THREE.Color();
   for (let k = 0; k < m; k++) {
-    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = r < .40 ? 0 : r < .76 ? 1 : 2; if (world.at(x, z)) continue;
+    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = r < .40 ? 0 : r < .76 ? 1 : 2; if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
     const f = v => Math.pow(v / 255, 2.2), a = f(cc[3 * k]), b = f(cc[3 * k + 1]), d = f(cc[3 * k + 2]), L = (a + b + d) / 3, g = L > .42 ? 1.5 : L < .1 ? .45 : 1, s = L > .1 && L < .4 ? 1.7 : 1.1;    // photo haze flattens car colours
     cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (r - .5) * .05, type, c: [Math.max(0, L + (a - L) * s) * g, Math.max(0, L + (b - L) * s) * g, Math.max(0, L + (d - L) * s) * g] });
   }

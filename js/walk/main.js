@@ -9,6 +9,7 @@ import { loadPeople, roster, Person } from './people.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
+import { openPad } from './covered.js';
 import * as sound from './sound.js';
 import { t, zh, setLang, apply, help, turnText } from './i18n.js';
 
@@ -17,7 +18,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const keep = (k, v) => { if (v !== undefined) localStorage.setItem('walk-' + k, v); return localStorage.getItem('walk-' + k); };
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
-const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || (touch ? 'few' : 'many'), sens: +(keep('sens') || 1), third: keep('third') !== '0' };
+const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || (touch ? 'few' : 'many'), sens: +(keep('sens') || 1), third: keep('third') !== '0', tips: keep('tips') || 'on' };
 const low = Q.has('low') || cfg.q === 'low' || (touch && !Q.has('high') && cfg.q !== 'high'), CROWD = { none: 0, few: 9, many: low ? 14 : 30 };
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
 const WALKS = [['First day on campus', 'nancy-and-ken-evans-welcome-center', ['wimberly', 'setzer-student-center', 'mary-john-gray-library', 'brooks-shivers-dining-hall']], ['Engineering and science', 'cherry-engineering', ['lucas-engineering', 'maes', 'archer-building', 'hayes-biology', 'science-technology-building']],
@@ -27,7 +28,7 @@ const RACKS = ['setzer-student-center', 'mary-john-gray-library', 'cherry-engine
 const EYE = 1.66, QUAD = [30, -318];
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
-let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 13 * 100)}%`; return v; });
+let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 14 * 100)}%`; return v; });
 const get = (u, k) => step(fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r[k](); }));
 async function photo(u, srgb, max) {
   const b = await (await fetch(u)).blob();
@@ -45,16 +46,16 @@ async function boot() {
   R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
-  const [data, terrain, trees, ground, surf, g, c, sh, sb, dir] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
-    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] }))]);
+  const [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
+    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] })), get('data/walk/covered.json', 'json')]);
   content = c.buildings; graph = new WalkGraph(g); streets = sh;
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
-  W = new World(data, { low }); W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.buildBuildings(); W.setStreets(sh, sb); W.buildTrees(trees); scene.add(W.group);
+  W = new World(data, { low }); W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.setStreets(sh, sb); W.buildTrees(trees); scene.add(W.group);
   graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
     const inside = [...units.map(u => u.room ? `${u.name}, room ${u.room}` : u.name), ...(k.departments || []).filter(d => !units.some(u => norm(u.name).includes(norm(d)) || norm(d).includes(norm(u.name))))];
-    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), access: graph.access[b.id] || nearNodes(b) });
+    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), access: graph.access[b.id] || nearNodes(b), desc: k.desc || '' });
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
@@ -63,7 +64,7 @@ async function boot() {
   traffic = new Traffic(W, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })));
   makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), mo = new Date().getMonth(); season(mo < 2 || mo > 10 ? 3 : mo < 5 ? 0 : mo < 9 ? 1 : 2); setTime(n > 7.4 && n < 17 ? n : 15);
-  goTo(STARTS[0][0]); $('load-text').textContent = t('Loading people…');
+  goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]);
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
@@ -80,10 +81,11 @@ async function choose(i) {
   const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
 }
 function gate() {
-  $('starts').innerHTML = STARTS.filter(s => places.has(s[0])).map(([id, l]) => `<button data-id="${id}"><span>${esc(l)}</span><span>${t('Start here')}</span></button>`).join('');
+  const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)), op = p => `<option value="${esc(p.id)}"${p.id === startAt ? ' selected' : ''}>${esc(p.name)}</option>`; $('from').innerHTML = top.map(op).join('') + `<optgroup label="${t('All buildings')}">${rest.map(op).join('')}</optgroup>`;
   const w = WALKS.map((x, i) => `<button data-w="${i}">${t(x[0])}<small>${esc(x[2].map(id => places.get(id)?.short).filter(Boolean).slice(0, 3).join(', '))}</small></button>`).join(''); $('walks').innerHTML = w; $('map-walks').innerHTML = w;
 }
-$('starts').onclick = e => { const b = e.target.closest('button'); if (b) { goTo(b.dataset.id); play(); } };
+let startAt = STARTS[0][0]; $('from').onchange = e => { startAt = e.target.value; goTo(startAt); }; $('explore').onclick = () => { endRoute(); play(); };
+$('on-map').onclick = () => { body.classList.add('picking'); showMap(true); };
 $('walks').onclick = $('map-walks').onclick = e => { const b = e.target.closest('button'); if (!b) return; const [, a, l] = WALKS[+b.dataset.w]; showMap(false); if (st.mode !== 'foot') leave(); startRoute(places.get(a), l.map(id => places.get(id)).filter(Boolean), true); play(); };
 $('who-prev').onclick = () => choose(me.i - 1); $('who-next').onclick = () => choose(me.i + 1);
 document.querySelectorAll('.lang').forEach(b => { b.onclick = () => { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); if (!$('menu').hidden) menu(true); seen = undefined; }; });
@@ -91,6 +93,7 @@ function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.has('season')) { const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(h.get('season')); if (i >= 0) season(i); }
   if (h.has('weather') || h.has('time')) { const w = h.get('weather'); if (['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(w)) sky.weather = w; const x = parseFloat(h.get('time')); setTime(Number.isFinite(x) ? Math.min(24, Math.max(0, x)) : sky.hour); }
+  if (h.has('xy')) { const [x, y, a] = h.get('xy').split(',').map(Number); if ([x, y].every(Number.isFinite)) { land(x, -y, Number.isFinite(a) ? -a * Math.PI / 180 : undefined); play(); return; } }
   const to = places.get(h.get('to')), at = places.get(h.get('at'));
   if (to) {
     const from = places.get(h.get('from')) || places.get('nancy-and-ken-evans-welcome-center');
@@ -125,15 +128,25 @@ function standNear(p) {              // a clear spot outside the door side, look
   }
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
+function land(x, z, yaw) {             // any spot on the map
+  const m = W.half - 70; endRoute(); if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); st.p.set(Math.max(-m, Math.min(m, x)), 0, Math.max(-m, Math.min(m, z))); free(); st.p.y = W.stand(st.p.x, st.p.z); if (yaw !== undefined) st.yaw = yaw; st.face = st.yaw + Math.PI; st.pitch = 0; st.v = 0; st.dist = st.zoom; W.placeTrees(st.p.x, st.p.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
+}
 function goTo(id) {
   const p = places.get(id); if (!p) return; if (st.mode !== 'foot') leave(); const s = standNear(p); if (st.fly) toggleFly();
-  st.p.set(s.x, W.height(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
+  st.p.set(s.x, W.stand(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
-function toggleFly() { if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.height(st.p.x, st.p.z); } }
-function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = 1; r < 120; r += 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
+function toggleFly() { if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.stand(st.p.x, st.p.z); } }
+function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = .3; r < 120; r += r < 3 ? .3 : 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
 function view3(on = !st.third) { st.third = on; keep('third', on ? 1 : 0); toast(t(on ? 'Third person' : 'First person')); }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
-function slide(dx, dz) { const n = Math.ceil(Math.hypot(dx, dz) / .3) || 1, x = st.p.x, z = st.p.z; for (let i = 0; i < n; i++) { if (!W.blocked(st.p.x + dx / n, st.p.z)) st.p.x += dx / n; if (!W.blocked(st.p.x, st.p.z + dz / n)) st.p.z += dz / n; } return Math.hypot(st.p.x - x, st.p.z - z); }
+const no = (x, z) => W.blocked(x, z, st.p.y) || W.floor(x, z, st.p.y) > st.p.y + .62;
+function slide(dx, dz) {              // steps of at most .2 m; at a post or wall, turn the step along it
+  const L = Math.hypot(dx, dz), n = Math.ceil(L / .2) || 1, x0 = st.p.x, z0 = st.p.z; if (!L) return 0; if (no(x0, z0)) free();
+  for (let i = 0; i < n; i++) { const a = Math.atan2(dx, dz), l = L / n; for (const o of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.35, -1.35]) { const q = a + o * (st.side || 1), k = l * Math.cos(o), X = st.p.x + Math.sin(q) * k, Z = st.p.z + Math.cos(q) * k; if (no(X, Z)) continue; st.p.x = X; st.p.z = Z; if (o) st.side = o * (st.side || 1) > 0 ? 1 : -1; break; } }
+  if (st.mode === 'foot' && Math.hypot(st.p.x - x0, st.p.z - z0) < L * .1) { const o = W.solid.hit(st.p.x + dx / L * .3, st.p.z + dz / L * .3, .26, st.p.y); if (o && (o.l || 0) < 9) for (const s of [st.side || 1, -(st.side || 1)]) { const X = st.p.x + dz / L * s * L * .6, Z = st.p.z - dx / L * s * L * .6; if (!no(X, Z)) { st.p.x = X; st.p.z = Z; st.side = s; break; } } }      // straight into a bench or post: step round it
+  if (st.mode === 'foot') for (const c of crowd?.L || []) { if (c.off) continue; const p = c.p.pos, a = p.x - st.p.x, b = p.z - st.p.z, d = Math.hypot(a, b); if (d > .56 || d < .01) continue; const k = (.56 - d) / d, s = c.role === 'sit' ? 1 : .5; if (s < 1 && !W.blocked(p.x + a * k * s, p.z + b * k * s)) { p.x += a * k * s; p.z += b * k * s; } if (!no(st.p.x - a * k * s, st.p.z - b * k * s)) { st.p.x -= a * k * s; st.p.z -= b * k * s; } if (!c.p.act && s < 1 && Math.random() < .1) c.p.lookAt = st.p; }
+  return Math.hypot(st.p.x - x0, st.p.z - z0);
+}
 function move(dt) {
   let f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD') - K('KeyA') + st.stick[0]; if (f < 0) st.on = false; if (st.on && !f) f = 1;
   st.yaw += (K('ArrowLeft') - K('ArrowRight')) * 1.7 * dt; const mag = Math.hypot(f, s); if (mag > 1) { f /= mag; s /= mag; } const go = mag > .1;
@@ -156,38 +169,38 @@ function gravity(dt) {
 }
 function autoWalk(dt, v) {
   const r = st.route; r.s = Math.min(r.length, r.s + v * dt); st.v = v; st.moved = v * dt; st.bob += v * dt; const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 7)));
-  if (Math.hypot(ax - x, az - z) > 1) { st.face = turnTo(st.face, Math.atan2(ax - x, az - z), dt * 5); if (!drag && document.pointerLockElement !== view) { st.yaw = turnTo(st.yaw, Math.atan2(x - ax, z - az), dt * 1.8); st.pitch += (-.03 - st.pitch) * Math.min(1, dt); } } st.p.x = x; st.p.z = z;
+  if (Math.hypot(ax - x, az - z) > 1) { st.face = turnTo(st.face, Math.atan2(ax - x, az - z), dt * 5); if (!drag && document.pointerLockElement !== view) { st.yaw = turnTo(st.yaw, Math.atan2(x - ax, z - az), dt * 1.8); st.pitch += (-.03 - st.pitch) * Math.min(1, dt); } } const [hx, hz] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + .8))), [kx, kz] = W.toXZ(pointAlong(r.coords, r.cum, Math.max(0, r.s - .8))), hl = Math.hypot(hx - kx, hz - kz) || 1, ux = (hx - kx) / hl, uz = (hz - kz) / hl, o = W.dodge(x, z, ux, uz, 0, v * .8, .32); r.o = (r.o || 0) + Math.max(-3 * dt, Math.min(3 * dt, o - (r.o || 0))); st.p.x = x - uz * r.o; st.p.z = z + ux * r.o;
 }
 
 // ── sitting, riding ──
 function leave() {
-  if (st.mode === 'bike') { const b = st.bike; b.position.set(st.p.x, W.height(st.p.x, st.p.z), st.p.z); b.rotation.set(0, st.face, 0); b.busy = false; st.bike = null; for (const k of [.8, -.8]) { const X = st.p.x + Math.cos(st.face) * k, Z = st.p.z - Math.sin(st.face) * k; if (!W.blocked(X, Z)) { st.p.x = X; st.p.z = Z; break; } } sound.play.door(); }
-  if (st.mode === 'sit') { if (st.bench) { st.p.x += Math.sin(st.bench.yaw) * .55; st.p.z += Math.cos(st.bench.yaw) * .55; st.bench.used = null; st.bench = null; } }
-  if (st.mode === 'bus') { const b = traffic.bus, a = b.rotation.y; st.p.set(b.position.x - Math.cos(a) * 3.1, 0, b.position.z + Math.sin(a) * 3.1); free(); st.p.y = W.height(st.p.x, st.p.z); st.off = false; sound.play.door(); me.root.visible = true; }
+  if (st.mode === 'bike') { const b = st.bike; b.position.set(st.p.x, W.stand(st.p.x, st.p.z), st.p.z); b.rotation.set(0, st.face, 0); b.busy = false; props.park(b); st.bike = null; for (const k of [.9, -.9]) { const X = st.p.x + Math.cos(st.face) * k, Z = st.p.z - Math.sin(st.face) * k; if (!W.blocked(X, Z)) { st.p.x = X; st.p.z = Z; break; } } sound.play.door(); }
+  if (st.mode === 'sit') { if (st.bench) { st.p.x += Math.sin(st.bench.yaw) * .85; st.p.z += Math.cos(st.bench.yaw) * .85; st.bench.used = null; st.bench = null; } }
+  if (st.mode === 'bus') { const b = traffic.bus, a = b.rotation.y; st.p.set(b.position.x - Math.cos(a) * 3.1, 0, b.position.z + Math.sin(a) * 3.1); free(); st.p.y = W.stand(st.p.x, st.p.z); st.off = false; sound.play.door(); me.root.visible = true; }
   st.mode = 'foot'; st.v = 0; me.pose = null; st.dist = Math.min(st.dist, st.zoom);
 }
-function mount(b) { st.mode = 'bike'; st.bike = b; b.busy = true; st.p.set(b.position.x, W.height(b.position.x, b.position.z), b.position.z); st.face = b.rotation.y; st.v = 0; me.pose = 'bike'; me.crank = 0; sound.play.bell(); }
+function mount(b) { st.mode = 'bike'; st.bike = b; b.busy = true; W.solid.drop(b.solid); st.p.set(b.position.x, W.stand(b.position.x, b.position.z), b.position.z); st.face = b.rotation.y; st.v = 0; me.pose = 'bike'; me.crank = 0; sound.play.bell(); }
 function bikeUp(dt) { st.p.y = W.floor(st.p.x, st.p.z, st.p.y); me.crank -= st.v * dt * 1.15; const d = .5, h = Math.atan2(W.floor(st.p.x + Math.sin(st.face) * d, st.p.z + Math.cos(st.face) * d, st.p.y) - W.floor(st.p.x - Math.sin(st.face) * d, st.p.z - Math.cos(st.face) * d, st.p.y), 2 * d); st.tilt = (st.tilt || 0) + (h - (st.tilt || 0)) * Math.min(1, dt * 8); st.bike.position.copy(st.p); st.bike.rotation.set(-st.tilt, st.face, 0, 'YXZ'); }
-function sit(b) { st.mode = 'sit'; st.v = 0; if (b) { st.bench = b; b.used = me; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), o = Math.max(-.5, Math.min(.5, (st.p.x - b.x) * c - (st.p.z - b.z) * s)); st.p.set(b.x + c * o, 0, b.z - s * o); st.p.y = W.height(st.p.x, st.p.z); st.face = b.yaw; me.pose = 'sit'; } else me.pose = 'lawn'; }
+function sit(b) { st.mode = 'sit'; st.v = 0; if (b) { st.bench = b; b.used = me; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), o = Math.max(-.5, Math.min(.5, (st.p.x - b.x) * c - (st.p.z - b.z) * s)); st.p.set(b.x + c * o, 0, b.z - s * o); st.p.y = W.stand(st.p.x, st.p.z); st.face = b.yaw; me.pose = 'sit'; } else me.pose = 'lawn'; }
 function rideBus() { const b = traffic.bus; st.p.set(b.position.x, b.position.y, b.position.z); st.v = traffic.v; st.face = b.rotation.y; if (!drag && document.pointerLockElement !== view && st.lastTurn > 2.5) st.yaw = turnTo(st.yaw, b.rotation.y + Math.PI, .02); if (st.off && traffic.hold > 0) leave(); }
 
 // ── frisbee on the Quad ──
 let fr = null;
 async function frisbee() {
   if (fr) return endFrisbee(); const mate = await Person.make(roster()[(me.i + 4) % 12], scene), g = new THREE.CylinderGeometry(.135, .13, .025, 22), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: .5 })); m.castShadow = true; scene.add(m);
-  let a = st.yaw + Math.PI, x, z; for (let k = 0; k < 12; k++, a += .52) { x = st.p.x + Math.sin(a) * 13; z = st.p.z + Math.cos(a) * 13; if (!W.blocked(x, z) && W.grassAt(x, z)) break; } mate.pos.set(x, W.height(x, z), z); mate.yaw = a + Math.PI; mate.do('wave'); fr = { mate, m, who: 'mate', t: 1.2, n: 0, home: [x, z] }; st.yaw = Math.atan2(st.p.x - x, st.p.z - z); $('b-end').hidden = false; toast(zh() ? '跑到飞盘落点接住它，按 E 扔回去' : 'Run to where the disc lands, then press E to throw it back');
+  let a = st.yaw + Math.PI, x, z; for (let k = 0; k < 12; k++, a += .52) { x = st.p.x + Math.sin(a) * 13; z = st.p.z + Math.cos(a) * 13; if (!W.blocked(x, z) && W.grassAt(x, z)) break; } mate.pos.set(x, W.stand(x, z), z); mate.yaw = a + Math.PI; mate.do('wave'); fr = { mate, m, who: 'mate', t: 1.2, n: 0, home: [x, z] }; st.yaw = Math.atan2(st.p.x - x, st.p.z - z); $('b-end').hidden = false; toast(zh() ? '跑到飞盘落点接住它，按 E 扔回去' : 'Run to where the disc lands, then press E to throw it back');
 }
 function endFrisbee() { if (!fr) return; fr.mate.dispose(); fr.m.removeFromParent(); fr = null; $('b-end').hidden = true; }
 function toss(from, to, who) { fr.fly = { a: from.clone(), b: to, t: 0, T: Math.max(.9, Math.hypot(to.x - from.x, to.z - from.z) / 10.5), c: (Math.random() - .5) * 3 }; fr.who = who; sound.play.throw(); }
-function throwMine() { me.do('throw'); st.face = st.yaw + Math.PI; const d = 11 + Math.min(1, Math.max(0, st.pitch + .25) * 1.6) * 14, x = st.p.x - Math.sin(st.yaw) * d, z = st.p.z - Math.cos(st.yaw) * d; setTimeout(() => fr && toss(me.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.height(x, z) + 1.2, z), 'air-mate'), 330); fr.who = 'wait'; }
+function throwMine() { me.do('throw'); st.face = st.yaw + Math.PI; const d = 11 + Math.min(1, Math.max(0, st.pitch + .25) * 1.6) * 14, x = st.p.x - Math.sin(st.yaw) * d, z = st.p.z - Math.cos(st.yaw) * d; setTimeout(() => fr && toss(me.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.stand(x, z) + 1.2, z), 'air-mate'), 330); fr.who = 'wait'; }
 function playFrisbee(dt) {
   const m = fr.mate, f = fr.fly; if (Math.hypot(st.p.x - fr.home[0], st.p.z - fr.home[1]) > 75) return endFrisbee(); m.speed = 0;
   if (f) {
     f.t += dt; const u = Math.min(1, f.t / f.T), x = f.a.x + (f.b.x - f.a.x) * u, z = f.a.z + (f.b.z - f.a.z) * u, l = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z) || 1, q = Math.sin(u * Math.PI) * f.c; fr.m.position.set(x - (f.b.z - f.a.z) / l * q, f.a.y + (f.b.y - f.a.y) * u + Math.sin(u * Math.PI) * l * .09, z + (f.b.x - f.a.x) / l * q); fr.m.rotation.set(.12, f.t * 22, f.c * .08);
     const P = fr.who === 'air-me' ? st.p : m.pos, near = Math.hypot(P.x - f.b.x, P.z - f.b.z); if (fr.who === 'air-mate' && near > .7) { const s = Math.min(5.4, near * 4); m.yaw = turnTo(m.yaw, Math.atan2(f.b.x - P.x, f.b.z - P.z), dt * 9); m.speed = s; const nx = P.x + Math.sin(m.yaw) * s * dt, nz = P.z + Math.cos(m.yaw) * s * dt; if (!W.blocked(nx, nz)) { P.x = nx; P.z = nz; } }
     if (u >= 1) { const ok = near < (fr.who === 'air-me' ? 2.1 : 1.7); fr.fly = null; if (ok) { sound.play.catch(); fr.n++; } else fr.n = 0; $('b-end').firstElementChild.textContent = `${fr.n}`; if (fr.who === 'air-me') { fr.who = 'me'; if (ok) { me.do('reach', .5); toast(`${t('Caught!')} ${fr.n}`); } else toast(t('Missed')); } else { fr.who = 'mate'; fr.t = ok ? 1.1 : 2.2; if (!ok) fr.goal = f.b; } }
-  } else if (fr.who === 'mate') { fr.t -= dt; if (fr.goal) { const g = fr.goal, d = Math.hypot(g.x - m.pos.x, g.z - m.pos.z); if (d > .5) { m.yaw = Math.atan2(g.x - m.pos.x, g.z - m.pos.z); m.speed = 3.4; const nx = m.pos.x + Math.sin(m.yaw) * 3.4 * dt, nz = m.pos.z + Math.cos(m.yaw) * 3.4 * dt; if (W.blocked(nx, nz)) fr.goal = null; else { m.pos.x = nx; m.pos.z = nz; } fr.t = .6; } else fr.goal = null; } else m.yaw = turnTo(m.yaw, Math.atan2(st.p.x - m.pos.x, st.p.z - m.pos.z), dt * 7); m.handAt(fr.m.position); if (fr.t < .33 && !m.act && !fr.goal) m.do('throw'); if (fr.t < 0) { const a = Math.random() * 6.28, r = 1 + Math.random() * 3.4, x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; toss(m.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.height(x, z) + 1.1, z), 'air-me'); } }
-  else me.handAt(fr.m.position); m.pos.y = W.height(m.pos.x, m.pos.z); m.lookAt = st.p; m.update(dt);
+  } else if (fr.who === 'mate') { fr.t -= dt; if (fr.goal) { const g = fr.goal, d = Math.hypot(g.x - m.pos.x, g.z - m.pos.z); if (d > .5) { m.yaw = Math.atan2(g.x - m.pos.x, g.z - m.pos.z); m.speed = 3.4; const nx = m.pos.x + Math.sin(m.yaw) * 3.4 * dt, nz = m.pos.z + Math.cos(m.yaw) * 3.4 * dt; if (W.blocked(nx, nz)) fr.goal = null; else { m.pos.x = nx; m.pos.z = nz; } fr.t = .6; } else fr.goal = null; } else m.yaw = turnTo(m.yaw, Math.atan2(st.p.x - m.pos.x, st.p.z - m.pos.z), dt * 7); m.handAt(fr.m.position); if (fr.t < .33 && !m.act && !fr.goal) m.do('throw'); if (fr.t < 0) { const a = Math.random() * 6.28, r = 1 + Math.random() * 3.4, x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; toss(m.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.stand(x, z) + 1.1, z), 'air-me'); } }
+  else me.handAt(fr.m.position); m.pos.y = W.stand(m.pos.x, m.pos.z); m.lookAt = st.p; m.update(dt);
 }
 
 // ── moves ──
@@ -221,9 +234,9 @@ function startRoute(from, list, stand) {
   const legs = []; let a = from ? from.access : W.toLngLat(st.p.x, st.p.z);
   for (const p of list) { const r = graph.route(a, p.access); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
   const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1] });
-  let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(2, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.height(x, z) + .08, z)); }
+  let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(2, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.stand(x, z) + .08, z)); }
   discs.count = k; discs.instanceMatrix.needsUpdate = true; st.auto = false;
-  if (stand) { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); const [x, z] = W.toXZ(route.coords[0]), [bx, bz] = W.toXZ(pointAlong(route.coords, route.cum, 12)); st.p.set(x, 0, z); free(); st.p.y = W.height(st.p.x, st.p.z); st.yaw = Math.atan2(x - bx, z - bz); st.face = st.yaw + Math.PI; st.pitch = -.05; W.placeTrees(x, z, true); }
+  if (stand) { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); const [x, z] = W.toXZ(route.coords[0]), [bx, bz] = W.toXZ(pointAlong(route.coords, route.cum, 12)); st.p.set(x, 0, z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = Math.atan2(x - bx, z - bz); st.face = st.yaw + Math.PI; st.pitch = -.05; W.placeTrees(x, z, true); }
   $('trip').hidden = false; $('card').hidden = true; syncTrip(); trip();
 }
 function endRoute() { st.route = null; st.auto = false; discs.count = 0; $('trip').hidden = true; }
@@ -239,7 +252,7 @@ function trip() {
   $('trip-turn').textContent = r.off > 30 ? t('Off the route: follow the red dots back') : zh() ? `${n.at - r.s > 8 ? `${formatDist(n.at - r.s)} 后` : ''}${turnText(n.text)}` : `${n.text}${n.at - r.s > 8 ? ` in ${formatDist(n.at - r.s)}` : ''}`;
 }
 $('trip-auto').onclick = () => { if (!st.route) return; if (st.mode === 'sit' || st.mode === 'bus') leave(); st.auto = !st.auto; if (st.auto && st.fly) toggleFly(); syncTrip(); };
-$('trip-end').onclick = endRoute;
+$('trip-end').onclick = () => { endRoute(); toast(t('Explore freely')); };
 
 // ── what is near, what am I looking at ──
 let seen = null, act = null; const dir = new THREE.Vector3(), eye = new THREE.Vector3();
@@ -267,6 +280,18 @@ function card(p) {
 }
 function closeCard() { $('card').hidden = true; seen = null; }
 $('look').onclick = $('b-look').onclick = () => card(seen);
+
+// ── a sign that comes up by itself at a building ──
+const told = new Map(); let tip = null;
+function nearby(now) {
+  const quiet = cfg.tips === 'off' || st.route || talk || fr || st.fly || st.photo || st.mode === 'bus' || !$('card').hidden || !$('menu').hidden || !$('map').hidden, P = st.p;
+  if (tip && (quiet || now > tip.end || W.edge(tip.p.b, P.x, P.z) > 45)) { tip = null; $('near').classList.remove('on'); } if (tip || quiet || now < (nearby.wait || 0)) return;
+  let q = null, D = 25; for (const p of places.values()) { const b = p.b.box; if (P.x < b[0] - 25 || P.x > b[2] + 25 || -P.z < b[1] - 25 || -P.z > b[3] + 25 || now - (told.get(p.id) ?? -1e9) < 240) continue; const d = W.edge(p.b, P.x, P.z); if (d > D) continue; const x = Math.max(b[0], Math.min(b[2], P.x - Math.sin(st.yaw) * 12)) - P.x, z = -Math.max(b[1], Math.min(b[3], -(P.z - Math.cos(st.yaw) * 12))) - P.z, l = Math.hypot(x, z) || 1; if (seen !== p && (-Math.sin(st.yaw) * x - Math.cos(st.yaw) * z) / l < .5) continue; D = d; q = p; }
+  if (!q) return; told.set(q.id, now); nearby.wait = now + 14; tip = { p: q, end: now + 9 }; const ft = Math.round(q.b.top * 3.281), n = q.inside.length;
+  const line = q.desc || (n ? zh() ? `里面有 ${q.inside.slice(0, 2).join('、')}${n > 2 ? ` 等 ${n} 个单位` : ''}。` : `Inside: ${q.inside.slice(0, 2).join('; ')}${n > 2 ? `, and ${n - 2} more` : ''}.` : q.b.src === 'lidar' ? zh() ? `楼高 ${ft} 英尺，激光雷达实测。` : `${ft} ft tall, measured by lidar.` : '');
+  $('near').innerHTML = `<i>${esc(q.ref || 'LU')}</i><span><b>${esc(q.name)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span>`; $('near').classList.add('on');
+}
+$('near').onclick = () => { if (tip) { card(tip.p); tip = null; $('near').classList.remove('on'); } };
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
@@ -306,7 +331,7 @@ function drawMini() {
   k.globalAlpha = 1;
 }
 const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
-function showMap(on = $('map').hidden) { $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
+function showMap(on = $('map').hidden) { $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
 function drawMap() {
   const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#CFD8B4'; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
@@ -314,11 +339,13 @@ function drawMap() {
   if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 5 * D; c.beginPath(); st.route.coords.forEach((q, i) => { const p = W.toXZ(q); c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1])); }); c.stroke(); }
   c.font = `700 ${13 * D}px "Atkinson Hyperlegible", sans-serif`; c.textAlign = 'center'; c.lineWidth = 4 * D; const put = [];
   for (const p of [...places.values()].sort((a, b) => (b.b.box[2] - b.b.box[0]) * (b.b.box[3] - b.b.box[1]) - (a.b.box[2] - a.b.box[0]) * (a.b.box[3] - a.b.box[1]))) { const x = X(p.b.c[0]), y = Y(-p.b.c[1]), w = c.measureText(p.short).width; if (put.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < 17 * D)) continue; put.push([x, y, w]); c.strokeStyle = 'rgba(251,248,243,.92)'; c.strokeText(p.short, x, y + 4 * D); c.fillStyle = '#1B1716'; c.fillText(p.short, x, y + 4 * D); }
+  if (mv.pin) { const x = X(mv.pin[0]), y = Y(mv.pin[1]); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 3 * D; c.beginPath(); c.arc(x, y - 22 * D, 11 * D, Math.PI * .85, Math.PI * .15); c.lineTo(x, y); c.closePath(); c.stroke(); c.fill(); }
   c.translate(X(st.p.x), Y(st.p.z)); arrow(c, Math.PI - st.face, D);
 }
 big.addEventListener('pointerdown', e => { mv.d = { x: e.clientX, y: e.clientY, m: 0 }; big.setPointerCapture(e.pointerId); });
 big.addEventListener('pointermove', e => { if (!mv.d) return; const dx = e.clientX - mv.d.x, dy = e.clientY - mv.d.y; mv.d.x = e.clientX; mv.d.y = e.clientY; mv.d.m += Math.abs(dx) + Math.abs(dy); mv.x -= dx / mv.z; mv.y -= dy / mv.z; drawMap(); });
-big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (q) card(q); });
+big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (body.classList.contains('picking')) { if (q && D < 1) goTo(q.id); else land(x, z); showMap(false); play(); return; } if (q && D < 6) { mv.pin = null; $('map-go').hidden = true; card(q); } else { mv.pin = [x, z]; $('card').hidden = true; $('map-go').hidden = false; } drawMap(); });
+$('map-go').onclick = () => { const p = mv.pin; if (!p) return; land(...p); showMap(false); };
 big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); drawMap(); }, { passive: false });
 $('mini').onclick = () => showMap(); $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
 
@@ -338,7 +365,7 @@ hits.onclick = e => { const b = e.target.closest('button'); if (b) { shut(); car
 function menu(on = $('menu').hidden, page) {
   $('menu').hidden = !on; $('b-menu').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); const pick = (k, L, v) => `<div class="pick" data-k="${k}">${L.map(([a, b]) => `<button data-v="${a}" class="${a === v ? 'on' : ''}">${t(b)}</button>`).join('')}</div>`;
   $('menu-in').innerHTML = page === 'help' ? `<h2>${t('How to get around')}</h2><dl>${help().map(h => `<dt>${h[0].split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</dt><dd>${h[1]}</dd>`).join('')}</dl><button class="pri" data-go="play">${t('Keep walking')}</button>`
-    : `<h2>${t('Settings')}</h2><label>${t('Sound')}<input type="range" min="0" max="1" step=".05" value="${sound.volume()}" data-r="vol"></label><label>${t('Look speed')}<input type="range" min=".4" max="2.2" step=".1" value="${cfg.sens}" data-r="sens"></label><label>${t('People')}</label>${pick('crowd', [['none', 'None'], ['few', 'Few'], ['many', 'Many']], cfg.crowd)}<label>${t('Picture')}</label>${pick('q', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], cfg.q)}
+    : `<h2>${t('Settings')}</h2><label>${t('Sound')}<input type="range" min="0" max="1" step=".05" value="${sound.volume()}" data-r="vol"></label><label>${t('Look speed')}<input type="range" min=".4" max="2.2" step=".1" value="${cfg.sens}" data-r="sens"></label><label>${t('People')}</label>${pick('crowd', [['none', 'None'], ['few', 'Few'], ['many', 'Many']], cfg.crowd)}<label>${t('Tell me about buildings nearby')}</label>${pick('tips', [['on', 'On'], ['off', 'Off']], cfg.tips)}<label>${t('Picture')}</label>${pick('q', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], cfg.q)}
     <div class="row"><button data-go="help">${t('Help')}</button><button data-go="who">${t('Change person')}</button><button data-go="lang">${zh() ? 'English' : '中文'}</button><a href="index.html">${t('2D map')}</a></div><button class="pri" data-go="play">${t('Keep walking')}</button>`;
 }
 $('menu').onclick = e => { if (e.target === $('menu')) return menu(false); const g = e.target.closest('[data-go]')?.dataset.go, v = e.target.closest('[data-v]'); if (g === 'play') menu(false); if (g === 'help') menu(true, 'help'); if (g === 'who') { menu(false); toGate(); } if (g === 'lang') { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); menu(true); } if (v) { const k = v.parentNode.dataset.k, x = v.dataset.v; cfg[k] = x; keep(k, x); if (k === 'crowd') crowd.count = CROWD[x]; else if (k === 'q') { location.reload(); return; } menu(true); } };
@@ -386,7 +413,7 @@ let shot = false; const snap = () => { shot = true; sound.play.shutter(); body.c
 let poseI = 0; const poseNext = () => { const m = MOVES[poseI++ % 5]; me.do(m[0], 999); };
 function photoMode(on) { closeCard(); wheel(false); closeTalk(); if (on && !st.photo) { st.photo = { p: cam.position.clone(), fov: cam.fov, was: st.third }; if (!st.third && st.mode !== 'bus') { st.photo.p.add(new THREE.Vector3(Math.sin(st.yaw) * 3, .3, Math.cos(st.yaw) * 3)); } document.exitPointerLock?.(); $('ph-zoom').value = 107 - cam.fov; } else if (!on && st.photo) { st.photo = null; me.act = null; fit(); } body.classList.toggle('photo', !!st.photo); $('photo-bar').hidden = !st.photo; }
 $('b-photo').onclick = () => photoMode(true); $('ph-shot').onclick = snap; $('ph-pose').onclick = poseNext; $('ph-x').onclick = () => photoMode(false); $('ph-zoom').oninput = e => { if (st.photo) st.photo.fov = 107 - e.target.value; };
-function photoMove(dt) { const c = st.photo, v = (K('ShiftLeft') ? 12 : 3.2) * dt, f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + st.stick[0], u = K('KeyR', 'KeyE') - K('KeyC', 'KeyF'), h = Math.cos(st.pitch); c.p.x += (-Math.sin(st.yaw) * f * h + Math.cos(st.yaw) * s) * v; c.p.z += (-Math.cos(st.yaw) * f * h - Math.sin(st.yaw) * s) * v; c.p.y += (u + Math.sin(st.pitch) * f) * v; c.p.y = Math.max(W.height(c.p.x, c.p.z) + .25, c.p.y); cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > .01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
+function photoMove(dt) { const c = st.photo, v = (K('ShiftLeft') ? 12 : 3.2) * dt, f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + st.stick[0], u = K('KeyR', 'KeyE') - K('KeyC', 'KeyF'), h = Math.cos(st.pitch); c.p.x += (-Math.sin(st.yaw) * f * h + Math.cos(st.yaw) * s) * v; c.p.z += (-Math.cos(st.yaw) * f * h - Math.sin(st.yaw) * s) * v; c.p.y += (u + Math.sin(st.pitch) * f) * v; c.p.y = Math.max(W.stand(c.p.x, c.p.z) + .25, c.p.y); cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > .01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
 function save() { shot = false; view.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('Photo saved to your downloads')); }, 'image/jpeg', .93); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 
@@ -397,10 +424,10 @@ function camera(dt, time) {
     const a = st.yaw + Math.sin(time * .25) * .14, wide = innerWidth > 820, d = wide ? 3.9 : 4.6; cam.position.set(st.p.x + Math.sin(a) * d, st.p.y + 1.35, st.p.z + Math.cos(a) * d); const hf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); cam.rotation.set(wide ? -.07 : -.30, a + (wide ? Math.atan(Math.tan(hf) * .44) : 0), 0); st.face = a; return;
   }
   if (st.photo) { photoMove(dt); cam.rotation.set(st.pitch, st.yaw, 0); return; }
-  if (st.fly) { const y = W.height(st.p.x, st.p.z) + st.alt; st.fy = st.fy === undefined ? y : st.fy + (y - st.fy) * Math.min(1, dt * 5); cam.position.set(st.p.x, st.fy, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); return; } st.fy = undefined;
+  if (st.fly) { const y = W.stand(st.p.x, st.p.z) + st.alt; st.fy = st.fy === undefined ? y : st.fy + (y - st.fy) * Math.min(1, dt * 5); cam.position.set(st.p.x, st.fy, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); return; } st.fy = undefined;
   const bus = st.mode === 'bus', h = bus ? st.third ? 2.4 : 2.0 : st.mode === 'sit' ? me.pose === 'lawn' ? .72 : 1.2 : st.mode === 'bike' ? 1.62 : EYE; st.h = st.h === undefined ? h : st.h + (h - st.h) * Math.min(1, dt * 6); head.set(st.p.x, st.p.y + st.h, st.p.z); if (bus && !st.third) { const a = st.face; head.x += Math.sin(a) * 3.1; head.z += Math.cos(a) * 3.1; }
   const want = st.third ? bus ? Math.max(11, st.zoom * 2.4) : st.zoom : 0; let d = want; const cp = Math.cos(st.pitch), sx = Math.sin(st.yaw) * cp, sy = -Math.sin(st.pitch), sz = Math.cos(st.yaw) * cp, side = st.third && !bus ? Math.min(.42, want * .11) : 0, ox = Math.cos(st.yaw) * side, oz = -Math.sin(st.yaw) * side;
-  if (d > 0) for (let s = .3; s <= want + .25; s += .15) { const x = head.x + ox + sx * s, y = head.y + sy * s, z = head.z + oz + sz * s, b = W.at(x, z, .12); if ((b && !b.open && y < b.g + b.top + .4) || y < W.height(x, z) + .22) { d = Math.max(0, s - .25); break; } }
+  if (d > 0) for (let s = .3; s <= want + .25; s += .15) { const x = head.x + ox + sx * s, y = head.y + sy * s, z = head.z + oz + sz * s, b = W.at(x, z, .12), o = W.solid.hit(x, z, .1), g = W.stand(x, z); if ((b && !b.open && y < b.g + b.top + .4 && !openPad(W, x, -z)) || y < g + .22 || (o && (o.r > .2 || s > want - .6) && (o.y0 === undefined ? y < g + (o.h || 9) : y > o.y0 && y < o.y1))) { d = Math.max(0, s - .25); break; } }
   st.dist += (d - st.dist) * Math.min(1, d < st.dist ? 1 : dt * 5); const s = st.dist; cam.position.set(head.x + ox * Math.min(1, s) + sx * s, head.y + sy * s + (st.third ? .04 : Math.sin(st.bob * 4.4) * .014), head.z + oz * Math.min(1, s) + sz * s); cam.rotation.set(st.pitch, st.yaw, 0);
 }
 
@@ -411,12 +438,12 @@ function frame(ms) {
   const stop = !$('menu').hidden || !$('map').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
   me.pos.copy(st.p); me.yaw = st.face; me.speed = st.mode === 'foot' && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = st.air ? 'jump' : null; me.lookAt = talk ? talk.p.pos : null; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw') me.act = null; if (st.mode !== 'bus') me.update(dt);
   camera(dt, time); me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
-  if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.height(x, -y), -y); cam.position.set(x, W.height(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
+  if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, dt, far => sound.play.thunder(far)); const rd = Math.min(1, traffic.cars.reduce((s, c) => s + c.v / (60 + (c.x - st.p.x) ** 2 + (c.z - st.p.z) ** 2), 0) * 1.6); sound.update(time, dt, { weather: sky.weather, night: W.u.night.value, season: W.u.season.value, speed: st.v, mode: st.mode, fly: st.fly, moved: st.moved, grass: W.grassAt(st.p.x, st.p.z), road: rd, trees: 1 });
   if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
-  if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
+  if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; for (let i = 0; i < s / d; i++) frame(x += d * 1000); }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; for (let i = 0; i < s / d; i++) frame(x += d * 1000); }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

@@ -86,22 +86,22 @@ export function landmarks(K, by) {
     prism([...N, ...We, ...a, ...inn, ...c, ...E], g + 3.4, g + 4.4, { wall: '#b3142b', type: 3, smooth: 1, cap: '#b3142b' });
     prism([...N, ...We, ...a, ...inn, ...c, ...E], g + 4.4, g + 12, w); prism([...N, ...We, ...So, ...E], g + 12, g + H, w, 1);
     const ci = [So[0] + (inn[0] - So[0]) * .12, So[1] + (inn[1] - So[1]) * .12]; col(...ci, .8, g, g + 12, W); const m1 = mix(So, We, 9), m2 = mix(So, E, 9); col(m1[0] + .6, m1[1] + .8, .6, g, g + 12, W); col(m2[0] - .4, m2[1] + .9, .6, g, g + 12, W);
-    const F = face(a, inn), R = face(inn, c); for (const f of [F, R]) { prism(f.box(1, f.len - .4, 0, .3), g + 4.3, g + 7.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 3.3, win: .5, cap: DK }); prism(f.box(1, f.len - .4, 0, .5), g + 7.6, g + 9.4, { wall: '#b3142b', type: 3, smooth: 1, cap: '#b3142b' }); }
+    const F = face(inn, a), R = face(c, inn); for (const f of [F, R]) { prism(f.box(1, f.len - .4, 0, .3), g + 4.3, g + 7.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 3.3, win: .5, cap: DK }); prism(f.box(1, f.len - .4, 0, .5), g + 7.6, g + 9.4, { wall: '#b3142b', type: 3, smooth: 1, cap: '#b3142b' }); }
     sign('MONTAGNE CENTER', F.at(2, .55), F.at(F.len - 2, .55), g + 7.95, 1.05, '#ffffff'); sign('GATE 1', R.at(4, .55), R.at(R.len - 4, .55), g + 7.95, 1.05, '#ffffff');
     // stairs run out from the corner toward the south-west
     const dx = (So[0] - inn[0]), dy = (So[1] - inn[1]), l = Math.hypot(dx, dy), u = [dx / l, dy / l], n = [-u[1], u[0]], at = (s, t) => [inn[0] + u[0] * s + n[0] * t, inn[1] + u[1] * s + n[1] * t];
     prism([...a, ...So, ...c, ...inn], g - .5, g + 4.3, { wall: W, type: 3, smooth: 1, cap: '#d9d7d0' });
-    for (let i = 0; i < 24; i++) { const s = l - 1 + i * .42; prism([...at(s, -9), ...at(s + .42, -9), ...at(s + .42, 9), ...at(s, 9)].reduce((o, v) => (o.push(v), o), []), g - .5, g + 4.3 - i * .18, { wall: '#dcdad3', type: 3, smooth: 1, cap: i % 2 ? '#d2d0c8' : '#dedcd5' }); }
-    for (const t of [-9.5, 9.5]) prism([...at(l - 2, t - .45), ...at(l + 9.5, t - .45), ...at(l + 9.5, t + .45), ...at(l - 2, t + .45)], g - .5, g + 4.9, { wall: W, type: 3, smooth: 1, cap: W });
+    for (let i = 0; i < 27; i++) { const s = l - 1 + i * .42; prism([...at(s, -9), ...at(s + .42, -9), ...at(s + .42, 9), ...at(s, 9)].reduce((o, v) => (o.push(v), o), []), g - 1, g + 4.3 - i * .18, { wall: '#dcdad3', type: 3, smooth: 1, cap: i % 2 ? '#d2d0c8' : '#dedcd5' }); }
+    for (const t of [-9.5, 9.5]) prism([...at(l - 2, t - .45), ...at(l + 10.8, t - .45), ...at(l + 10.8, t + .45), ...at(l - 2, t + .45)], g - 1, g + 4.9, { wall: W, type: 3, smooth: 1, cap: W });
   }
   { // ── Reaud: cream porticoes, big end windows, cupola ──
     const b = by['wayne-a-reaud-building'], g = b.g;
     const port = (A, B, depth, h) => { const F = face(A, B), L = F.len;
-      prism(F.box(-.2, L + .2, -.4, depth + 1), g - .5, g + .75, { wall: dark, type: 3, cap: '#c9bfae' });
-      for (let i = 0; i < 6; i++) { const u = 1 + (L - 2) * [0, .12, .32, .68, .88, 1][i]; prism(F.box(u - .75, u + .75, depth - 1.1, depth + .4), g + .7, g + 2, { wall: S, type: 3, smooth: 1, cap: S }); prism(F.box(u - .5, u + .5, depth - .85, depth + .15), g + 2, g + h, { wall: S, type: 3, smooth: 1, cap: S }); }
+      if (depth < 5) prism(F.box(-.2, L + .2, -.4, depth + 1), g - .5, g + .08, { wall: dark, type: 3, cap: '#c9bfae' });
+      for (let i = 0; i < 6; i++) { const u = 1 + (L - 2) * [0, .12, .32, .68, .88, 1][i]; prism(F.box(u - .75, u + .75, depth - 1.1, depth + .4), g, g + 2, { wall: S, type: 3, smooth: 1, cap: S }); prism(F.box(u - .5, u + .5, depth - .85, depth + .15), g + 2, g + h, { wall: S, type: 3, smooth: 1, cap: S }); }
       prism(F.box(-.3, L + .3, -.5, depth + .5), g + h, g + h + 1.5, { wall: S, type: 3, smooth: 1, cap: S }, 1); gable(F, -.8, L + .8, -8, depth + 1, g + h + 1.5, 4.2, S, '#4a4d52');
-      prism(F.box(L * .3, L * .7, -.2, .35), g + .7, g + h, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.6, storey: 2.7, win: .5, cap: DK }); };
-    port([87.5, -487], [105.3, -487], 8.5, 12); port([104.1, -463.5], [89.1, -463.5], 2.5, 12);
+      prism(F.box(L * .3, L * .7, -.2, .35), g + .08, g + h, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.6, storey: 2.7, win: .5, cap: DK }); };
+    port([87.5, -487], [105.3, -487], 5, 12); port([104.1, -463.5], [89.1, -463.5], 2.5, 12);
     for (const [A, B] of [[[66.3, -470], [66.3, -486]], [[121.8, -484.5], [121.6, -468.5]], [[81.7, -433], [65.4, -433.2]]]) { const F = face(A, B); prism(F.box(F.len / 2 - 3.6, F.len / 2 + 3.6, -.2, .25), g + 5.2, g + 13.6, { wall: '#30363a', trim: S, type: 2, bay: 1.8, storey: 2.8, win: .5, cap: S }); }
     prism(box(93.6, -479.6, 98.6, -474.6), g + 19, g + 22.6, { wall: W, type: 3, smooth: 1, cap: W }); prism(poly(96.1, -477.1, 1.9, 8), g + 22.6, g + 25.4, { wall: W, trim: W, type: 10, bay: 1.4, storey: 2.8, win: .5, smooth: 1, cap: '#4a4d52' }); K.cone(96.1, -477.1, 2.3, g + 25.4, 2.6, '#4a4d52');
   }
@@ -123,13 +123,6 @@ export function landmarks(K, by) {
     const ent = (A, B, u, name) => { const F = face(A, B); prism(F.box(u - 3.1, u + 3.1, -.3, .12), g - .3, g + 7.5, { wall: '#2c3236', trim: '#dfe0dc', type: 2, bay: 1.24, storey: 3.75, win: .5, cap: DK }); prism(F.box(u - 3.4, u + 3.4, 0, 2.3), g + 3.2, g + 3.95, { wall: '#ded8c9', type: 3, smooth: 1, cap: '#ded8c9' }, 1); prism(F.box(u - 4, u + 4, 0, 3), g - .4, g + .12, { wall: '#c9c5ba', type: 3, smooth: 1, cap: '#c9c5ba' });
       if (name) { const k = u + 5, f = k + 11 < F.len ? [k, k + 7.5] : [u - 12, u - 4.5]; sign('LLOYD B. CHERRY', F.at(f[0], .1), F.at(f[1] - 1, .1), g + 5, .62, '#f4f2ea'); sign('ENGINEERING', F.at(f[0], .1), F.at(f[1], .1), g + 4.1, .8, '#f4f2ea'); } };
     ent([22.7, 61.4], [44.7, 84.1], 8, 1); ent([42.9, 86.9], [68.2, 112.9], 22); ent([70.3, 111.1], [100.2, 141.3], 10); ent([31.2, 123.7], [22.9, 131.7], 5); ent([100.2, 141.3], [62.9, 140.8], 26, 1); ent([-45.3, 78.2], [-35, 70.2], 9.5);
-  }
-  { // ── covered walks (white from Plummer to Wimberly, grey elsewhere) ──
-    const run = (P, h, w, c, post) => { for (let i = 0; i + 1 < P.length; i++) { const F = face(P[i], P[i + 1]), g = K.ground(...P[i]); prism(F.box(-w / 2, F.len + w / 2, -w / 2, w / 2), g + h, g + h + .35, { wall: c, type: 3, smooth: 1, cap: c }, 1); for (let u = 1; u < F.len; u += 4.2) for (const n of [-w / 2 + .3, w / 2 - .5]) { const q = F.at(u, n); prism(F.box(u, u + .22, n, n + .22), K.ground(...q) - .3, g + h, { wall: post, type: 3, smooth: 1, cap: post }); } } };
-    run([[-52, 175], [-53.5, 84], [-39.5, 53.5], [20, 52], [42, 74]].slice(1), 3, 2.6, '#6f7271', '#8f9290');
-    run([[-14, 262], [-15.5, 196]], 3, 2.6, '#6f7271', '#8f9290');
-    run([[-64, 478], [-18, 442], [30, 398], [58, 374], [88, 345]], 3, 2.8, '#c9c7bf', '#d6d4cb');
-    run([[128, 258], [160, 257], [169, 262], [166, 274], [152, 290]], 3.3, 3, '#f0eee8', '#f0eee8'); run([[165, 262], [178, 256]], 3.3, 3, '#f0eee8', '#f0eee8');
   }
 }
 export { dark as DARK };

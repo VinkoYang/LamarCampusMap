@@ -50,9 +50,10 @@
 
 <section id="trip" hidden aria-live="polite">
   <div><b id="trip-left"></b><span id="trip-turn"></span></div>
-  <button id="trip-auto" data-t>Walk for me</button><button id="trip-end" data-t>End</button>
+  <button id="trip-auto" data-t>Walk for me</button><button id="trip-end" data-t>Explore freely</button>
 </section>
 
+<button id="near" aria-live="polite"></button>
 <div id="prompt">
   <button id="act" hidden></button>
   <button id="look" hidden><span id="look-name"></span><i data-t>About</i></button>
@@ -69,7 +70,7 @@
 
 <section id="map" hidden aria-label="Campus map">
   <canvas id="map-c"></canvas>
-  <div class="side"><h2 data-t>Campus map</h2><p data-t>Click a building to see it. Drag to move, scroll to zoom.</p><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p></div>
+  <div class="side"><h2 data-t>Campus map</h2><p id="map-tip"></p><button id="map-go" hidden data-t>Go to this spot</button><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p></div>
   <div class="zoom"><button id="map-in" aria-label="Zoom in">+</button><button id="map-out" aria-label="Zoom out">−</button></div>
   <button id="map-x" aria-label="Close">×</button>
 </section>
@@ -82,7 +83,8 @@
     <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-t>walk</span> <kbd>Shift</kbd> <span data-t>run</span> <kbd>V</kbd> <span data-t>change view</span> <kbd>E</kbd> <span data-t>use</span></p>
     <p class="keys touch" data-t>Left thumb walks, right thumb looks around</p>
     <div class="ready">
-      <h3 data-t>Start from</h3><div id="starts"></div>
+      <button id="explore"><b data-t>Explore freely</b><span data-t>No route, go anywhere</span></button>
+      <div class="from"><label><span data-t>Start from</span><select id="from"></select></label><button id="on-map" data-t>Pick a spot on the map</button></div>
       <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
     </div>
     <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p>

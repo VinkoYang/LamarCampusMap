@@ -1,5 +1,6 @@
 // English text is the key; Chinese beside it. Building names stay in English, as on the signs.
 const ZH = {
+  'Explore freely': '自由探索', 'No route, go anywhere': '不带路线，随便走', 'Pick a spot on the map': '在地图上选', 'All buildings': '全部建筑', 'Go to this spot': '到这里', 'Click anywhere to start there. Drag to move, scroll to zoom.': '点任意位置，从那里开始。拖动移动，滚轮缩放。', 'Tell me about buildings nearby': '走近时自动介绍建筑', 'On': '开', 'Off': '关',
   'Lamar campus': 'Lamar 校园', 'in 3D': '3D 漫步', 'Beaumont, Texas': '德州博蒙特', 'Go to a building…': '去哪栋楼…', 'Names': '楼名', 'Fly': '飞行', 'Time': '时间', 'Photo': '拍照', 'Map': '地图', 'View': '视角', 'Moves': '动作', 'Menu': '菜单',
   'Start here': '从这里出发', 'Choose who you walk as': '选择你的角色', 'Previous person': '上一个', 'Next person': '下一个', 'Start walking': '开始漫步', 'Start from': '出发地点', 'Suggested walks': '推荐路线', 'Loading the campus…': '正在载入校园…',
   'Left thumb walks, right thumb looks around': '左手拇指行走，右手拇指转视角', 'walk': '行走', 'run': '跑', 'drag or click to look': '拖动或点击转视角', 'change view': '切换视角', 'use': '互动',
