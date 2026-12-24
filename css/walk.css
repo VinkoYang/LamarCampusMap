@@ -85,6 +85,7 @@ body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load
 .src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
 #gate.off { opacity: 0; pointer-events: none; }
 body.linked #gate { transition: none; } body.linked :is(.ready, .keys, .src, .pick-who, .lang) { display: none; }
+#gate .dev { margin: -6px 0 14px; font-weight: 700; } #menu .dev { margin: .7rem 0 0; font-size: .82rem; text-align: center; }
 body.gate > :not(#view):not(#gate):not(#toast), body.loading > :not(#view):not(#gate), body.photo > :not(#view):not(#toast):not(#photo-bar):not(#stick) { visibility: hidden; }
 #gate { pointer-events: none; } #gate:not(.off) .plate, #gate:not(.off) .pick-who { pointer-events: auto; } body.loading #gate, body.linked #gate:not(.off) { background: var(--ink); } body.loading:not(.linked) #gate { background: var(--ink) url(../img/walk/poster.webp) center / cover; }
 .instead { margin-top: 6px; font-size: 14px; } .instead a { color: var(--red); } body:not(.loading) .instead { display: none; }

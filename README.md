@@ -1,5 +1,7 @@
 # LamarCampusMap
 
+开发者:Wenhao Yang
+
 Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开,可"添加到主屏幕"像 app 一样用;不需要安装,iPhone 和 Android 都能用。
 
 线上地址(发布后):https://vinkoyang.github.io/LamarCampusMap/
