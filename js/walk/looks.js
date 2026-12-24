@@ -122,7 +122,7 @@ export function landmarks(K, by) {
     const g = by['cherry-engineering'].g;
     const ent = (A, B, u, name) => { const F = face(A, B); prism(F.box(u - 3.1, u + 3.1, -.3, .12), g - .3, g + 7.5, { wall: '#2c3236', trim: '#dfe0dc', type: 2, bay: 1.24, storey: 3.75, win: .5, cap: DK }); prism(F.box(u - 3.4, u + 3.4, 0, 2.3), g + 3.2, g + 3.95, { wall: '#ded8c9', type: 3, smooth: 1, cap: '#ded8c9' }, 1); prism(F.box(u - 4, u + 4, 0, 3), g - .4, g + .12, { wall: '#c9c5ba', type: 3, smooth: 1, cap: '#c9c5ba' });
       if (name) { const k = u + 5, f = k + 11 < F.len ? [k, k + 7.5] : [u - 12, u - 4.5]; sign('LLOYD B. CHERRY', F.at(f[0], .1), F.at(f[1] - 1, .1), g + 5, .62, '#f4f2ea'); sign('ENGINEERING', F.at(f[0], .1), F.at(f[1], .1), g + 4.1, .8, '#f4f2ea'); } };
-    ent([22.7, 61.4], [44.7, 84.1], 8, 1); ent([42.9, 86.9], [68.2, 112.9], 22); ent([70.3, 111.1], [100.2, 141.3], 10); ent([31.2, 123.7], [22.9, 131.7], 5); ent([100.2, 141.3], [62.9, 140.8], 26, 1); ent([-45.3, 78.2], [-35, 70.2], 9.5);
+    ent([22.7, 61.4], [44.7, 84.1], 8, 1); ent([70.3, 111.1], [100.2, 141.3], 10); ent([31.2, 123.7], [22.9, 131.7], 5); ent([100.2, 141.3], [62.9, 140.8], 26, 1); ent([-45.3, 78.2], [-35, 70.2], 9.5);
   }
 }
 export { dark as DARK };

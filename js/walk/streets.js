@@ -1,6 +1,6 @@
 // Roads, parking lots, walks, kerbs, paint and parked cars. Data from tools/build_streets.py.
 import * as THREE from 'three';
-import { kindOf, paintOf, zero, done } from './vehicles.js';
+import { kindOf, paintOf, zero, done, TONES } from './vehicles.js';
 
 const NOISE = `float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`;
@@ -36,7 +36,14 @@ export function buildStreets(world, head, buf) {
     [[x0 - nx, y0 - ny], [x1 - nx, y1 - ny], [x1 + nx, y1 + ny], [x0 + nx, y0 + ny]].forEach(([x, y], j) => { const q = 12 * k + 3 * j; p[q] = x; p[q + 1] = world.height(x, -y) + .035; p[q + 2] = -y; nn[q + 1] = 1; c[q] = yel ? .78 : .80; c[q + 1] = yel ? .50 : .80; c[q + 2] = yel ? .07 : .77; });
     ix.set([4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3], 6 * k);
   }
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(p, 3)); mg.setAttribute('color', new THREE.BufferAttribute(c, 3)); mg.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); mg.setIndex(new THREE.BufferAttribute(ix, 1));
+  // turn arrows: [along, left] outlines in metres, 3 m long
+  const ar = H.ar ? arr('ar', Int16Array) : [], AP = [], AI = [], shape = m => { const S = [], w = .085, tri = (a, b, c) => S.push([a, b, c]), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); }, straight = !!(m & 2);
+      quad([-1.5, -w], [straight ? .55 : -.1, -w], [straight ? .55 : -.1, w], [-1.5, w]); if (straight) tri([.5, -.34], [1.5, 0], [.5, .34]);
+      for (const [bit, q] of [[1, 1], [4, -1], [16, -1], [32, 1]]) if (m & bit) { const P = [[-.15, 0], [.32, .1 * q], [.62, .32 * q], [.72, .52 * q]]; for (let i = 0; i < 3; i++) { const [a, b] = [P[i], P[i + 1]]; quad([a[0] - w * 1.4 * (i > 0), a[1] - w * q], [b[0] - w * 1.6, b[1] - w * q * (i < 1)], [b[0] + w * 1.6, b[1] + w * q * (i < 1)], [a[0] + w * 1.4 * (i > 0), a[1] + w * q]); } tri([.72 - .5, .5 * q], [.72, 1.02 * q], [.72 + .5, .5 * q]); }
+      if (m & 8) { const P = [[-.15, 0], [.75, .06], [1.05, .3], [.95, .6], [.5, .68]]; for (let i = 0; i < 4; i++) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * w * 1.4, ny = (b[0] - a[0]) / l * w * 1.4; quad([a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]); } tri([.55, .36], [-.3, .7], [.55, 1.02]); } return S; };
+  for (let k = 0; k < ar.length; k += 4) { const x = ar[k] / U, y = ar[k + 1] / U, a = ar[k + 2] / 1e4, c = Math.cos(a), s = Math.sin(a); for (const T of shape(ar[k + 3])) { const V = T.map(([f, l]) => [x + (c * f - s * l) * 1.15, y + (s * f + c * l) * 1.15]); if ((V[1][0] - V[0][0]) * (V[2][1] - V[0][1]) - (V[1][1] - V[0][1]) * (V[2][0] - V[0][0]) < 0) V.reverse(); for (const [X, Y] of V) { AI.push(4 * n + AP.length / 3); AP.push(X, world.height(X, -Y) + .036, -Y); } } }
+  const cat = (T, a, b) => { const o = new T(a.length + b.length); o.set(a); o.set(b, a.length); return o; }; const pp = cat(Float32Array, p, AP), pc = cat(Float32Array, c, AP.map((_, i) => i % 3 === 2 ? .77 : .8)), pn = cat(Float32Array, nn, AP.map((_, i) => +(i % 3 === 1))), pi = cat(Uint32Array, ix, AI);
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); mg.setAttribute('color', new THREE.BufferAttribute(pc, 3)); mg.setAttribute('normal', new THREE.BufferAttribute(pn, 3)); mg.setIndex(new THREE.BufferAttribute(pi, 1));
   const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
   mm.onBeforeCompile = s => { s.uniforms.uSnow = world.u.snow;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
@@ -44,11 +51,11 @@ export function buildStreets(world, head, buf) {
   const paint = new THREE.Mesh(mg, mm); paint.receiveShadow = true; paint.renderOrder = 1; world.group.add(paint);
 
   // parked cars
-  const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const col = new THREE.Color();
+  const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const lum = Array.from({ length: m }, (_, k) => cc[3 * k] + cc[3 * k + 1] + cc[3 * k + 2]).sort((a, b) => a - b), cut = [lum[m * .36 | 0] / 3, lum[m * .66 | 0] / 3];
   for (let k = 0; k < m; k++) {
     const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
-    const f = v => Math.pow(v / 255, 2.2), c3 = [f(cc[3 * k]) * 1.1, f(cc[3 * k + 1]) * .98, f(cc[3 * k + 2]) * .88], hi = Math.max(...c3), L = (c3[0] + c3[1] + c3[2]) / 3, sat = (hi - Math.min(...c3)) / (hi + .01), y = L > .40 ? .56 + .14 * r : L < .1 ? .012 + L * .3 : L * .82, tint = sat > .3 ? 1.35 : .22;      // the photo is hazy and bluish: clear colours stay, near greys become grey
-    if (type === 'police' || type === 'taxi') cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4, type, c: new THREE.Color(paintOf(type)).toArray() }); else cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (r - .5) * .05, type, c: c3.map(v => Math.max(.006, 1 + (v / (L + 1e-3) - 1) * tint) * (sat > .3 ? Math.min(y, .3) : y)) });
+    const v = [cc[3 * k], cc[3 * k + 1], cc[3 * k + 2]], L = (v[0] + v[1] + v[2]) / 3, G = TONES[L > cut[1] ? 'light' : L > cut[0] ? 'mid' : 'dark'], fixed = type === 'police' || type === 'taxi';
+    cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
   }
   world.carMeshes = world.fleet.set(world.q.low ? 260 : 1200, false, !world.q.low);
   world.carHash = new Map(); for (const q of cars) { const k = Math.floor(q.x / 6) * 4096 + Math.floor(q.z / 6); (world.carHash.get(k) || world.carHash.set(k, []).get(k)).push(q); }

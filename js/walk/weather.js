@@ -18,7 +18,20 @@ export const known = w => NAMES.includes(w) ? w : { cloudy: 'overcast', tornado:
 const R = Math.PI / 180, C = h => new THREE.Color(h), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const swap = (s, a, b) => { if (!s.includes(a)) { console.warn('weather: the sky shader changed, skipped', a.slice(0, 50)); return s; } return s.replace(a, b); };
 // Sunset bands by height, toward the sun, to its side and away from it. Balance of colours read from two CC0 sky photographs.
-const DUSK = `uniform vec3 moon; uniform float dusk, dayl;
+const DUSK = `uniform vec3 moon, moonSun; uniform mat3 eq; uniform float dusk, dayl, moonUp;
+// Stars sit on the turning sky: a few bright ones spread out, and the faint crowd only along the band of the Milky Way.
+float stars(vec3 w, float S, float p, float r0){ vec3 q = w * S, c = floor(q); float k = h(c.xy + c.z * 17.31); if (k > p) return 0.; vec3 j = vec3(h(c.yz + c.x * 7.7), h(c.zx + c.y * 9.1), h(c.xy * 1.7 + c.z * 3.3)) * .5 + .25; float m = h(c.zy * 1.3 + c.x * 5.1), b = .10 + 1.3 * pow(m, 7.), d = length(normalize(c + j) - w); return b * smoothstep(r0 * (1. + 1.1 * m * m * m), r0 * .25, d) * (.82 + .18 * sin(time * (3. + 5. * m) + k * 900.)); }
+vec3 heaven(vec3 v){
+  vec3 w = eq * v, pole = vec3(-.8677, -.1981, .4560), cen = vec3(-.0549, -.8734, -.4839); float g = dot(w, pole), l = dot(w, cen), wd = .13 + .05 * l;      // galactic pole and centre, equatorial frame
+  float band = exp(-g * g / (wd * wd)), cloudy = fbm(vec2(atan(dot(w, cross(pole, cen)), l) * 3., g * 9.) + 4.), rift = smoothstep(.035, .0, abs(g - .02 * sin(l * 7.))) * smoothstep(.25, .6, cloudy) * smoothstep(-.3, .5, l);
+  float milk = band * (.35 + .65 * smoothstep(-.6, .9, l)) * (.35 + 1.1 * cloudy) * (1. - .65 * rift);
+  vec3 k = vec3(.062, .068, .088) * milk + vec3(.05, .035, .02) * milk * smoothstep(.5, 1., l);
+  k += vec3(.86, .92, 1.) * stars(w, 38., .055, .00125) * 1.15 + vec3(1., .88, .74) * stars(w + .013, 21., .035, .00145) * 1.0;      // about a thousand over the whole sky
+  k += vec3(.85, .9, 1.) * stars(w, 150., .20 * band * (.3 + cloudy), .0008) * .42; return k; }
+vec3 disc(vec3 v, inout vec3 k){      // the moon at about twice its true width, lit from where the sun is
+  const float R = .0095; vec3 a = normalize(cross(moon, vec3(0., 1., .01))), b = cross(a, moon); vec2 p = vec2(dot(v, a), dot(v, b)) / R; float r = length(p); if (dot(v, moon) < 0. ) return k; k += vec3(.20, .24, .34) * exp(-r * .32) * .55 * moonUp; if (r > 1.06) return k;
+  vec3 n = normalize(a * p.x + b * p.y - moon * sqrt(max(0., 1. - r * r))); float li = smoothstep(-.04, .16, dot(n, moonSun)), sea = smoothstep(.42, .66, fbm(p * 1.55 + 2.7)) * .42 + .12 * fbm(p * 7.);
+  return mix(k, vec3(1.02, .99, .90) * (1. - sea) * (.03 + 1.05 * li), smoothstep(1.03, .97, r) * moonUp); }
 vec3 band(float y, float az){
   float t = pow(az, 3.5), s = smoothstep(0., .55, az);
   vec3 a = mix(mix(vec3(.30,.27,.38), vec3(.80,.42,.32), s), vec3(2.2,.60,.10), t), b = mix(mix(vec3(.60,.42,.50), vec3(.86,.55,.46), s), vec3(1.45,.62,.20), t),
@@ -32,12 +45,12 @@ export class Sky extends Weather {
     const own = Object.create(world); own.u = { ...world.u, wind: { value: 0 }, gust: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) } };
     super(scene, own, low, renderer); this.real = world; this.onThunder = null;
     this.sound.on = false; this.sound = { set() {}, thunder: m => this.onThunder?.(m) };       // js/walk/sound.js does the sound here
-    const U = this.u, m = this.dome.material; Object.assign(U, { dusk: { value: 0 }, dayl: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) } });
+    const U = this.u, m = this.dome.material; Object.assign(U, { dusk: { value: 0 }, dayl: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) }, moonSun: { value: new THREE.Vector3(0, 1, 0) }, moonUp: { value: 0 }, eq: { value: new THREE.Matrix3() } });
     let f = m.fragmentShader; f = swap(f, 'void main(){', DUSK);
     f = swap(f, 'k += glow * (pow(c, 6.)', `float az = dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)) * .5 + .5; vec3 bd = band(y, az); k = mix(k, bd, dusk * .94);
-  k += glow * pow(c, 700.) * 1.6 * dusk; k += vec3(.80, .84, .95) * smoothstep(.99991, .99995, dot(v, moon)) * night * (1. - .9 * cover);
+  k += glow * pow(c, 700.) * 1.6 * dusk; { float dk = night * (1. - .9 * cover); if (dk > .01) { vec3 q = k; q = disc(v, q); k = mix(k, q, dk); } }
   k += glow * (pow(c, 6.)`);
-    f = swap(f, 'night * smoothstep(.05, .3, v.y)', 'night * (1. - dusk) * smoothstep(.05, .3, v.y)');
+    f = swap(f, 'vec2 sq = floor(v.xz / (v.y + .3) * 260.); k += step(.9972, h(sq)) * night * smoothstep(.05, .3, v.y) * (1. - cover) * .8;', 'if (night > .02 && v.y > 0.) k += heaven(v) * night * (1. - dusk) * smoothstep(.0, .28, v.y) * (1. - cover) * (1. - .45 * moonUp * max(0., dot(v, moon)));');
     f = swap(f, 'cl *= 1. - dark * .55', `if (dusk > .01) { float un = smoothstep(.30, .72, fbm(q * 1.9 + sun.xz * .5 + 7.)), nz = pow(az, 2.2);   // the low sun lights cloud from underneath
       vec3 lt = mix(vec3(.95,.44,.42), vec3(2.3,.74,.22), nz), sh = mix(vec3(.30,.28,.40), vec3(.42,.22,.27), nz); cl = mix(cl, mix(sh, lt, un * (.35 + .65 * az)) * dayl, dusk * .93); }
     cl *= 1. - dark * .55`);
@@ -69,7 +82,8 @@ export class Sky extends Weather {
     super.apply(); if (!this.real) return;
     const S = this.cur, a = this.dir.y, W = this.real.u, day = ss(-.13, .13, a), grey = clamp(ss(.4, 1, S.cover) * .75 + S.dark * .3 + ss(.003, .01, S.fog) * .5) * (this.name === 'high' || S.base > 2000 ? 1 - ss(1500, 2600, S.base) * .75 : 1);
     this.grey = grey; const dusk = ss(-.17, -.02, a) * (1 - ss(.10, .34, a)) * (1 - grey) ** 1.5; this.dusk = dusk;
-    this.u.dusk.value = dusk; this.u.dayl.value = .16 + .84 * ss(-.15, .05, a); this.u.moon.value.set(.4, .8, .3).normalize();
+    this.u.dusk.value = dusk; this.u.dayl.value = .16 + .84 * ss(-.15, .05, a); this.heavens();
+    if (this.moon) { const m = this.u.moon.value; if (m.y > .02) this.L.set(m.x, Math.max(m.y, .38), m.z).normalize(); }      // moonlight comes from the moon while it is up
     // the walk's materials were tuned to a brighter fill light and a stronger low sun
     this.sunI = this.moon ? 1.0 * (1 - grey * .8) : 4.1 * ss(-.035, .15, a) * (1 - grey) ** 1.6 * (1 - .4 * ss(.2, .7, S.cover) * (1 - grey)); this.sun.intensity = this.sunI;
     this.hemiI = (1.9 + 1.4 * day + .6 * grey * day) * (1 - .38 * S.dark); this.hemiC.lerp(C('#b9a0b4'), dusk * .32); this.hemi.color.copy(this.hemiC);
@@ -78,6 +92,15 @@ export class Sky extends Weather {
     W.skyTop.value.copy(this.u.top.value); W.skyLow.value.copy(low); W.back.value.copy(this.sun.color).multiplyScalar(this.sunI * .05);
     W.night.value = Math.max(1 - ss(-.08, .10, a), clamp(.46 * S.dark));
     W.sun.value.copy(this.dir); W.glow.value.copy(this.u.glow.value).multiplyScalar(1 + 1.4 * dusk); if (this.R) this.R.toneMappingExposure = .86 * S.expo;
+  }
+
+  // where the stars and the moon stand: sidereal time for the hour on the slider, and the moon's real phase today
+  heavens() {
+    const d0 = this.date, off = centralOffset(d0), ut = Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate()) + (this.hour - off) * 36e5, D = ut / 864e5 - 10957.5, la = this.w.lat0 * R, th = (280.46062 + 360.98564737 * D + this.w.lng0) * R, cL = Math.cos(th), sL = Math.sin(th), cp = Math.cos(la), sp = Math.sin(la);
+    // rows: equatorial axes written in world axes (x east, y up, z south)
+    this.u.eq.value.set(-sL, cp * cL, sp * cL, cL, cp * sL, sp * sL, 0, sp, -cp);
+    const sunL = d => { const g = (357.529 + .98560028 * d) * R; return 280.459 + .98564736 * d + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g); }, n = Date.now() / 864e5 - 10957.5, el = 218.316 + 13.176396 * n + 6.289 * Math.sin((134.963 + 13.064993 * n) * R) - sunL(n), F = (93.272 + 13.22935 * n) * R, lon = (sunL(D) + el) * R, b = 5.128 * R * Math.sin(F), e = 23.44 * R, x = Math.cos(b) * Math.cos(lon), y0 = Math.cos(b) * Math.sin(lon), z0 = Math.sin(b), y = y0 * Math.cos(e) - z0 * Math.sin(e), z = y0 * Math.sin(e) + z0 * Math.cos(e);
+    const m = this.u.moon.value.set(-sL * x + cL * y, cp * cL * x + cp * sL * y + sp * z, sp * cL * x + sp * sL * y - cp * z); this.u.moonUp.value = ss(-.02, .05, m.y); this.u.moonSun.value.copy(this.dir); this.lit = (1 - Math.cos(el * R)) / 2;
   }
 
   update(t, eye, cam) {

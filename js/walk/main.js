@@ -11,6 +11,11 @@ import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
 import { ridden } from './bikes.js';
 import { loadTrees } from './trees.js';
+import { Bridges } from './bridges.js';
+import { Fields } from './fields.js';
+import { Campus } from './campus.js';
+import { LAKE } from './world.js';
+import { Planes } from './planes.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
@@ -48,7 +53,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, post, streets, nodesXZ;
+let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -69,7 +74,7 @@ async function boot() {
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
   sky = new Sky(scene, W, low, R); sky.onThunder = m => sound.play.thunder(m); panel = new SkyPanel($('sky'), sky, W, { hour: h => { st.tween = null; setTime(h); }, weather: w => { sky.to(w, 7); setTime(sky.hour); }, season: v => season(v), scene: goScene, now: () => { st.tween = null; setTime(central()); panel.setFlow(1); } }); apply($('sky')); nodesXZ = graph.coord.map(q => W.toXZ(q));
-  props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
+  bridges = new Bridges(W); fields = new Fields(W, low); campus = new Campus(W, fields, sh.drive, sh, low); planes = new Planes(scene, W); props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
   traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY);
   nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps; nature.onFlush = d => sound.play.wings(1 / (1 + (d / 9) ** 2));
   W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
@@ -353,19 +358,35 @@ function names() {
 let mapC, MK; const mini = $('mini').getContext('2d'), comp = $('compass').firstElementChild.getContext('2d');
 function makeMini() {
   const N = low ? 1600 : 3200; MK = N / 2000; mapC = document.createElement('canvas'); mapC.width = mapC.height = N; const g = mapC.getContext('2d'), X = v => (v + 1000) * MK, Y = v => (1000 - v) * MK, line = (c, k = 1) => { g.beginPath(); for (let i = 0; i < c.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(c[i] / k), Y(c[i + 1] / k)); };
-  g.fillStyle = '#CFD8B4'; g.fillRect(0, 0, N, N); g.lineCap = g.lineJoin = 'round'; g.fillStyle = '#C6C4BD'; for (const l of streets.lots) { line(l); g.fill(); } g.fillStyle = 'rgba(96,130,70,.35)'; for (let i = 0; i < W.nt; i++) { g.beginPath(); g.arc(X(W.trees[5 * i]), Y(-W.trees[5 * i + 2]), W.trees[5 * i + 4] * MK * .8, 0, 6.3); g.fill(); }
-  for (const pass of [0, 1]) for (const [c, , n, p] of streets.drive) { g.strokeStyle = pass ? '#fff' : '#A9A59B'; g.lineWidth = ([5, 7, Math.max(9, n * 3.4)][c] + (pass ? 0 : 1.6)) * MK; line(p, 10); g.stroke(); }
-  g.strokeStyle = '#B79E78'; g.lineWidth = 1.5 * MK; for (const e of graph.edges) if (e.kind === 0 || e.kind === 1 || e.kind === 4) { const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b]; g.beginPath(); g.moveTo(X(a), Y(-b)); g.lineTo(X(c), Y(-d)); g.stroke(); }
-  for (const b of W.b) { g.fillStyle = b.id ? '#8E4634' : '#B5ADA0'; g.beginPath(); for (const r of [b.ring, ...b.holes]) { for (let i = 0; i < r.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(r[i]), Y(r[i + 1])); g.closePath(); } g.fill('evenodd'); }
+  // dark radar colours: land, planting, courts, water, lots, roads, paths, buildings, landmarks
+  g.fillStyle = MAPC.land; g.fillRect(0, 0, N, N); g.lineCap = g.lineJoin = 'round'; g.fillStyle = MAPC.tree; for (let i = 0; i < W.nt; i++) { g.beginPath(); g.arc(X(W.trees[5 * i]), Y(-W.trees[5 * i + 2]), W.trees[5 * i + 4] * MK * .85, 0, 6.3); g.fill(); }
+  g.fillStyle = MAPC.lot; for (const l of streets.lots) { line(l); g.fill(); }
+  const rect = (x, y, a, w, h, c) => { g.save(); g.translate(X(x), Y(y)); g.rotate(-a); g.fillStyle = c; g.fillRect(-w / 2 * MK, -h / 2 * MK, w * MK, h * MK); g.restore(); }; rect(438.8, 302.3, -.655, 117, 66, MAPC.field); rect(54, -378.5, 0, 116, 65, MAPC.field); rect(-22, -652, 0, 112, 112, MAPC.field); rect(244.2, -755.4, -1.366, 112, 74, MAPC.field); rect(118, -786, 0, 40, 40, MAPC.field); rect(-377, 185.5, .35, 72, 34, MAPC.court); rect(-302, 246, 0, 58, 100, MAPC.court);
+  g.strokeStyle = MAPC.track; g.lineWidth = 9.5 * MK; g.beginPath(); g.roundRect(X(-389 - 38), Y(303.6 + 84), 76 * MK, 168 * MK, 38 * MK); g.stroke(); g.fillStyle = MAPC.water; line(LAKE.ring.flat()); g.closePath(); g.fill();
+  g.strokeStyle = MAPC.path; g.lineWidth = 1.5 * MK; for (const e of graph.edges) if (e.kind === 0 || e.kind === 1 || e.kind === 4) { const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b]; g.beginPath(); g.moveTo(X(a), Y(-b)); g.lineTo(X(c), Y(-d)); g.stroke(); }
+  for (const pass of [0, 1]) for (const [c, , n, p] of streets.drive) { g.strokeStyle = pass ? (c ? MAPC.road : MAPC.lane) : MAPC.edge; g.lineWidth = ([4.4, 7, Math.max(9, n * 3.4)][c] + (pass ? 0 : 2.4)) * MK; line(p, 10); g.stroke(); }
+  for (const b of W.b) { g.fillStyle = b.id ? MAPC.hall : MAPC.house; g.strokeStyle = MAPC.edge; g.lineWidth = .8 * MK; g.beginPath(); for (const r of [b.ring, ...b.holes]) { for (let i = 0; i < r.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(r[i]), Y(r[i + 1])); g.closePath(); } g.fill('evenodd'); if (b.id) g.stroke(); }
 }
+const MAPC = { land: '#23292a', tree: 'rgba(58,82,58,.34)', lot: '#343a3c', field: '#2f5a3b', court: '#2c5273', track: '#7a3a35', water: '#24506a', path: '#4d5552', road: '#a9adab', lane: '#767c7b', edge: '#15191a', hall: '#5a6264', house: '#3b4244' };
 const poly2 = (c, L, k) => { c.beginPath(); L.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p[0] + 1000) * k, (p[1] + 1000) * k)); };
-function arrow(c, a, s) { c.save(); c.rotate(a); c.scale(s, s); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+function arrow(c, a, s) { c.save(); c.rotate(a); c.scale(s, s); c.fillStyle = '#fff'; c.strokeStyle = '#0d1011'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+// The radar leans away from you: the flat map is drawn on a hidden sheet, then laid down row by row.
+const RW = 520, RH = 340, RY = 236, flat = document.createElement('canvas'); flat.width = 900; flat.height = 700; const fc = flat.getContext('2d'), rowOf = v => { const t = (v - RY) / RH; return { k: 1 + t * .62 }; };
+const blips = [];       // { x, z, icon, color, edge } set by the game; edge ones stay on the rim when far
 function drawMini() {
-  const S = 360, z = (st.fly ? .45 : 1.25) / MK, c = mini, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#CFD8B4'; c.fillRect(0, 0, S, S); c.translate(S / 2, S / 2); c.rotate(st.yaw); c.scale(z, z); c.translate(-px, -py); c.drawImage(mapC, 0, 0);
-  if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 6 / z; c.lineJoin = 'round'; poly2(c, st.route.xz ||= st.route.coords.map(q => W.toXZ(q)), MK); c.stroke(); }
-  const dot = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc((x + 1000) * MK, (y + 1000) * MK, r / z, 0, 6.3); c.fill(); }; for (const q of crowd?.L || []) if (!q.off) dot(q.p.pos.x, q.p.pos.z, 3.4, '#1B1716'); for (const L of traffic?.lines || []) { dot(L.x, L.z, 9, '#fff'); dot(L.x, L.z, 6.5, L.kind === 'zip' ? '#1d6a3a' : '#1d57b5'); }
-  c.setTransform(1, 0, 0, 1, S / 2, S / 2); arrow(c, st.third && st.mode !== 'bus' && !st.fly ? st.yaw - st.face + Math.PI : 0, 1); c.rotate(st.yaw); c.fillStyle = '#1B1716'; c.beginPath(); c.arc(0, -S / 2 + 22, 17, 0, 6.3); c.fill(); c.fillStyle = '#fff'; c.font = '800 24px "Big Shoulders Display", sans-serif'; c.textAlign = 'center'; c.fillText('N', 0, -S / 2 + 30);
+  const z = (st.fly ? .5 : st.mode === 'foot' ? 1.55 : .95) / MK, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK, c = fc, CX = 450, CY = 470, m = mini;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1b2021'; c.fillRect(0, 0, 900, 700); c.translate(CX, CY); c.rotate(st.yaw); c.scale(z, z); c.translate(-px, -py); c.drawImage(mapC, 0, 0);
+  if (st.route) { c.lineJoin = c.lineCap = 'round'; for (const [w, f] of [[11, '#15191a'], [7, '#f2b632']]) { c.strokeStyle = f; c.lineWidth = w / z; poly2(c, st.route.xz ||= st.route.coords.map(q => W.toXZ(q)), MK); c.stroke(); } }
+  const dot = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc((x + 1000) * MK, (y + 1000) * MK, r / z, 0, 6.3); c.fill(); }; for (const q of crowd?.L || []) if (!q.off) dot(q.p.pos.x, q.p.pos.z, 3, '#dfe4e2');
+  // tilt: far rows squeezed, near rows wide
+  m.setTransform(1, 0, 0, 1, 0, 0); m.fillStyle = '#1b2021'; m.fillRect(0, 0, RW, RH); let v = CY; const step = 3, src = []; for (let y = RY; y > 0; y -= step) { const k = rowOf(y).k, h = step / (k * k); src.push([y - step, v - h, h, k]); v -= h; } v = CY; for (let y = RY; y < RH; y += step) { const k = rowOf(y).k, h = step / (k * k); src.push([y, v, h, k]); v += h; }
+  for (const [y, s, h, k] of src) { const w = RW / k; m.drawImage(flat, CX - w / 2, Math.max(0, s), w, h, 0, y, RW, step + .6); }
+  const put = (x, zz) => { const dx = (x - st.p.x) * MK * z, dy = (zz - st.p.z) * MK * z, co = Math.cos(st.yaw), si = Math.sin(st.yaw), X = dx * co - dy * si, Y = dx * si + dy * co; let y = RY, a = 0; const sg = Math.sign(Y) || 1; while (a < Math.abs(Y) && y > -40 && y < RH + 40) { const k = rowOf(y).k; a += 2 / (k * k); y += 2 * sg; } return [RW / 2 + X * rowOf(y).k, y]; };
+  m.textAlign = 'center'; m.textBaseline = 'middle'; const blip = (x, y, r, f, s, ink = '#fff') => { m.beginPath(); m.arc(x, y, r, 0, 6.3); m.fillStyle = f; m.fill(); m.lineWidth = 3; m.strokeStyle = '#0d1011'; m.stroke(); if (s) { m.fillStyle = ink; m.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; m.fillText(s, x, y + 1); } };
+  for (const L of traffic?.lines || []) { const [x, y] = put(L.x, L.z); if (x > 8 && x < RW - 8 && y > 8 && y < RH - 8) blip(x, y, 11, L.kind === 'zip' ? '#2f8f58' : '#3a78d8', 'B'); }
+  for (const b of blips) { let [x, y] = put(b.x, b.z); const out = x < 20 || x > RW - 20 || y < 20 || y > RH - 20; if (out && !b.edge) continue; if (out) { const dx = x - RW / 2, dy = y - RY, k = Math.min(Math.abs((dx > 0 ? RW / 2 - 20 : RW / 2 - 20) / (dx || 1e-6)), Math.abs((dy > 0 ? RH - 20 - RY : RY - 20) / (dy || 1e-6))); x = RW / 2 + dx * k; y = RY + dy * k; } blip(x, y, b.r || 13, b.color, b.icon, b.ink); }
+  m.save(); m.translate(RW / 2, RY); arrow(m, st.third && st.mode !== 'bus' && !st.fly ? st.yaw - st.face + Math.PI : 0, 1.15); m.restore();
+  { const s = Math.sin(st.yaw), q = -Math.cos(st.yaw), k = Math.min((RW / 2 - 20) / Math.abs(s || 1e-6), (q < 0 ? RY - 20 : RH - 20 - RY) / Math.abs(q || 1e-6)); blip(RW / 2 + s * k, RY + q * k, 14, '#0d1011', 'N'); }
   const h = ((-st.yaw / Math.PI * 180) % 360 + 360) % 360, k = comp; k.clearRect(0, 0, 560, 56); k.textAlign = 'center'; k.shadowColor = 'rgba(0,0,0,.6)'; k.shadowBlur = 5;
   for (let a = 0; a < 360; a += 15) { const d = ((a - h + 540) % 360) - 180; if (Math.abs(d) > 78) continue; const x = 280 + d * 3.5, T = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[a]; k.globalAlpha = 1 - Math.abs(d) / 82; k.fillStyle = '#fff'; if (T) { k.font = `800 ${T.length > 1 ? 24 : 34}px "Big Shoulders Display", sans-serif`; k.fillText(T, x, 40); } else k.fillRect(x - 1, 22, 3, 14); }
   k.globalAlpha = 1;
@@ -374,11 +395,12 @@ const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
 function showMap(on = $('map').hidden) { $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
 function drawMap() {
   const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#CFD8B4'; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1b2021'; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
   for (const L of [...traffic.lines].reverse()) { c.setLineDash([9 * D, 7 * D]); c.strokeStyle = L.kind === 'zip' ? '#1d6a3a' : '#1d57b5'; c.lineWidth = 3 * D; c.beginPath(); for (let i = 0; i < L.r.K; i++) c[i ? 'lineTo' : 'moveTo'](X(L.r.X[i]), Y(L.r.Z[i])); c.closePath(); c.stroke(); c.setLineDash([]); for (const s of L.stops) { c.fillStyle = '#fff'; c.beginPath(); c.arc(X(s.px), Y(s.pz), 6 * D, 0, 6.3); c.fill(); c.stroke(); } }
-  if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 5 * D; c.beginPath(); st.route.coords.forEach((q, i) => { const p = W.toXZ(q); c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1])); }); c.stroke(); }
+  if (st.route) { c.strokeStyle = '#f2b632'; c.lineWidth = 5 * D; c.beginPath(); st.route.coords.forEach((q, i) => { const p = W.toXZ(q); c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1])); }); c.stroke(); }
   c.font = `700 ${13 * D}px "Atkinson Hyperlegible", sans-serif`; c.textAlign = 'center'; c.lineWidth = 4 * D; const put = [];
-  for (const p of [...places.values()].sort((a, b) => (b.b.box[2] - b.b.box[0]) * (b.b.box[3] - b.b.box[1]) - (a.b.box[2] - a.b.box[0]) * (a.b.box[3] - a.b.box[1]))) { const x = X(p.b.c[0]), y = Y(-p.b.c[1]), w = c.measureText(p.short).width; if (put.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < 17 * D)) continue; put.push([x, y, w]); c.strokeStyle = 'rgba(251,248,243,.92)'; c.strokeText(p.short, x, y + 4 * D); c.fillStyle = '#1B1716'; c.fillText(p.short, x, y + 4 * D); }
+  for (const p of [...places.values()].sort((a, b) => (b.b.box[2] - b.b.box[0]) * (b.b.box[3] - b.b.box[1]) - (a.b.box[2] - a.b.box[0]) * (a.b.box[3] - a.b.box[1]))) { const x = X(p.b.c[0]), y = Y(-p.b.c[1]), w = c.measureText(p.short).width; if (put.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < 17 * D)) continue; put.push([x, y, w]); c.strokeStyle = 'rgba(13,16,17,.9)'; c.strokeText(p.short, x, y + 4 * D); c.fillStyle = '#eef1ef'; c.fillText(p.short, x, y + 4 * D); }
+  for (const b of blips) { const x = X(b.x), y = Y(b.z); c.beginPath(); c.arc(x, y, 12 * D, 0, 6.3); c.fillStyle = b.color; c.fill(); c.strokeStyle = '#0d1011'; c.lineWidth = 2.5 * D; c.stroke(); c.fillStyle = b.ink || '#fff'; c.font = `800 ${16 * D}px "Big Shoulders Display", sans-serif`; c.fillText(b.icon, x, y + 5.5 * D); }
   if (mv.pin) { const x = X(mv.pin[0]), y = Y(mv.pin[1]); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 3 * D; c.beginPath(); c.arc(x, y - 22 * D, 11 * D, Math.PI * .85, Math.PI * .15); c.lineTo(x, y); c.closePath(); c.stroke(); c.fill(); }
   c.translate(X(st.p.x), Y(st.p.z)); arrow(c, Math.PI - st.face, D);
 }
@@ -477,11 +499,12 @@ function camera(dt, time) {
 }
 
 // ── frame ──
-let last = 0, tick = 0, dbgV = null;
+let last = 0, tick = 0, dbgV = null, voiceN = 0;
 let near = { trees: 0, flag: null, litter: 0 }, heard = -9;
 function hear(time, dt) {              // what the ears need to know about this spot
   const p = st.p, y = W.u.season.value;
   if (time - heard > .4) { heard = time; let n = 0; const T = W.trees; for (let i = 0; i < W.nt; i++) { const d = Math.hypot(T[5 * i] - p.x, T[5 * i + 2] - p.z); if (d < 26) n += 1 - d / 26; } near.trees = Math.min(1, n * .45) * (1 - .3 * Math.max(0, 1 - Math.abs(y - 3))); let f = null; for (const q of fixtures.poles) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 60 && (!f || d < f[0])) f = [d, ((q.x - p.x) * Math.cos(st.yaw) - (q.z - p.z) * Math.sin(st.yaw)) / (d + 3)]; } near.flag = f; near.litter = W.grassAt(p.x, p.z) ? Math.min(1, n * .5) * Math.max(0, 1 - Math.abs(y - 2.6) / .9) : 0; }
+  const ears = [...traffic.cars, ...traffic.lines].map(c => { const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1; return { id: c.eid ||= ++voiceN, d, pan: (dx * Math.cos(st.yaw) - dz * Math.sin(st.yaw)) / (d + 4), v: c.v, acc: (c.v - (c.vl ?? c.v)) / Math.max(dt, .008), closing: -(dx * (c.ux || 0) + dz * (c.uz || 0)) / d * c.v, kind: c.kind, wet: W.u.wet.value, inside: st.ride === c && st.mode === 'bus', c }; }).filter(e => e.d < 75).sort((a, b) => a.d - b.d).slice(0, 5); for (const c of [...traffic.cars, ...traffic.lines]) c.vl = c.v; sound.motors(ears); sound.planes(...planes.ears(cam));
   const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - p.x) ** 2 + (c.z - p.z) ** 2), 0) * 1.6), S = sky.cur;
   sound.update(time, dt, { rain: S.rain, hail: S.hail, snow: W.u.snow.value, wet: W.u.wet.value, wind: sky.speed || S.wind, gust: sky.gNow * S.gust, severe: S.green, under: !!W.under(p.x, p.z, p.y + 2), inside: st.mode === 'bus', grass: W.grassAt(p.x, p.z), litter: near.litter, trees: near.trees, hour: W.hour, night: W.u.night.value, season: y, act: nature.act ?? 0, road: rd, flag: near.flag, mode: st.mode, speed: st.v, moved: st.moved, fly: st.fly });
 }
@@ -494,8 +517,9 @@ function frame(ms) {
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
-  if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
+  W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); campus.update(time, dt, cam.position);
+  if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, scene: goScene, sound, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

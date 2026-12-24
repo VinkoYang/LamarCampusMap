@@ -41,7 +41,9 @@ export function buildBuildings(world) {
 
   world.b = world.d.buildings; const by = {};
   world.b.forEach((b, i) => {
-    b.i = i; const seed = (i * .61803) % 1, L = b.look = lookOf(b, seed); if (b.id) by[b.id] = b;
+    // whole part of the seed: when the lights go out. 0 classes and offices, 1 residence halls, 2 open late, 3 houses
+    const use = !b.id ? 3 : /hall-cardinal|president/.test(b.id) ? 1 : /library|recreational|police|setzer|dining/.test(b.id) ? 2 : 0;
+    b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = lookOf(b, seed); if (b.id) by[b.id] = b;
     if (b.id === 'lucas-engineering') for (let k = 0; k < b.ring.length; k += 2) { if (b.ring[k] < 43) b.ring[k] = 45.3; else if (Math.abs(b.ring[k] - 101.6) < 1) b.ring[k] = 103.4; else if (Math.abs(b.ring[k] - 74) < .8) b.ring[k] = 74.4; }   // the outline includes the open walkways on the west side of the wings
     if (b.id === 'wayne-a-reaud-building') for (let k = 0; k < b.ring.length; k += 2) if (b.ring[k + 1] < -490) b.ring[k + 1] = -487;      // the outline includes the open terrace under the portico
     b.ring = orient(b.ring, true);
@@ -99,11 +101,11 @@ function signMesh(text, a, b, y, h, color) {
 function wallMaterial(world) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uNight: world.u.night, uTop: world.u.skyTop, uLow: world.u.skyLow, uWet: world.u.wet, uSun: world.u.sun, uGlow: world.u.glow });
+    Object.assign(s.uniforms, { uNight: world.u.night, uHour: world.u.hour, uTop: world.u.skyTop, uLow: world.u.skyLow, uWet: world.u.wet, uSun: world.u.sun, uGlow: world.u.glow });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wl, sd, trim; attribute vec4 st; varying vec3 vL; varying vec3 vWp; flat varying vec3 vS, vT; flat varying vec4 vK;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = wl; vS = sd; vK = st; vT = trim; vWp = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vL, vWp; flat varying vec3 vS, vT; flat varying vec4 vK; uniform float uNight, uWet; uniform vec3 uTop, uLow, uSun, uGlow; float gGlass; vec3 gGlow; float gBump;
+      varying vec3 vL, vWp; flat varying vec3 vS, vT; flat varying vec4 vK; uniform float uNight, uWet, uHour; uniform vec3 uTop, uLow, uSun, uGlow; float gGlass; vec3 gGlow; float gBump;
       float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }
       float bandx(float v, float a, float b, float e){ return smoothstep(a - e, a + e, v) * smoothstep(b + e, b - e, v); }`)
@@ -141,7 +143,10 @@ function wallMaterial(world) {
       float r = hh(id + vS.x * 311.), blind = (ty == 0 || ty == 5) ? step(.62, r) * step(1. - fract(r * 9.) * .7, g) : 0.;
       vec3 room = mix(vec3(.022, .030, .034), vec3(.07, .075, .07), hn(vWp.xz * .7 + y * .4)); room = mix(room, vec3(.36, .34, .30), blind);
       diffuseColor.rgb = mix(mix(base, frame * .85, cell), room, gGlass);
-      gGlow = vec3(1., .74, .42) * gGlass * step(ty == 2 || ty == 7 || ty == 10 ? .12 : .55, hh(id * 1.7 + vS.x * 77.)) * uNight * (.30 + .5 * r);`)
+      // hours after five in the afternoon; each window has its own evening, and a few stay lit all night
+      float hr = mod(uHour - 17. + 24., 24.), us = floor(vS.x), q1 = hh(id * 3.1 + vS.x * 19.), q2 = hh(id.yx * 2.3 + vS.x * 7.), offAt = us < .5 ? .8 + 6.4 * q1 * q1 : us < 1.5 ? 5. + 4.6 * q1 : us < 2.5 ? 6.6 + .7 * q2 : 3.4 + 3.6 * q1, stay = us < .5 ? .045 : us < 1.5 ? .05 : us < 2.5 ? .16 : .03;
+      float lit = max(max(1. - smoothstep(offAt, offAt + .06, hr), step(1. - stay, q2)), smoothstep(.0, .06, hr - 12.8 - 1.4 * q1));
+      gGlow = vec3(1., .74, .42) * lit * gGlass * step(ty == 2 || ty == 7 || ty == 10 ? .12 : .55, hh(id * 1.7 + vS.x * 77.)) * uNight * (.30 + .5 * r);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.92, .55, uWet), .08, gGlass);')
       .replace('#include <normal_fragment_maps>', `vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float bx = dFdx(gBump), by = dFdy(gBump); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float dt = dot(dpx, r1); normal = normalize(abs(dt) * normal + sign(dt) * .004 * (bx * r1 + by * r2));`)
       .replace('#include <emissivemap_fragment>', `vec3 vd = normalize(vViewPosition), gn = normalize(normal + (hh(floor(vL.xy / vec2(1.6, 2.))) - .5) * .018), rf = reflect(-vd, gn); vec3 rw = (vec4(rf, 0.) * viewMatrix).xyz;

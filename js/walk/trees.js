@@ -1,6 +1,7 @@
 // Trees: six grown models in three levels of detail. Where they stand, how tall and how wide comes from lidar; species are not surveyed.
 // Twigs: pictures of Poly Haven models (CC0). Models: tools/build_trees.py.
 import * as THREE from 'three';
+import { lakeDist } from './world.js';
 import { SEASON_GLSL } from './nature.js';
 
 export async function loadTrees(base) {
@@ -24,9 +25,14 @@ const LEAF_GLSL = `attribute float card, dep; attribute vec2 kind; uniform float
   vec3 leafTint(){ vec4 w = seasonW(uSeason + (kind.y - .5) * .25); if (kind.x < .5) return vec3(1.10, 1.14, .98) * w.x + vec3(1.) * w.y + vec3(1.02, .96, .92) * w.z + vec3(.92, .87, .88) * w.w; if (kind.x > 2.5) return mix(vec3(1.), vec3(.88, .88, .92), w.w);
     vec3 fall = mix(vec3(2.6, 1.16, .52), vec3(2.4, .78, .50), kind.y); return vec3(1.22, 1.26, .85) * w.x + vec3(1.02, 1.04, .95) * w.y + fall * w.z + vec3(1.80, .92, .58) * w.w; }`;
 
+// The lidar step took floodlight masts for thin trees. Nothing grows on courts, tracks, pitches, decks or in the pond.
+const BARE = [[-417, 166, -337, 205], [-335, 191, -270, 300], [-434, 214, -345, 396], [-82, -712, 39, -584], [62, -816, 128, -732], [190, -824, 299, -686], [-4, -412, 112, -345], [-97, 176, -37, 226]], FB = [[375.6, 326.5], [427.4, 367.7], [501.9, 278.1], [450.2, 237]];
+const inP = (L, x, y) => { let k = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > y !== L[j][1] > y && x < (L[j][0] - L[i][0]) * (y - L[i][1]) / (L[j][1] - L[i][1]) + L[i][0]) k = !k; return k; };
+function sift(T, W) { const o = []; for (let i = 0; i < T.length; i += 4) { const x = T[i] / 20 - W.half, z = T[i + 1] / 20 - W.half, y = -z, h = T[i + 2] / 100, r = T[i + 3] / 100, mast = h / r > 5.2 && h > 15 && [[-60, -650, 105], [-355, 290, 105], [440, 302, 125], [244, -755, 75], [112, -778, 65]].some(q => Math.hypot(x - q[0], y - q[1]) < q[2]);
+  if (mast || BARE.some(b => x > b[0] && y > b[1] && x < b[2] && y < b[3]) || inP(FB, x, y) || lakeDist(x, y) < .8 || W.bridges?.over(x, z)) continue; o.push(T[i], T[i + 1], T[i + 2], T[i + 3]); } return new Uint16Array(o); }
 export class Trees {
   constructor(W, buf, kit) {
-    this.w = W; this.kit = kit; const T = new Uint16Array(buf), n = W.nt = T.length / 4, t = W.trees = new Float32Array(n * 5), u = W.u;
+    this.w = W; this.kit = kit; const T = sift(new Uint16Array(buf), W), n = W.nt = T.length / 4, t = W.trees = new Float32Array(n * 5), u = W.u;
     for (let i = 0; i < n; i++) { const x = T[4 * i] / 20 - W.half, z = T[4 * i + 1] / 20 - W.half; t.set([x, W.height(x, z), z, T[4 * i + 2] / 100, T[4 * i + 3] / 100], 5 * i); }
     this.v = new Uint8Array(n); this.sx = new Float32Array(n); for (let i = 0; i < n; i++) { const h = t[5 * i + 3], r = t[5 * i + 4], k = W.kindOfTree(i), q = (i * .3819) % 1; this.v[i] = k === 3 ? 5 : k ? 3 + (q > .5) : h / r > 2.3 ? 2 : q < .42 ? 0 : q < .8 ? 1 : 2; this.sx[i] = Math.max(r * 1.05, h / (k === 3 ? 9 : 2.9)); }
     for (let i = 0; i < n; i++) { const x = t[5 * i], z = t[5 * i + 2]; if (Math.abs(x) < 960 && Math.abs(z) < 990) W.solid.round(x, z, this.trunkR(i, .7) * 1.04); }

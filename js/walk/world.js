@@ -17,7 +17,7 @@ export class World {
     this.mx = 6378137 / Math.sqrt(s) * Math.cos(p) * RAD;
     this.my = 6378137 * (1 - 0.00669438) / s ** 1.5 * RAD;
     this.group = new THREE.Group(); this.solid = new Solids(); this.movers = [];
-    this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 }, wind: { value: .3 }, windDir: { value: .4 }, rain: { value: 0 }, flap: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color(0) } };
+    this.u = { night: { value: 0 }, hour: { value: 12 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 }, wind: { value: .3 }, windDir: { value: .4 }, rain: { value: 0 }, flap: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color(0) } };
   }
   // any lit material can take a snow cover on faces that look up
   snowy(m) {
@@ -30,19 +30,27 @@ export class World {
 
   // ── ground ──
   setTerrain(buf) {
-    this.h = new Int16Array(buf); this.n = this.d.terrain.n; this.step = this.d.terrain.step;
+    this.h = new Int16Array(buf); this.n = this.d.terrain.n; this.step = this.d.terrain.step; this.patches = []; lakePatch(this);
   }
   height(x, z) {
+    for (const p of this.patches) if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) { const u = (x - p.x0) / p.s, v = (z - p.z0) / p.s, i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * p.w + i, H = p.h; return a + b < 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + p.w] - H[k]) * b : H[k + p.w + 1] + (H[k + p.w] - H[k + p.w + 1]) * (1 - a) + (H[k + 1] - H[k + p.w + 1]) * (1 - b); }
     const n = this.n, u = Math.min(n - 1.001, Math.max(0, (x + this.half) / this.step)), v = Math.min(n - 1.001, Math.max(0, (z + this.half) / this.step));
     const i = u | 0, j = v | 0, a = u - i, b = v - j, H = this.h, k = j * n + i;
     const nw = H[k], ne = H[k + 1], sw = H[k + n], se = H[k + n + 1];            // the same two triangles the ground mesh draws
     return (a + b < 1 ? nw + (ne - nw) * a + (sw - nw) * b : se + (sw - se) * (1 - a) + (ne - se) * (1 - b)) / 100;
   }
+  // finer ground where the 8 m grid is too coarse: leave a hole in the big mesh and lay the patch in
+  cut(g) {
+    const P = [...g.attributes.position.array], N = [...g.attributes.normal.array], U = [...g.attributes.uv.array], X = g.index.array, I = [], S = 2 * this.half;
+    for (let k = 0; k < X.length; k += 3) { const cx = (P[3 * X[k]] + P[3 * X[k + 1]] + P[3 * X[k + 2]]) / 3, cz = (P[3 * X[k] + 2] + P[3 * X[k + 1] + 2] + P[3 * X[k + 2] + 2]) / 3; if (!this.patches.some(p => cx > p.x0 && cx < p.x1 && cz > p.z0 && cz < p.z1)) I.push(X[k], X[k + 1], X[k + 2]); }
+    for (const p of this.patches) { const b = P.length / 3, hh = (p.x1 - p.x0) / p.s; for (let j = 0; j * p.s <= p.z1 - p.z0; j++) for (let i = 0; i <= hh; i++) { const x = p.x0 + i * p.s, z = p.z0 + j * p.s, H = (a, c) => p.h[Math.max(0, Math.min(p.h.length / p.w - 1, c)) * p.w + Math.max(0, Math.min(p.w - 1, a))], n = new THREE.Vector3(H(i - 1, j) - H(i + 1, j), 2 * p.s, H(i, j - 1) - H(i, j + 1)).normalize(); P.push(x, p.h[j * p.w + i], z); N.push(n.x, n.y, n.z); U.push((x + this.half) / S, 1 - (z + this.half) / S); if (i && j) { const q = b + j * p.w + i; I.push(q - p.w - 1, q - 1, q - p.w, q - p.w, q - 1, q); } } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+  }
   buildGround(photo, surface) {
     const seg = 250, S = 2 * this.half; this.photo = photo;
     const g = new THREE.PlaneGeometry(S, S, seg, seg).rotateX(-Math.PI / 2), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, this.height(p.getX(i), p.getZ(i)));
-    g.computeVertexNormals();
+    g.computeVertexNormals(); this.cut(g);
     const m = new THREE.MeshStandardMaterial({ map: photo, roughness: 1 });
     m.onBeforeCompile = s => {
       if (this.turfTop) s.uniforms.uTurf = { value: this.turfTop }; s.uniforms.surf = { value: surface }; Object.assign(s.uniforms, { uWet: this.u.wet, uSnow: this.u.snow, uSeason: this.u.season, uRain: this.u.rain, uTime: this.u.time, uTop: this.u.skyTop, uLow: this.u.skyLow });
@@ -170,4 +178,15 @@ function ringDist(r, x, y) {
     m = Math.min(m, Math.hypot(x - r[i] - t * dx, y - r[i + 1] - t * dy));
   }
   return m;
+}
+
+// The pond by the John Gray Center, traced from the 2024 aerial photo; [east, north]. The water stands at 4.95 m.
+export const LAKE = { y: 4.95, ring: [[-195, -400.6], [-205, -403.6], [-211.6, -411], [-212, -419], [-206.5, -430], [-203, -437], [-194, -441.6], [-184, -445.6], [-178.6, -451], [-178, -460], [-179.4, -470], [-185, -480.6], [-196, -484], [-207, -486.6], [-212.6, -495], [-212.4, -505], [-207.6, -509.2], [-198, -506.4], [-185, -505.6], [-168, -501.8], [-155, -503.6], [-142, -507.4], [-134, -504], [-130.4, -501.8], [-133.6, -497], [-132.4, -491], [-143, -484.4], [-150, -481.2], [-160, -481.6], [-168, -479.6], [-171.4, -471], [-172.4, -460], [-170.6, -451], [-167.2, -447.4], [-168.8, -457], [-164, -462.6], [-158.4, -465], [-152.6, -459], [-147.6, -450], [-144.4, -437], [-143, -429.6], [-146.8, -422], [-149.8, -414.4], [-153, -411], [-160, -411.8], [-163, -419], [-172, -423.4], [-181, -420], [-187, -408], [-190, -401]] };
+export function lakeDist(x, y) { const L = LAKE.ring; let d = 1e9, inn = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const [ax, ay] = L[j], [bx, by] = L[i], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); d = Math.min(d, Math.hypot(x - ax - dx * t, y - ay - dy * t)); if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inn = !inn; } return inn ? -d : d; }
+function lakePatch(W) {
+  const x0 = -232, x1 = -112, z0 = 384, z1 = 528, s = 1, w = (x1 - x0) / s + 1, n = (z1 - z0) / s + 1, h = new Float32Array(w * n), y = LAKE.y;
+  for (let j = 0; j < n; j++) for (let i = 0; i < w; i++) { const x = x0 + i * s, z = z0 + j * s, g = W.height(Math.min(x1 - 1e-3, x), Math.min(z1 - 1e-3, z)), d = lakeDist(x, -z), t = Math.max(0, Math.min(1, (d - .9) / 6)), k = t * t * (3 - 2 * t); h[j * w + i] = d < 0 ? y - .35 - Math.min(1.7, -d * .4) : i && j && i < w - 1 && j < n - 1 ? (y + .20) * (1 - k) + Math.max(g, y + .1 + .2 * (1 - k)) * k * (k < 1) + g * (k === 1) : g; }
+  // meet the untouched ground again without a step
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < w - 1; i++) { const x = x0 + i, z = z0 + j, d = lakeDist(x, -z); if (d < 7) continue; const g = W.height(x, z), e = Math.min(1, (d - 7) / 8), b = Math.max(g, y + .1); h[j * w + i] = b + (g - b) * e; }
+  W.patches.push({ x0, x1, z0, z1, s, w, h });
 }

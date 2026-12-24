@@ -29,8 +29,34 @@ class Shade extends Pass {
     this.c.material.uniforms.t.value = read.texture; R.setRenderTarget(this.renderToScreen ? null : write); this.c.render(R);
   }
 }
+// Sunbeams: walk along each view ray through the sun's own shadow map and add up the air that the sun reaches, so light
+// falls in shafts through the crowns. Half size, jittered, then smoothed along with depth.
+class Beams extends Pass {
+  constructor(cam) {
+    super(); this.cam = cam; this.enabled = false; this.a = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType }); this.b = this.a.clone();
+    this.U = { d: { value: null }, s: { value: null }, inv: { value: cam.projectionMatrixInverse }, wm: { value: cam.matrixWorld }, sm: { value: new THREE.Matrix4() }, sun: { value: new THREE.Vector3() }, amt: { value: 0 }, ground: { value: 0 }, dust: { value: 1 } };
+    this.m = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.U, vertexShader: VS, fragmentShader: `varying vec2 u; uniform highp sampler2D d; uniform highp sampler2DShadow s; uniform mat4 inv, wm, sm; uniform vec3 sun; uniform float amt, ground, dust;
+      void main(){ vec4 p = inv * vec4(vec3(u, texture2D(d, u).r) * 2. - 1., 1.); vec3 v = p.xyz / p.w; float L = min(length(v), 95.); vec3 r = mat3(wm) * normalize(v), o = (wm * vec4(0., 0., 0., 1.)).xyz;
+        float c = dot(r, sun), g = .58, ph = (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5) * .06 + .06, an = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))), k = 0.;
+        for (int i = 0; i < 30; i++) { float f = (float(i) + an) / 30.; f *= f; float t = f * L, w = 2. * sqrt(f) / 30. * L; vec3 q = o + r * t; vec4 h = sm * vec4(q, 1.); vec3 e = h.xyz / h.w; bool in_ = all(greaterThan(e, vec3(.002))) && all(lessThan(e, vec3(.998)));
+          k += (in_ ? texture(s, vec3(e.xy, e.z - .0006)) : .55) * w * exp(-t * .012) * exp(-max(0., q.y - ground) * .055); }
+        gl_FragColor = vec4(k * ph * amt * dust * .034, 0., 0., 1.); }` }));
+    this.bl = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, d: this.U.d, inv: this.U.inv, dir: { value: new THREE.Vector2() } }, vertexShader: VS, fragmentShader: `varying vec2 u; uniform sampler2D t; uniform highp sampler2D d; uniform mat4 inv; uniform vec2 dir; float z(vec2 q){ vec4 p = inv * vec4(0., 0., texture2D(d, q).r * 2. - 1., 1.); return min(90., -p.z / p.w); }
+      void main(){ float c = z(u), a = 0., w = 0.; for (int i = -4; i <= 4; i++) { vec2 q = u + dir * float(i); float k = exp(-float(i * i) * .09 - abs(z(q) - c) * 1.2 / (1. + c * .12)); a += texture2D(t, q).r * k; w += k; } gl_FragColor = vec4(a / w, 0., 0., 1.); }` }));
+    this.mix = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, b: { value: this.a.texture }, col: { value: new THREE.Color() } }, vertexShader: VS, fragmentShader: 'varying vec2 u; uniform sampler2D t, b; uniform vec3 col; void main(){ vec4 c = texture2D(t, u); gl_FragColor = vec4(c.rgb + col * texture2D(b, u).r, 1.); }' })); this.px = new THREE.Vector2();
+  }
+  setSize(w, h) { this.a.setSize(w >> 1, h >> 1); this.b.setSize(w >> 1, h >> 1); this.px.set(2 / w, 2 / h); }
+  // sky: the page's sky, for the sun's place, colour and how clear the air is
+  set(sky, W, eye) { const L = sky.sun, a = sky.dir.y, M = L.shadow.map; this.enabled = !!M?.depthTexture && !sky.moon && L.intensity > .35 && L.castShadow; if (!this.enabled) return; const U = this.U; U.s.value = M.depthTexture; U.sm.value.copy(L.shadow.matrix); U.sun.value.copy(L.position).sub(L.target.position).normalize(); U.ground.value = W.height(eye.x, eye.z);
+    U.amt.value = L.intensity / 4.1 * (1 + 1.1 * Math.max(0, 1 - a / .55)); U.dust.value = 1 + 1.6 * Math.min(1, W.u.wet.value) + (sky.hour < 9.5 ? .35 : 0); this.mix.material.uniforms.col.value.copy(L.color); }
+  render(R, write, read) {
+    this.U.d.value = write.depthTexture;      // the scene was drawn there, one swap ago
+    R.setRenderTarget(this.a); this.m.render(R); const b = this.bl.material.uniforms; b.t.value = this.a.texture; b.dir.value.set(this.px.x, 0); R.setRenderTarget(this.b); this.bl.render(R); b.t.value = this.b.texture; b.dir.value.set(0, this.px.y); R.setRenderTarget(this.a); this.bl.render(R);
+    this.mix.material.uniforms.t.value = read.texture; R.setRenderTarget(this.renderToScreen ? null : write); this.mix.render(R);
+  }
+}
 export function makePost(R, scene, cam) {
   const mk = () => { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); return t; }, rt = mk(), C = new EffectComposer(R, rt);
-  C.addPass(new RenderPass(scene, cam)); const s = new Shade(cam); C.addPass(s); const bl = new UnrealBloomPass(new THREE.Vector2(256, 256), .16, .5, 1.05); C.addPass(bl); C.addPass(new OutputPass());
-  return { C, size(w, h, pr) { C.setPixelRatio(pr); C.setSize(w, h); }, render(night) { bl.strength = .14 + .34 * night; C.render(); } };
+  C.addPass(new RenderPass(scene, cam)); const s = new Shade(cam); C.addPass(s); const be = new Beams(cam); C.addPass(be); const bl = new UnrealBloomPass(new THREE.Vector2(256, 256), .16, .5, 1.05); C.addPass(bl); C.addPass(new OutputPass());
+  return { C, size(w, h, pr) { C.setPixelRatio(pr); C.setSize(w, h); }, beams: be, render(night, sky, W, eye) { if (sky) be.set(sky, W, eye); bl.strength = .14 + .34 * night; C.render(); } };
 }

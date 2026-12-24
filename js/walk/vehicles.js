@@ -1,11 +1,13 @@
 // Cars and buses: shapes from data/walk/vehicles.bin (tools/build_vehicles.py) and their material.
 import * as THREE from 'three';
 
-export const KINDS = ['sedan', 'hatch', 'coupe', 'sport', 'suv', 'pickup', 'van', 'police', 'taxi'];
-const MIX = [['sedan', .26], ['hatch', .08], ['coupe', .05], ['sport', .03], ['suv', .28], ['pickup', .22], ['van', .073], ['police', .003], ['taxi', .004]];      // by feel, not a count of real cars
-export const kindOf = r => { for (const [k, w] of MIX) if ((r -= w) < 0) return k; return 'sedan'; };
-export const PAINT = ['#d9dadb', '#e6e6e2', '#15171a', '#2a2d31', '#8d9296', '#a9adb0', '#eceae4', '#7a1720', '#1d3557', '#5b6068', '#b9b3a6', '#3b4a3a'];
-export const paintOf = k => k === 'police' ? '#e8e8e6' : k === 'taxi' ? '#e2ae1c' : PAINT[Math.random() * PAINT.length | 0];
+export const KINDS = ['crossover', 'threerow', 'bigsuv', 'fourbyfour', 'fullpickup', 'midpickup', 'midsedan', 'compact', 'evsedan', 'evcross', 'muscle', 'minivan', 'workvan', 'police', 'taxi'];
+const MIX = [['crossover', .20], ['threerow', .09], ['bigsuv', .07], ['fourbyfour', .055], ['fullpickup', .17], ['midpickup', .065], ['midsedan', .115], ['compact', .095], ['evsedan', .03], ['evcross', .035], ['muscle', .035], ['minivan', .03], ['workvan', .012], ['police', .003], ['taxi', .003]];      // by feel, not a count of real cars
+export const kindOf = r => { for (const [k, w] of MIX) if ((r -= w) < 0) return k; return 'crossover'; };
+// light, middle and dark paints; parked cars pick from the group that fits how bright the car is in the aerial photo
+export const TONES = { light: ['#f4f4f1', '#f4f4f1', '#eeeeea', '#f7f6f0', '#c9ccce', '#b4b8bb', '#d8c9a4'], mid: ['#c4141c', '#d11f26', '#a50f18', '#1450b4', '#1f6fd0', '#0f3f94', '#8f959a', '#6d7378', '#c9ccce', '#8f959a', '#c4141c', '#1450b4', '#d8601c', '#7f9fb4'], dark: ['#0b0c0e', '#0b0c0e', '#0b0c0e', '#101215', '#25282c', '#3a3e43', '#0d2350', '#12337a', '#5c0c14', '#7d0f18', '#16331f'] };
+export const PAINT = [...TONES.light.slice(0, 6), ...TONES.mid.slice(0, 11), ...TONES.dark.slice(0, 9)];
+export const paintOf = k => k === 'police' ? '#e8e8e6' : k === 'taxi' ? '#e2ae1c' : k === 'workvan' && Math.random() < .7 ? '#f2f2ee' : PAINT[Math.random() * PAINT.length | 0];
 
 export class Fleet {
   constructor(world, head, bin) {
