@@ -66,7 +66,9 @@ for f in sorted(glob.glob(src + '/*/Export/*.fbx')):
     people.append(dict(id=name, n=n, lo=[round(float(v), 5) for v in lo], s=round(float(S), 6), h=round(float(hi[1]), 3), tri=[len(tri[k]) for k in (0, 1, 2)], bind=bind))
     print('##', name, n, [len(tri[k]) // 3 for k in (0, 1, 2)], 'h', round(float(hi[1] - lo[1]), 2), 'uv', U.min(0), U.max(0), len(raw))
 clips, blob = [], b''
-SPEC = {'walk_neutral': (1, 0), 'run_neutral': (1, 0), 'idle_breathe_01': (2, 0), 'idle_look_around_01': (2, 0), 'gestic_talk_neutral_01': (2, 480), 'cell_phone_textmessage': (2, 360)}
+SPEC = {'walk_neutral': (1, 0), 'run_neutral': (1, 0), 'idle_breathe_01': (2, 0), 'idle_look_around_01': (2, 0), 'gestic_talk_neutral_01': (2, 480), 'cell_phone_textmessage': (2, 360),
+        'dancing_cool': (2, 480), 'dancing_neutral': (2, 480), 'headphones_idle': (2, 420), 'gestic_presentation_left_01': (2, 480), 'gestic_laugh_low': (2, 240), 'cell_phone_talk_01': (2, 360),
+        'drink_idle': (2, 360), 'drink_drinking': (2, 240), 'gestic_thoughtful_01': (2, 300), 'gestic_listen_neutral_01': (2, 300), 'gestic_talk_excited_01': (2, 360), 'gestic_talk_relaxed_01': (2, 360), 'idle_stretch_arms_01': (2, 240)}
 for f in sorted(glob.glob(src + '/anim/*.fbx')):
     k = os.path.basename(f).replace('.max.fbx', ''); st, cap = SPEC[k[2:]]; A = load(f); sc = bpy.context.scene
     end = int(max(a.frame_range[1] for a in bpy.data.actions)); fr = list(range(1, min(end, cap or end) + 1, st))

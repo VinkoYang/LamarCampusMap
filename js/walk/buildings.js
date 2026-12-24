@@ -142,7 +142,7 @@ function wallMaterial(world) {
       else if (ty == 9) { float t = y / H, w = mix(.18, .40, t) * bw; float inn = smoothstep(w + e, w - e, cx) * step(y, H - .7), o = smoothstep(w + .55 + e, w + .55 - e, cx); base = mix(base, trim, max(o, step(H - .7, y))); cell = inn; fr = max(smoothstep(.05 + e, .05 - e, abs(mod(cx, 1.1) - .55)), smoothstep(.05 + e, .05 - e, abs(y - 2.6))); frame = vec3(.12); }
       else if (ty == 10) { float w = vK.z * bw * .5, a = .55, b = H * .86; if (len < 3.) on = 0.; cell = smoothstep(w + e, w - e, cx) * bandx(y, a, b, e) * on; float o = smoothstep(w + .42 + e, w + .42 - e, cx) * bandx(y, 0., b + .45, e) * on; base = mix(base, trim, o * (1. - cell)); fr = max(smoothstep(.035 + e, .035 - e, abs(fract(cx / 1.05) - .5) * 1.05), smoothstep(.04 + e, .04 - e, abs(mod(y, 1.55) - .4))); fr = max(fr, smoothstep(.35 + e, .35 - e, abs(y - H * .46)) * step(6., H)); frame = vec3(.06, .062, .065); }
       if (y < 0. || vS.z == 1.) cell = 0.;
-      fr *= 1. - smoothstep(.12, .9, px); gGlass = cell * (1. - fr);
+      fr *= 1. - smoothstep(.12, .9, px); gGlass = cell * (1. - fr);  gBump *= 1. - cell;      // glass and frames are flat
       float r = hh(id + vS.x * 311.), blind = (ty == 0 || ty == 5) ? step(.62, r) * step(1. - fract(r * 9.) * .7, g) : 0.;
       vec3 room = mix(vec3(.022, .030, .034), vec3(.07, .075, .07), hn(vWp.xz * .7 + y * .4)); room = mix(room, vec3(.36, .34, .30), blind);
       diffuseColor.rgb = mix(mix(base, frame * .85, cell), room, gGlass);

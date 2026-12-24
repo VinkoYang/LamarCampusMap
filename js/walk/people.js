@@ -1,5 +1,6 @@
 // People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
 import * as THREE from 'three';
+import { study, dress, hold, carry } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
 let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null;
@@ -25,13 +26,15 @@ function asset(id) {
     const bq = [], bp = [], off = [], inv = [];
     for (let i = 0; i < NJ; i++) { const a = m.bind.slice(7 * i, 7 * i + 7); bp.push(V().set(a[0], a[1], a[2])); bq.push(QN().set(a[3], a[4], a[5], a[6])); inv.push(new THREE.Matrix4().compose(bp[i], bq[i], V().set(1, 1, 1)).invert());
       const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
-    return { id, m, g, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id[0] === 'F' ? 'f' : 'm' };
+    const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id[0] === 'F' ? 'f' : 'm' };
+    study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
   })());
   return assets.get(id);
 }
 
 const Qa = QN(), Qb = QN(), Qc = QN(), A = V(), B = V(), AX = V();
 const HOLD = [.26, 1.05, .33];
+const CLIP = { idle: 'idle_breathe_01', walk: 'walk_neutral', run: 'run_neutral', talk: 'gestic_talk_neutral_01', text: 'cell_phone_textmessage', look: 'idle_look_around_01', dance: 'dancing_cool', groove: 'dancing_neutral', music: 'headphones_idle', present: 'gestic_presentation_left_01', laugh: 'gestic_laugh_low', call: 'cell_phone_talk_01', drink: 'drink_idle', sip: 'drink_drinking', think: 'gestic_thoughtful_01', listen: 'gestic_listen_neutral_01', excited: 'gestic_talk_excited_01', relaxed: 'gestic_talk_relaxed_01', stretch: 'idle_stretch_arms_01' };
 export class Person {
   static async make(id, scene) { return new Person(await asset(id), scene); }
   constructor(a, scene) {
@@ -41,8 +44,10 @@ export class Person {
     this.q = Array.from({ length: NJ }, QN); this.w = Array.from({ length: NJ }, QN); this.p = Array.from({ length: NJ }, V); this.hip = V(); this.t = Math.random() * 9; this.layers = {}; this.phase = Math.random(); this.kh = a.off[0].y / clips[a.sex + '_idle_breathe_01'].hip;
     this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0;
   }
-  dispose() { this.root.removeFromParent(); this.skel.dispose(); }
-  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7 }[act] || 2; }
+  dispose() { this.root.removeFromParent(); this.skel.dispose(); this.own?.dispose(); }
+  dress(seed, who) { return dress(this, seed, mats, meta.joints, who); }
+  hold(k) { hold(this, k, mats); }
+  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7, dance: 12 }[act] || 2; }
   sample(name, phase, w) {
     const c = clips[name]; let f = ((phase % 1) + 1) % 1 * (c.frames - 1); const i = f | 0, k = (i + 1) % c.frames; f -= i; const Q = c.Q, a = i * NJ * 4, b = k * NJ * 4, first = this.acc === 0; this.acc += w; const m = w / this.acc;
     for (let j = 0; j < NJ; j++) {
@@ -56,21 +61,21 @@ export class Person {
   aim(j, c, x, y, z, k = 1) { j = J[j]; c = J[c]; B.set(x, y, z).normalize(); A.copy(this.a.off[c]).applyQuaternion(this.w[j]).normalize(); Qb.setFromUnitVectors(A, B); if (k < 1) Qb.slerp(Qc.identity(), 1 - k); this.w[j].premultiply(Qb); this.q[j].copy(this.w[parents[j]]).invert().multiply(this.w[j]); this.fk(j + 1); }
   twist(j, x, y, z, a) { j = J[j]; Qb.setFromAxisAngle(AX.set(x, y, z), a); this.w[j].premultiply(Qb); this.q[j].copy(parents[j] < 0 ? Qc.identity() : Qc.copy(this.w[parents[j]]).invert()).multiply(this.w[j]); this.fk(j + 1); }
   update(dt) {
-    this.t += dt; const s = this.sex + '_', v = this.speed, L = this.layers, W = clips[s + 'walk_neutral'], R = clips[s + 'run_neutral'], want = { idle: 0, walk: 0, run: 0, talk: 0, text: 0, look: 0 };
+    this.t += dt; const s = this.sex + '_', v = this.speed, L = this.layers, W = clips[s + 'walk_neutral'], R = clips[s + 'run_neutral'], want = this.want ||= {}; for (const k in want) want[k] = 0;
     if (v > .15) { const r = Math.min(1, Math.max(0, (v - 2.3) / 1.1)); want.run = r; want.walk = 1 - r; const cyc = (W.speed * W.frames / W.fps) * (1 - r) * Math.min(1.25, .72 + .22 * v) + (R.speed * R.frames / R.fps) * r * Math.min(1.9, .55 + .16 * v); this.phase += v / cyc * dt; } else want[this.idle || 'idle'] = 1;
     let sum = 0; for (const k in want) { L[k] = (L[k] || 0) + (want[k] - (L[k] || 0)) * Math.min(1, dt * 7); if (L[k] < .01) L[k] = 0; sum += L[k]; }
-    this.acc = 0; const T = this.t, loop = n => T / (clips[n].frames / clips[n].fps), names = { idle: s + 'idle_breathe_01', walk: s + 'walk_neutral', run: s + 'run_neutral', talk: s + 'gestic_talk_neutral_01', text: 'f_cell_phone_textmessage', look: 'f_idle_look_around_01' };
+    this.acc = 0; const T = this.t, loop = n => T / (clips[n].frames / clips[n].fps), names = this.a.names ||= Object.fromEntries(Object.entries(CLIP).map(([k, n]) => [k, clips[s + n] ? s + n : clips['f_' + n] ? 'f_' + n : 'm_' + n]));
     for (const k in L) if (L[k] > 0) this.sample(names[k], k === 'walk' || k === 'run' ? this.phase : loop(names[k]), L[k] / (sum || 1));
     this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.poseK > .01) this.body(this.last, this.poseK);
-    if (this.act) { this.actT += dt; const u = this.actT, D = this.actD, k = Math.min(1, u * 4, (D - u) * 4); if (u >= D) this.act = null; else if (k > 0) this.gesture(this.act, u, k); }
-    if (this.lookAt) this.gaze(dt); else this.gz = (this.gz || 0) * (1 - Math.min(1, dt * 4));
+    if (this.act === 'dance') { this.actT += dt; this.idle = this.actT < this.actD ? 'dance' : 'idle'; this.jig = true; if (this.actT >= this.actD) this.act = null; } else if (this.act) { this.actT += dt; const u = this.actT, D = this.actD, k = Math.min(1, u * 4, (D - u) * 4); if (u >= D) this.act = null; else if (k > 0) this.gesture(this.act, u, k); }
+    if (this.jig && this.act !== 'dance') { this.jig = false; this.idle = 'idle'; } if (this.lookAt) this.gaze(dt); else this.gz = (this.gz || 0) * (1 - Math.min(1, dt * 4));
     if (Math.abs(this.gz || 0) > .02) this.twist('Neck', 0, 1, 0, this.gz * .5), this.twist('Head', 0, 1, 0, this.gz * .5);
-    const r = this.root; r.rotation.y = this.yaw; r.updateMatrixWorld(); const b = this.skel.bones; for (let i = 0; i < NJ; i++) { b[i].matrixWorld.compose(this.p[i], this.w[i], ONE); }
+    if (this.worn || this.thing) carry(this, J); const r = this.root; r.rotation.y = this.yaw; r.updateMatrixWorld(); const b = this.skel.bones; for (let i = 0; i < NJ; i++) { b[i].matrixWorld.compose(this.p[i], this.w[i], ONE); }
   }
   gaze(dt) { const a = Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z) - this.yaw, d = Math.atan2(Math.sin(a), Math.cos(a)); this.gz = (this.gz || 0) + (Math.max(-1.1, Math.min(1.1, d)) * (Math.abs(d) < 2 ? 1 : 0) - (this.gz || 0)) * Math.min(1, dt * 5); }
   legs(f) { for (const [s, m] of [['L ', 1], ['R ', -1]]) f(s, m); }
   body(pose, k) {
-    const T = this.t;
+    const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
     if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
     if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }
     if (pose === 'bike') { const c = this.crank || 0, bar = this.bar || HOLD; this.hip.y += (.93 - this.hip.y) * k; this.hip.z -= .16 * k; this.fk(); this.twist('Spine', 1, 0, 0, .38 * k); this.twist('Neck', 1, 0, 0, -.26 * k);
@@ -78,6 +83,7 @@ export class Person {
     if (pose === 'jump') { this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .08 * m, -1, m > 0 ? .55 : .1, k); this.aim(s + 'Calf', s + 'Foot', 0, -1, -.55, k); this.aim(s + 'UpperArm', s + 'Forearm', .7 * m, -.7, .2, k * .8); }); }
     if (pose === 'stand') { this.legs((s, m) => { if (m > 0) return; this.aim(s + 'UpperArm', s + 'Forearm', -.25, .9, .15, k); this.aim(s + 'Forearm', s + 'Hand', .1, 1, .1, k); }); }
     if (pose === 'disc') { this.aim('R UpperArm', 'R Forearm', -.24, -1, .10, k); this.aim('R Forearm', 'R Hand', .10, -.12, 1, k); this.grip(k); }
+    if (pose === 'read') { const sit = this.hip.y < .7, y = sit ? .80 : 1.12, z = sit ? .40 : .36; this.ik('R UpperArm', 'R Forearm', 'R Hand', -.115, y, z, -1, -.8, -.1, k); this.ik('L UpperArm', 'L Forearm', 'L Hand', .115, y, z, 1, -.8, -.1, k); for (const [s, m] of [['L ', 1], ['R ', -1]]) this.aim(s + 'Hand', s + 'Finger2', -.35 * m, .55, .75, k); this.twist('Neck', 1, 0, 0, .16 * k); this.twist('Head', 1, 0, 0, .30 * k); }
     if (pose === 'phone' ) this.twist('Head', 1, 0, 0, .2 * k + 0 * T);
   }
   // two-bone reach: root joint a, middle b, end c to a point in the body frame, bending toward (px, py, pz)
