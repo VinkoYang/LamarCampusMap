@@ -5,7 +5,7 @@ import { Kit, kitMaterial } from './kit.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), inv = new THREE.Matrix4(), N = 24, FAR = 75, DARK = '#26282a';
 // what the facade shader and the doorways read
-export const peek = { uInT: { value: null }, uInD: { value: null }, uInK: { value: 0 }, uInM: { value: new THREE.Matrix4() }, uInP: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uInQ: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uInN: { value: 0 }, uInZ: { value: new THREE.Vector2(.1, 7000) }, uInB: { value: 1 }, uInR: { value: new THREE.Vector2(1, 1) } };
+export const peek = { uInT: { value: null }, uInD: { value: null }, uInK: { value: 0 }, uInM: { value: new THREE.Matrix4() }, uInP: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uInQ: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uInN: { value: 0 }, uInZ: { value: new THREE.Vector2(.12, 7000) }, uInB: { value: 1 }, uInR: { value: new THREE.Vector2(1, 1) } };
 
 // two leaves (or one of boards) swung out of an opening w wide; z = 0 is the wall, +z the street
 export function leaves(k, glass, at, ry, { w = 1.9, h = 2.3, wood = null } = {}) {
