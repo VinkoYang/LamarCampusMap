@@ -1,12 +1,12 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v3.1-2026-12-23';
+const VERSION = 'v3.2-2026-12-23';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
-  'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js', 'js/pano.js',
+  'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js', 'js/pano.js', 'js/indoor.js',
   'walk.html', 'css/walk.css', 'js/walk/main.js', 'js/walk/world.js', 'js/walk/sky.js', 'js/walk/buildings.js', 'js/walk/looks.js', 'js/walk/streets.js', 'js/walk/people.js', 'js/walk/props.js', 'js/walk/crowd.js', 'js/walk/traffic.js', 'js/walk/kit.js', 'js/walk/sound.js', 'js/walk/post.js', 'js/walk/i18n.js',   // 3D data and three.js are cached on first visit
   'data/buildings.geojson', 'data/pois.geojson', 'data/graph.json', 'data/campus.geojson',
-  'data/paths.geojson', 'data/content.json', 'data/directory.json', 'data/parking.json', 'data/panos.json', 'icons/icon-192.png',
+  'data/paths.geojson', 'data/content.json', 'data/directory.json', 'data/parking.json', 'data/panos.json', 'data/indoor/index.json', 'icons/icon-192.png',
 ];
 const RUNTIME = 'runtime-' + VERSION;
 const MAX_RUNTIME = 1500;

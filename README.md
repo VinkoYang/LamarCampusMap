@@ -18,6 +18,7 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 - 深链接:`#b=<建筑id>` 打开某栋楼,`#to=<id>` 直接出路线,`#to=<id>&from=<id>` 指定起点,`&via=<id>,<id>` 加经停点。可以做成二维码贴在楼门口或迎新材料上。
 - 离线:打开过一次后,app 本体和校园数据会缓存;看过的地图瓦片也会缓存。
 - 画路模式 `?edit=1`:见下文。
+- 室内导航(2026-12-23,Cherry Engineering 一、二层):楼层图叠在地图上,右侧切楼层;房间号搜索直接定位到房间;去房间的路线先走到最合适的那扇门,再接室内分步提示(走廊、左右转、楼梯或电梯、房间在左还是右)。两头都在楼里时只出室内路线。见下文「室内导航」。
 - 罗盘测试 `?compass=1`:箭头固定指向北,屏幕显示算出的朝向度数,和手机自带指南针 app 对照。不用在校园。
 
 ## 3D 校园 `walk.html`(2026-12-23 起)
@@ -63,6 +64,9 @@ js/nav.js               GPS / 演示走路、导航会话(进度、偏航重算�
 js/ar.js                摄像头 AR 箭头、罗盘朝向计算
 js/edit.js              画路模式
 js/geo.js               距离、方位角等几何小函数
+js/indoor.js            楼层图叠加、楼层切换、室内最短路和分步提示
+data/indoor/            楼层图(webp)和室内路网,由 tools/build_indoor.py 生成,不要手改
+tools/build_indoor.py   从描图文件和墙上平面图照片生成 data/indoor/
 data/*.geojson, graph.json   由 tools/build_data.py 生成,不要手改
 data/content.json       建筑卡片文字(简介、楼里有哪些系、开放时间),手填
 data/directory.json     系、学院办公室、老师办公室(楼 + 房间号),由下面两个脚本生成
@@ -87,8 +91,10 @@ python -m http.server 8000
 
 ```bash
 python tools/fetch_osm.py ../../04_data/osm_raw_YYYY-MM-DD.json
-python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/lamar_paths_1.geojson [更多手画文件...]
+python tools/build_data.py ../../04_data/osm_raw_YYYY-MM-DD.json ../../04_data/lamar_paths_1.geojson ../../04_data/doors_cherry-engineering.geojson [更多手画文件...]
 ```
+
+`doors_cherry-engineering.geojson` 是 `build_indoor.py` 从平面图导出的 7 扇外门,不能漏,否则 Cherry 的室外路线又会停在最近的外墙。标了门的楼,每扇门各接到离它最近、连线不穿楼的路网节点(包括开阔地节点)。
 
 `build_data.py` 做的事:
 
@@ -136,6 +142,8 @@ OSM 里整个校园只标了 1 个门,所以没标门的楼,路线终点是离�
 `data/content.json` 里每栋有名字的楼一条:`desc`(一两句简介)、`departments`(楼里的系和办公室)、`hours`、`aliases`(搜索别名,比如 "Gray Library")、`display_name`(想改显示名时填)。留空的字段不会显示。只填对照 lamar.edu 核实过的信息。
 
 ## 还没在真机上验证的
+
+- 室内:平面图配准(一层外墙中位误差约 0.3 m,二层用一层的旋转角)、走廊描线、房间挂到哪条走廊、楼梯和电梯位置,都只在照片上核过,没在楼里走过。房间挂接是「离房间号最近的走廊」,门实际开在另一侧的房间会说错左右。Atrium 门和二层下方 Atrium 的连通情况看不清,没连。
 
 - iPhone Safari:罗盘权限弹窗、竖握时 `webkitCompassHeading` 是否等于摄像头朝向。
 - AR 箭头贴地(2026-12-23):用 beta/gamma 算俯仰和侧倾(`js/ar.js` 的 `groundPose`),手机低头时箭头正对屏幕,竖握时平躺在地上,侧倾时跟地平线保持水平。只在模拟姿态下测过。
@@ -195,3 +203,27 @@ python tools/build_directory.py ../../04_data/directory_raw_YYYY-MM-DD.json
 - 楼名:OSM 里有几栋楼名字过时或没名字,在 `build_data.py` 的 `NAME_FIX` 里改了。OSM 的 "Visitor Center" 其实是 Boomtown 博物馆的;OSM 的 "Human Resources" 是 Evans Welcome Center(招生处),所以默认起点改成了 Welcome Center。另外补了 Reaud、Dade Phelan(原 CICE)、Planning & Construction 三栋楼的名字。
 - `data/content.json`:48 栋楼按 2026–27 版图例填了官方名、楼号和楼里的单位。地图上的标注仍用简短的 OSM 名。
 - 两版 PDF 都存在 `04_data/`。新学年出新地图时:更新 LEGEND、COLOR_ALL_PERMIT、EXTRA_LABELS,再重新跑这个脚本。
+
+## 室内导航(2026-12-23 起,试点:Cherry Engineering)
+
+用户 2026-12-23 拍了楼里墙上的一、二层平面图(`04_data/cherry_floorplans_2026-12-23/`,12 张,另有一张 Engineering Directory)。
+
+**数据怎么来的。** 描图文件 `04_data/indoor/cherry-engineering.trace.json` 是唯一手改的源:
+- `panel`:照片里平面图面板的四个角,用来把照片矫正成正视图(`rect` 是矫正后的像素尺寸)。
+- `reg`:矫正图像素 ↔ 楼中心为原点的米坐标,相似变换加一个纵横比;用 OSM 楼轮廓对平面图外墙做倒角匹配拟合(`04_data/indoor/prep/register.py`)。一层外墙中位偏差 0.3 m;二层外轮廓和一层不同,固定一层的旋转角再拟合(`register_fixth.py`)。
+- `nodes` / `paths`:走廊中心线,在 50 px 网格图上手描(`prep/crops.py` 出网格图)。`paths` 的 `name` 用平面图上的走廊名(West/East/North/South Corridor、Garrett Corridor),没名字的就不写。
+- `rooms`:房间号位置,RapidOCR 读出后人工核对(`prep/ocr.py`,原始结果 `prep/F1_ocr.json`、`F2_ocr.json`);一层删了 2 个重复、补了 1607/1616/1618/193,二层补了 2000A–F、2100A/B、2630C。`attach` 可以指定房间挂到哪条走廊(2603/2605/2629/2631 门在 East Corridor 一侧)。
+- `doors`:平面图上 EXIT 标记的 7 扇外门(只在一层);`stairs`、`elevators` 和 `links`:6 部楼梯、1 部电梯,两层之间相距都在 8 m 内。
+
+```
+python tools/build_indoor.py ../../04_data/indoor/cherry-engineering.trace.json [--check 文件夹]
+```
+输出 `data/indoor/cherry-engineering.json`(路网、房间、门)、每层一张 webp(只保留楼轮廓外扩 4 m 以内,图例和背景透明),`04_data/doors_cherry-engineering.geojson`(给 build_data 用),`data/indoor/index.json`。`--check` 出叠加检查图。改了描图后:先跑 build_indoor,再跑 build_data(带上门文件)。
+
+**前端(`js/indoor.js`)。**
+- 有平面图的楼:房间号、老师办公室、系办的位置直接是平面图上的房间,卡片显示楼层,地图上显示那层平面图和红点。楼卡片里有 "Floor plans" 按钮。
+- 去房间:每扇外门的室外代价加上从这扇门走到房间的室内距离(`graph.js` 的 `route()` 目标可以带第 4 个元素 `extra`),选总距离最短的门。预览里显示「室外 + 室内」两段时间和室内步骤;走到门口后自动进入室内步骤页,Back / Next 手动推进(室内没有 GPS),每一步在平面图上标蓝点并切到那一层。
+- 两头都在同一栋楼(比如 `#to=room-cherry-engineering-3204&from=room-cherry-engineering-2100`):只出室内路线。楼里贴二维码就用这个链接格式,起点写贴码处的房间号。
+- "Avoid stairs" 打开时只走电梯。楼梯按 12 m、电梯按 40 m(含等候)计。
+
+**下一栋楼:** 拍平面图 → 复制一份描图文件,填 `panel` → 用 `prep/register.py` 求 `reg` → `prep/ocr.py` 读房间号 → 描走廊 → `build_indoor.py --check` 看叠加图。

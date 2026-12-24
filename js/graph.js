@@ -81,7 +81,8 @@ export class WalkGraph {
    * Route to a place (any of its access points).
    * from:    [lng, lat] (a free point, snapped onto the network)
    *          or an access list (start from whichever side of a building is best)
-   * targets: access list [[nodeIndex, doorLng, doorLat], ...]
+   * targets: access list [[nodeIndex, doorLng, doorLat, extra?], ...]; `extra` (metres) is
+   *          added on top, e.g. the walk inside from that door to a room
    * Returns {coords, kinds, cum, length, snapDist} or null.
    */
   route(from, targets, opts = {}) {
@@ -96,8 +97,8 @@ export class WalkGraph {
     const done = new Uint8Array(n + 2);
     const se = s && this.edges[s.edge];
     const targetCost = new Map();
-    for (const [node, lng, lat] of targets) {
-      const c = dist(this.coord[node], [lng, lat]);
+    for (const [node, lng, lat, extra = 0] of targets) {
+      const c = dist(this.coord[node], [lng, lat]) + extra;
       if (!targetCost.has(node) || c < targetCost.get(node)) targetCost.set(node, c);
     }
     const heap = new MinHeap();
@@ -106,7 +107,7 @@ export class WalkGraph {
       if (c < distArr[node]) { distArr[node] = c; prev[node] = S; prevEdge[node] = -2; heap.push(c, node); }
     };
     if (fromAccess) {
-      for (const [node, lng, lat] of from) seed(node, dist(this.coord[node], [lng, lat]));
+      for (const [node, lng, lat, extra = 0] of from) seed(node, dist(this.coord[node], [lng, lat]) + extra);
     } else {
       // leave the start point along its snapped edge, both directions
       const w = this.edgeWeight(se, opts);
@@ -136,13 +137,12 @@ export class WalkGraph {
     for (let v = prev[T]; v !== S; v = prev[v]) chain.push(v);
     chain.reverse();
     const last = chain[chain.length - 1];
-    const door = targets.filter(t => t[0] === last).sort((x, y) =>
-      dist(this.coord[last], [x[1], x[2]]) - dist(this.coord[last], [y[1], y[2]]))[0];
+    const viaCost = (n, a) => dist(this.coord[n], [a[1], a[2]]) + (a[3] || 0);
+    const door = targets.filter(t => t[0] === last).sort((x, y) => viaCost(last, x) - viaCost(last, y))[0];
     let coords, kinds, ids;
     if (fromAccess) {
       const first = chain[0];
-      const start = from.filter(a => a[0] === first).sort((x, y) =>
-        dist(this.coord[first], [x[1], x[2]]) - dist(this.coord[first], [y[1], y[2]]))[0];
+      const start = from.filter(a => a[0] === first).sort((x, y) => viaCost(first, x) - viaCost(first, y))[0];
       coords = [[start[1], start[2]]];
       kinds = [KIND.FOOT];
       ids = [-1];
@@ -169,7 +169,7 @@ export class WalkGraph {
     [C, K, N] = this.pull(C, K, N);
     const cum = cumulative(C);
     const junction = N.map(id => id >= 0 && this.mappedDegree(id) >= 3);
-    return { coords: C, kinds: K, cum, junction, length: cum[cum.length - 1], snapDist: s ? s.d : 0 };
+    return { coords: C, kinds: K, cum, junction, length: cum[cum.length - 1], snapDist: s ? s.d : 0, door, start: fromAccess ? coords[0] : null };
   }
 
   mappedDegree(id) {
