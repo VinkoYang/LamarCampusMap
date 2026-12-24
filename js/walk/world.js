@@ -5,6 +5,7 @@ import { buildBuildings } from './buildings.js';
 import { buildStreets, placeCars, carAt } from './streets.js';
 import { Solids } from './solid.js';
 import { padAt, openPad } from './covered.js';
+import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 
 const RAD = Math.PI / 180;
 export class World {
@@ -15,7 +16,7 @@ export class World {
     this.mx = 6378137 / Math.sqrt(s) * Math.cos(p) * RAD;
     this.my = 6378137 * (1 - 0.00669438) / s ** 1.5 * RAD;
     this.group = new THREE.Group(); this.solid = new Solids(); this.movers = [];
-    this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 } };
+    this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 }, wind: { value: .3 }, windDir: { value: .4 } };
   }
   // any lit material can take a snow cover on faces that look up
   snowy(m) {
@@ -37,17 +38,18 @@ export class World {
     return (a + b < 1 ? nw + (ne - nw) * a + (sw - nw) * b : se + (sw - se) * (1 - a) + (ne - se) * (1 - b)) / 100;
   }
   buildGround(photo, surface) {
-    const seg = 250, S = 2 * this.half;
+    const seg = 250, S = 2 * this.half; this.photo = photo;
     const g = new THREE.PlaneGeometry(S, S, seg, seg).rotateX(-Math.PI / 2), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, this.height(p.getX(i), p.getZ(i)));
     g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ map: photo, roughness: 1 });
     m.onBeforeCompile = s => {
-      s.uniforms.surf = { value: surface }; s.uniforms.uWet = this.u.wet; s.uniforms.uSnow = this.u.snow; s.uniforms.uSeason = this.u.season;
+      if (this.turfTop) s.uniforms.uTurf = { value: this.turfTop }; s.uniforms.surf = { value: surface }; s.uniforms.uWet = this.u.wet; s.uniforms.uSnow = this.u.snow; s.uniforms.uSeason = this.u.season;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform sampler2D surf; uniform float uWet, uSnow, uSeason; float gAsph;
+        varying vec3 vW; uniform sampler2D surf; uniform float uWet, uSnow, uSeason; float gAsph; ${this.turfTop ? 'uniform sampler2D uTurf;' : ''}
+${LAWN_GLSL}
         float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`)
         .replace('#include <map_fragment>', `
@@ -58,15 +60,15 @@ export class World {
         vec2 q = vW.xz;
         float blades = mix(.5, vn(q * vec2(34., 27.)) * .6 + vn(q * 71.) * .4, fine);
         float patchy = vn(q * .55) * .5 + vn(q * 2.1) * .5;
-        vec3 grass = mix(vec3(.085, .125, .032), vec3(.20, .215, .075), patchy) * (.55 + .9 * blades);
-        grass *= uSeason < .5 ? vec3(.92, 1.10, .85) : uSeason < 1.5 ? vec3(1.) : uSeason < 2.5 ? vec3(1.18, 1.02, .80) : vec3(1.42, 1.10, .86);
+        ${this.turfTop ? `float tl = dot(texture2D(uTurf, q * .9).rgb + texture2D(uTurf, vec2(q.y, -q.x) * .37 + .3).rgb, vec3(.35, .55, .10)) / .235; tl = mix(1., .16 + .78 * tl, 1. - smoothstep(18., 70., dist));` : 'float tl = .55 + .9 * blades;'}
+        vec3 grass = lawnCol(far, patchy, tl, uSeason);
         float grit = mix(.5, vn(q * 60.) * .5 + vn(q * 130.) * .5, fine);
         vec3 asph = vec3(.115, .113, .11) * (.7 + .6 * grit) * (.88 + .24 * vn(q * .4));
         vec2 jt = abs(fract(q / 1.6) - .5); float joint = smoothstep(.485, .497, max(jt.x, jt.y)) * fine * .35;
         vec3 conc = vec3(.46, .44, .40) * (.86 + .28 * grit) * (.9 + .2 * vn(q * .7)) * (1. - joint);
         vec3 nearC = grass * k.r + asph * k.g + conc * k.b;
         float sat = max(max(far.r, far.g), far.b) - min(min(far.r, far.g), far.b);
-        float keep = mix(.42, .85, smoothstep(.10, .22, sat) * (1. - k.r));   // painted courts, track and turf keep the photo's colour
+        float keep = mix(.42, .85, smoothstep(.10, .22, sat) * (1. - k.r)) * (1. - k.r);   // painted courts, track and turf keep the photo's colour
         diffuseColor.rgb = mix(far, mix(nearC, far * (.75 + .5 * mix(grit, blades, k.r)), keep), nearF);
         diffuseColor.rgb *= 1. - .42 * uWet * (1. - .5 * k.r);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .85, .90) * (.92 + .12 * vn(q * .8)), uSnow * smoothstep(.12, .42, vn(q * .6) * .5 + vn(q * 4.) * .3 + .2));`)
@@ -143,34 +145,37 @@ export class World {
     const tex = leafTexture(this.q.low ? 256 : 512);
     const leaf = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, alphaToCoverage: true });
     leaf.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uTime: this.u.time, uBack: this.u.back, uSnow: this.u.snow });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vIn;')
-        .replace('#include <begin_vertex>', `vec3 transformed = position; vIn = position;
-          float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .5; transformed.xz += vec2(sin(uTime * 1.3 + ph + position.y * 3.), cos(uTime * 1.1 + ph + position.x * 3.)) * .014 * (position.y + 1.) + vec2(sin(uTime * 3.7 + position.x * 21.), cos(uTime * 4.1 + position.z * 19.)) * .004;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIn; uniform vec3 uBack; uniform float uSnow;')
+      Object.assign(s.uniforms, { uTime: this.u.time, uBack: this.u.back, uSnow: this.u.snow, uSeason: this.u.season, uWind: this.u.wind });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWind; varying vec3 vIn; varying vec3 vTint;\n' + LEAF_GLSL)
+        .replace('#include <begin_vertex>', `vec3 transformed = position * leafOn(); vIn = position; vTint = leafTint();
+          float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .5; transformed.xz += vec2(sin(uTime * 1.3 + ph + position.y * 3.), cos(uTime * 1.1 + ph + position.x * 3.)) * .014 * (position.y + 1.) * (.6 + 1.6 * uWind) + vec2(sin(uTime * 3.7 + position.x * 21.), cos(uTime * 4.1 + position.z * 19.)) * (.002 + .010 * uWind); if (transformed.x * transformed.x + transformed.z * transformed.z < 1e-9) transformed = vec3(0.);`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIn, vTint; uniform vec3 uBack; uniform float uSnow;')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.15, .55) * uBack * smoothstep(.45, 1., length(vIn));')
         .replace('#include <alphatest_fragment>', `vec2 tx = vMapUv * vec2(textureSize(map, 0)); float lod = max(0., .5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
           diffuseColor.a = clamp((diffuseColor.a * (1. + lod * .20) - .45) / max(fwidth(diffuseColor.a), .0001) + .5, 0., 1.); if (diffuseColor.a < .5) discard;`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.34, 1.12, smoothstep(.30, 1.0, length(vIn))) * mix(.72, 1.08, smoothstep(-.6, .7, vIn.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .83, .88), uSnow * smoothstep(.15, .8, vIn.y) * .75);');
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint * mix(.34, 1.12, smoothstep(.30, 1.0, length(vIn))) * mix(.72, 1.08, smoothstep(-.6, .7, vIn.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .83, .88), uSnow * smoothstep(.15, .8, vIn.y) * .75);');
     };
-    const wood = new THREE.MeshLambertMaterial({ color: 0x7d7166 });
+    const wood = new THREE.MeshLambertMaterial({ color: 0xffffff }), bark = this.bark;
     wood.onBeforeCompile = s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = (instanceMatrix * vec4(position, 1.)).xyz;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB, vBn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = (instanceMatrix * vec4(position, 1.)).xyz; vBn = abs(normalize(mat3(instanceMatrix) * normal));');
+      if (bark) s.uniforms.uBark = { value: bark };
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vB; float wh(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+        varying vec3 vB, vBn; ${bark ? 'uniform sampler2D uBark;' : ''} float wh(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
         float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(wh(i), wh(i+vec3(1,0,0)), f.x), mix(wh(i+vec3(0,1,0)), wh(i+vec3(1,1,0)), f.x), f.y), mix(mix(wh(i+vec3(0,0,1)), wh(i+vec3(1,0,1)), f.x), mix(wh(i+vec3(0,1,1)), wh(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= .45 + .75 * smoothstep(.25, .7, wn(vB * vec3(26., 5., 26.))) * (.6 + .6 * wn(vB * 3.));');
+        .replace('#include <color_fragment>', bark ? '#include <color_fragment>\nvec3 bw = pow(vBn, vec3(3.)); bw /= bw.x + bw.y + bw.z; diffuseColor.rgb = (texture2D(uBark, vB.zy * vec2(1.5, .8)).rgb * bw.x + texture2D(uBark, vB.xy * vec2(1.5, .8)).rgb * bw.z + texture2D(uBark, vB.xz * 1.3).rgb * bw.y) * vec3(3.1, 3.2, 3.3) * (.7 + .6 * wn(vB * 1.7));' : '#include <color_fragment>\ndiffuseColor.rgb *= vec3(.205, .165, .133) * (.45 + .75 * smoothstep(.25, .7, wn(vB * vec3(26., 5., 26.))) * (.6 + .6 * wn(vB * 3.)));');
     };
     const near = this.q.low ? 260 : 900;
     const mk = (g, m, c, sh) => { const o = new THREE.InstancedMesh(g, m, c); o.frustumCulled = false; o.castShadow = sh; o.receiveShadow = !this.q.low && sh; o.count = 0; this.group.add(o); return o; };
-    this.nearLeaf = mk(crown(this.q.low ? 130 : 330, .235), leaf, near, true);
+    this.nearLeaf = mk(crown(this.q.low ? 130 : 330, .235), leaf, near, true); { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5, side: THREE.DoubleSide }); d.onBeforeCompile = s => { s.uniforms.uSeason = this.u.season; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + LEAF_GLSL).replace('#include <begin_vertex>', 'vec3 transformed = position * leafOn();'); }; this.nearLeaf.customDepthMaterial = d; }
     this.farLeaf = mk(crown(this.q.low ? 24 : 48, .46), leaf, n, false);
     this.trunk = mk(new THREE.CylinderGeometry(.62, 1, 1, 9, 3, true).translate(0, .5, 0), wood, near, true);
     { const q = this.trunk.geometry.attributes.position; for (let i = 0; i < q.count; i++) if (q.getY(i) < .1) { q.setX(i, q.getX(i) * 1.45); q.setZ(i, q.getZ(i) * 1.45); } }
     this.limbs = mk(limbs(), wood, near, true);
-    for (const m of [this.nearLeaf, this.farLeaf]) m.setColorAt(0, new THREE.Color());
+    for (const m of [this.nearLeaf, this.farLeaf]) { m.setColorAt(0, new THREE.Color()); m.geometry.setAttribute('kind', m.kind = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 2), 2)); }
   }
+  // 0 evergreen (live oak), 1 turns colour and thins out, 2 the few that stand nearly bare in winter, 3 pine. Species are not surveyed.
+  kindOfTree(i) { const h = this.trees[5 * i + 3], r = this.trees[5 * i + 4], q = (i * .754877) % 1; return h / r > 4.2 && h > 11 ? 3 : q < .74 ? 0 : q < .96 ? 1 : 2; }
   placeTrees(x, z, force) {
     if (!force && this.tp && Math.hypot(x - this.tp[0], z - this.tp[1]) < 12) return;
     this.tp = [x, z]; placeCars(this, x, z);
@@ -182,16 +187,15 @@ export class World {
       const rnd = (i * .754877) % 1, tall = h / r > 4.2 && h > 11;     // tall and narrow: drawn like a pine
       const half = Math.min(h * (tall ? .32 : .37), r * 1.7), isNear = d < R1 && a < cap;
       Q.setFromAxisAngle(up, rnd * 6.28); P.set(tx, ty + h - half * .96, tz); S.set(r * 1.05, half, r * 1.05); M.compose(P, Q, S);
-      const S4 = this.u.season.value, turns = !tall && rnd > .72, bare = S4 === 3 && turns;     // most campus trees are live oaks and pines: green all year
       if (tall) C.setRGB(.40 + rnd * .1, .52 + rnd * .1, .50); else C.setRGB(.58 + rnd * .24, .60 + rnd * .16, .56 + rnd * .16);
-      if (turns && S4 === 2) C.setRGB(1.5 + rnd * .5, .62 + (rnd * 7 % 1) * .35, .32); else if (S4 === 0) C.multiplyScalar(1.12);
+      const kind = this.kindOfTree(i);
       if (isNear) {
-        this.limbs.setMatrixAt(a, M); if (!bare) { this.nearLeaf.setMatrixAt(l, M); this.nearLeaf.setColorAt(l++, C); }
+        this.limbs.setMatrixAt(a, M); this.nearLeaf.setMatrixAt(l, M); this.nearLeaf.kind.setXY(l, kind, (rnd * 7) % 1); this.nearLeaf.setColorAt(l++, C);
         const w = .1 + h * .0125; P.set(tx, ty - .1, tz); S.set(w, h - half * .8, w); M.compose(P, Q, S); this.trunk.setMatrixAt(a++, M);
-      } else if (!bare) { this.farLeaf.setMatrixAt(f, M); this.farLeaf.setColorAt(f++, C); }
+      } else { this.farLeaf.setMatrixAt(f, M); this.farLeaf.kind.setXY(f, kind, (rnd * 7) % 1); this.farLeaf.setColorAt(f++, C); }
     }
     this.nearLeaf.count = l; this.limbs.count = this.trunk.count = a; this.limbs.instanceMatrix.needsUpdate = true; this.farLeaf.count = f;
-    for (const m of [this.nearLeaf, this.farLeaf]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of [this.nearLeaf, this.farLeaf]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.kind.needsUpdate = true; }
     this.trunk.instanceMatrix.needsUpdate = true;
   }
 }
@@ -209,9 +213,14 @@ function ringDist(r, x, y) {
   }
   return m;
 }
+// how full the crowns are and what colour, by season and kind of tree; the few bare ones keep a wisp so near and far agree
+const LEAF_GLSL = `attribute float card; attribute vec2 kind; uniform float uSeason;\n${SEASON_GLSL}
+  float leafOn(){ vec4 w = seasonW(uSeason + (kind.y - .5) * .25); float d = kind.x < .5 ? dot(w, vec4(.95, 1., .93, .84)) : kind.x < 1.5 ? dot(w, vec4(.80, 1., .74, .36)) : kind.x < 2.5 ? dot(w, vec4(.66, 1., .52, .05)) : dot(w, vec4(1., 1., .97, .93)); return card < d ? 1. : 0.; }
+  vec3 leafTint(){ vec4 w = seasonW(uSeason + (kind.y - .5) * .25); if (kind.x < .5) return vec3(1.10, 1.14, .98) * w.x + vec3(1.) * w.y + vec3(1.02, .96, .92) * w.z + vec3(.90, .84, .86) * w.w; if (kind.x > 2.5) return mix(vec3(1.), vec3(.88, .88, .92), w.w);
+    vec3 fall = mix(vec3(2.5, 1.30, .50), vec3(2.3, .86, .52), kind.y); return vec3(1.22, 1.30, .85) * w.x + vec3(1.02, 1.04, .95) * w.y + fall * w.z + vec3(1.75, .98, .58) * w.w; }`;
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 function crown(n, size) {           // leaf cards on a cluster of lobes inside radius 1; light wraps the whole crown
-  const p = [], nn = [], uv = [], ix = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), lobes = [[0, .28, 0, .62]];
+  const p = [], nn = [], uv = [], ix = [], cd = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), lobes = [[0, .28, 0, .62]];
   for (let i = 0; i < 9; i++) { const f = i * 2.39996 + rnd() * .5, y = -.38 + .95 * ((i * .618) % 1), q = .58 * Math.sqrt(Math.max(.1, 1 - y * y)); lobes.push([Math.cos(f) * q, y, Math.sin(f) * q, .30 + .14 * rnd()]); }
   for (let i = 0; i < n; i++) {
     const L = lobes[i % lobes.length], y = 1 - 2 * rnd(), f = rnd() * 6.283, q = Math.sqrt(1 - y * y);
@@ -220,11 +229,11 @@ function crown(n, size) {           // leaf cards on a cluster of lobes inside r
     const s = size * (.7 + .6 * rnd()), k = p.length / 3;
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const P = c.clone().addScaledVector(a, u * s).addScaledVector(b, v * s); p.push(P.x, P.y, P.z);
-      P.normalize().multiplyScalar(.6).addScaledVector(d, .6); P.y += .3; P.normalize(); nn.push(P.x, P.y, P.z); uv.push(u * .5 + .5, v * .5 + .5);
+      P.normalize().multiplyScalar(.6).addScaledVector(d, .6); P.y += .3; P.normalize(); nn.push(P.x, P.y, P.z); uv.push(u * .5 + .5, v * .5 + .5); cd.push(((i * .618034) % 1) * .999);
     }
     ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('card', new THREE.Float32BufferAttribute(cd, 1)); g.setIndex(ix); return g;
 }
 function limbs() {                    // bent branches from the top of the trunk into the crown, in crown units
   const p = [], ix = [], P = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3();

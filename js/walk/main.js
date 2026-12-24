@@ -6,6 +6,8 @@ import { Sky, centralOffset } from './sky.js';
 import { WalkGraph, joinLegs } from '../graph.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
 import { loadPeople, roster, Person } from './people.js';
+import { Nature, loadNature, seasonOf } from './nature.js';
+import { Fixtures } from './fixtures.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
@@ -42,7 +44,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, graph, places = new Map(), content, me, crowd, props, traffic, post, streets, nodesXZ;
+let R, scene, cam, W, sky, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, post, streets, nodesXZ;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -53,7 +55,7 @@ async function boot() {
     step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer')]);
   content = c.buildings; graph = new WalkGraph(g); streets = sh;
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
-  W = new World(data, { low }); W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); W.buildTrees(trees); scene.add(W.group);
+  W = new World(data, { low }); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); W.buildTrees(trees); scene.add(W.group);
   graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
@@ -65,8 +67,9 @@ async function boot() {
   sky = new Sky(scene, W, low); nodesXZ = graph.coord.map(q => W.toXZ(q));
   props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
   traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY);
+  nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps;
   W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
-  const n = central(), mo = new Date().getMonth(); season(mo < 2 || mo > 10 ? 3 : mo < 5 ? 0 : mo < 9 ? 1 : 2); setTime(n > 7.4 && n < 17 ? n : 15);
+  const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; }
@@ -105,8 +108,9 @@ function readHash() {
 }
 function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; me.act = null; st.dist = st.third ? 2 : 0; $('view').focus({ preventScroll: true }); if (navigator.userActivation?.hasBeenActive) sound.start(); if (!keep('seen')) { keep('seen', 1); toast(zh() ? '按 V 切换第一 / 第三人称，按 H 看操作' : 'V changes the view, H shows all keys'); } }
 function central() { const d = new Date(), u = d.getUTCHours() + d.getUTCMinutes() / 60 + centralOffset(d); return (u + 24) % 24; }
-function setTime(h) { W.hour = h; sky.set(h); $('hour').value = h; const m = Math.round(h * 60) % 1440, H = m / 60 | 0; $('clock').textContent = `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; document.querySelectorAll('.wx button').forEach(b => { const on = b.dataset.w ? b.dataset.w === sky.weather : +b.dataset.s === W.u.season.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
-function season(i) { W.u.season.value = i; sky.date = [new Date(2026, 3, 5), new Date(2026, 6, 10), new Date(2026, 9, 28), new Date(2026, 0, 12)][i]; W.placeTrees(st.p.x, st.p.z, true); setTime(sky.hour); }
+function setTime(h) { W.hour = h; sky.set(h); $('hour').value = h; const m = Math.round(h * 60) % 1440, H = m / 60 | 0; $('clock').textContent = `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; document.querySelectorAll('.wx button').forEach(b => { const on = b.dataset.w ? b.dataset.w === sky.weather : +b.dataset.s === Math.round(st.year ?? 1) % 4; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function season(i, now) { st.year = i; if (now || !st.playing) W.u.season.value = i; sky.date = new Date(2026, 3, 15 + i * 91.31); setTime(sky.hour); }      // 0 spring … 3 winter, any value between; leaves and colours follow over a few seconds
+function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) - 2; if (Math.abs(d) < .002) u.value = st.year; else u.value = (u.value + Math.sign(d) * Math.min(Math.abs(d), dt * .45) + 4) % 4; }
 
 // ── size and picture quality: follows the measured frame time ──
 let pr = Math.min(devicePixelRatio, low ? 1.5 : 1.75), slow = 0, fast = 0; const prMax = pr;
@@ -443,10 +447,10 @@ function frame(ms) {
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
-  W.weather = sky.weather; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
+  W.weather = sky.weather; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, dt, far => sound.play.thunder(far)); const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - st.p.x) ** 2 + (c.z - st.p.z) ** 2), 0) * 1.6); sound.update(time, dt, { weather: sky.weather, night: W.u.night.value, season: W.u.season.value, speed: st.v, mode: st.mode, fly: st.fly, moved: st.moved, grass: W.grassAt(st.p.x, st.p.z), road: rd, trees: 1 });
   if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

@@ -1,4 +1,4 @@
-// Benches, lamps, banners, emergency phones, bicycles, footbridges, lawn blades, birds and squirrels.
+// Benches, lamps, banners, emergency phones, bicycles, footbridges.
 // Places are chosen by rule along the mapped walks, not surveyed. The two footbridges follow OpenStreetMap.
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
@@ -37,7 +37,7 @@ export class Props {
     this.bikes = []; racks.forEach((r, a) => { for (let i = 0; i < 3; i++) { const o = (i - 1.2) * .9 + .16, c = Math.cos(r.yaw), s = Math.sin(r.yaw), b = new THREE.Mesh(a + i ? this.bikes[0]?.geometry || bikeGeometry() : bikeGeometry(), mat); b.position.set(r.x + o * c, 0, r.z - o * s); b.position.y = world.height(b.position.x, b.position.z); b.rotation.y = r.yaw + (i === 1 ? 0 : .05); b.castShadow = true; G.add(b); this.bikes.push(b); } });
     const sol = world.solid; for (const s of this.lamps) sol.round(s.x, s.z, .13); for (const s of this.phones) sol.round(s.x, s.z, .36); for (const s of this.benches) { const c = Math.cos(s.yaw), q = Math.sin(s.yaw), x = s.x + q * .1, z = s.z + c * .1; sol.line(x - c * .7, z + q * .7, x + c * .7, z - q * .7, .24).h = .9; } for (const s of racks) { const c = Math.cos(s.yaw), q = Math.sin(s.yaw); sol.line(s.x - c * 1.4 - q * .1, s.z + q * 1.4 - c * .1, s.x + c * 1.4 - q * .1, s.z - q * 1.4 - c * .1, .26).h = .8; } for (const b of this.bikes) this.park(b);
     { const k = new Kit(); for (const [a, b] of world.rails || []) k.tube(a, b, .024, '#70757a', 6); for (const [x, y, z] of world.lights || []) k.box(x, y, z, .5, .05, .22, '#ffe6bd', .8); const m = new THREE.Mesh(k.geometry(), mat); m.castShadow = true; G.add(m); }
-    this.bridges(); this.birds(); this.squirrels(); if (!world.q.low) this.grass();
+    this.bridges();
   }
   park(b) { const s = Math.sin(b.rotation.y), c = Math.cos(b.rotation.y); b.solid = this.w.solid.line(b.position.x - s * .5, b.position.z - c * .5, b.position.x + s * .6, b.position.z + c * .6, .1); b.solid.h = 1; }
   bridges() {
@@ -52,37 +52,9 @@ export class Props {
     line([[112, 456.6], [90.1, 486], [140.3, 526.7], [118.6, 553.8]], 2.6); line([[226, 316], [236.7, 303.9], [287.9, 345], [277.5, 356.9]], 2.8, true);
     const m = new THREE.Mesh(k.geometry(), this.mat); m.castShadow = m.receiveShadow = true; this.group.add(m);
   }
-  grass() {
-    const g = new THREE.BufferGeometry(), p = [], t = [], ix = []; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .03 + (i % 3) * .035, x = Math.cos(a) * r, z = Math.sin(a) * r, w = .006, h = .045 + (i * 7 % 5) * .009, k = p.length / 3, b = a * 1.7; p.push(x - Math.cos(b) * w, 0, z - Math.sin(b) * w, x + Math.cos(b) * w, 0, z + Math.sin(b) * w, x + Math.cos(a) * h * .4, h, z + Math.sin(a) * h * .4); t.push(0, 0, 1); ix.push(k, k + 1, k + 2); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(t, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix);
-    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), u = this.w.u; m.onBeforeCompile = s => { Object.assign(s.uniforms, { uT: u.time, uSnow: u.snow, uSeason: u.season }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float tip; uniform float uT; varying float vTip, vR;').replace('#include <begin_vertex>', 'vec3 transformed = position; vTip = tip; vR = fract(sin(dot(instanceMatrix[3].xz, vec2(12.98, 78.23))) * 43758.5); transformed.x += tip * sin(uT * 2. + instanceMatrix[3].x * .8 + instanceMatrix[3].z * .6) * .012;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip, vR; uniform float uSnow, uSeason;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); vec3 nonPerturbedNormal = normal;').replace('#include <color_fragment>', '#include <color_fragment>\nvec3 gc = mix(vec3(.045, .075, .018), mix(vec3(.17, .22, .06), vec3(.27, .27, .10), vR), vTip); gc *= uSeason < .5 ? vec3(.92, 1.10, .85) : uSeason < 1.5 ? vec3(1.) : uSeason < 2.5 ? vec3(1.18, 1.02, .80) : vec3(1.42, 1.10, .86); diffuseColor.rgb = mix(gc, vec3(.8, .83, .88), uSnow * .8);'); };
-    this.blades = new THREE.InstancedMesh(g, m, 26000); this.blades.count = 0; this.blades.frustumCulled = false; this.blades.receiveShadow = true; this.group.add(this.blades);
-  }
-  placeGrass(x, z) {
-    if (!this.blades || (this.gp && Math.hypot(x - this.gp[0], z - this.gp[1]) < 2.5)) return; this.gp = [x, z]; const W = this.w, R = 17, st = .19; let n = 0;
-    for (let i = Math.floor((x - R) / st); i < (x + R) / st; i++) for (let j = Math.floor((z - R) / st); j < (z + R) / st; j++) { const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1, h2 = (h * 91.7) % 1, px = (i + h) * st, pz = (j + h2) * st, d = Math.hypot(px - x, pz - z); if (d > R * (.55 + .45 * h2) || n >= 26000 || !W.grassAt(px, pz) || !W.grassAt(px + .8, pz) || !W.grassAt(px, pz - .8) || !W.grassAt(px - .8, pz + .8)) continue; const s = (.8 + .7 * h) * Math.min(1, 1.4 - d / R); this.blades.setMatrixAt(n++, M.compose(P.set(px, W.height(px, pz) - .004, pz), Q.setFromAxisAngle(UP, h * 6.28), S.set(s, s, s))); }
-    S.set(1, 1, 1); this.blades.count = n; this.blades.instanceMatrix.needsUpdate = true;
-  }
-  birds() {
-    const n = 26, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .16, 0, 0, -.16, -.42, 0, -.03, 0, 0, .16, .42, 0, -.03, 0, 0, -.16, 0, .0, -.10, -.07, 0, -.28, .07, 0, -.28], 3)); const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: this.w.u.time, n: this.w.u.night }, vertexShader: 'uniform float t; void main(){ vec3 p = position; float f = instanceMatrix[3].y; p.y += abs(p.x) * sin(t * (9. + mod(f, 3.)) + f * 7.) * .75; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }', fragmentShader: 'uniform float n; void main(){ gl_FragColor = vec4(vec3(.035) * (1. - .8 * n), 1.); }' });
-    this.flock = new THREE.InstancedMesh(g, m, n); this.flock.frustumCulled = false; this.group.add(this.flock);
-  }
-  squirrels() {
-    const k = new Kit(), c = '#6e5540'; k.ball(0, .09, 0, .055, c, 0, 1, 1.9); k.ball(0, .16, .13, .036, c, 0, 1, 1.3); for (let i = 0; i < 5; i++) k.ball(0, .11 + i * .045, -.12 - Math.sin(i * .7) * .05, .035 - i * .003, '#7d6450'); for (const x of [.02, -.02]) k.ball(x, .20, .12, .010, c); for (const [x, z] of [[.03, .08], [-.03, .08], [.035, -.06], [-.035, -.06]]) k.cyl(x, 0, z, .012, .014, .07, c, 0, 5);
-    const g = k.geometry(); this.sq = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(g, this.mat); m.castShadow = true; m.visible = false; this.group.add(m); this.sq.push({ m, t: i, up: 0, tree: -1 }); }
-  }
   update(t, dt, p, wet) {
     if (!this.glow) { this.glow = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd29a, 0, 26, 1.7); this.w.group.add(l); return l; }); this.glowT = 0; }
-    if ((this.glowT -= dt) < 0) { this.glowT = .4; const L = this.lamps.map(q => [(q.x - p.x) ** 2 + (q.z - p.z) ** 2, q]).sort((a, b) => a[0] - b[0]); this.glow.forEach((l, i) => { const q = L[i]; if (q) l.position.set(q[1].x, this.w.height(q[1].x, q[1].z) + 4.3, q[1].z); l.want = q && q[0] < 3600 ? 60 * this.w.u.night.value : 0; }); }
+    if ((this.glowT -= dt) < 0) { this.glowT = .4; const L = [...this.lamps, ...(this.more || [])].map(q => [(q.x - p.x) ** 2 + (q.z - p.z) ** 2, q]).sort((a, b) => a[0] - b[0]); this.glow.forEach((l, i) => { const q = L[i]; if (q) l.position.set(q[1].x, this.w.height(q[1].x, q[1].z) + (q[1].h || 4.3), q[1].z); l.want = q && q[0] < 3600 ? 60 * this.w.u.night.value : 0; }); }
     for (const l of this.glow) l.intensity = l.want;
-    const W = this.w; this.placeGrass(p.x, p.z);
-    this.flock.visible = !wet; for (let i = 0; i < this.flock.count; i++) { const f = i < 14 ? 0 : 1, a = t * (.10 + .03 * f) + f * 2.4 + (i % 14) * .055, R = 70 + 40 * f + (i * 37 % 13), x = p.x + 30 * f + Math.cos(a) * R, z = p.z - 40 + Math.sin(a) * R; M.compose(P.set(x, 34 + f * 14 + (i * 53 % 9) + Math.sin(t * .4 + i) * 2, z), Q.setFromAxisAngle(UP, -a), S); this.flock.setMatrixAt(i, M); } this.flock.instanceMatrix.needsUpdate = true;
-    for (const s of this.sq) {
-      const m = s.m, far = m.visible && Math.hypot(m.position.x - p.x, m.position.z - p.z) > 60; if (s.tree < 0 || far) { m.visible = false; s.tree = -1; if (Math.random() > .02) continue; const i = Math.random() * W.nt | 0, x = W.trees[5 * i], z = W.trees[5 * i + 2], d = Math.hypot(x - p.x, z - p.z); if (d < 14 || d > 45 || !W.grassAt(x + 2, z)) continue; s.tree = i; s.a = Math.random() * 6; s.r = 2 + Math.random() * 3; s.up = 0; m.visible = !wet; m.position.set(x + Math.cos(s.a) * s.r, 0, z + Math.sin(s.a) * s.r); m.rotation.set(0, 0, 0); s.t = 1; }
-      const x = W.trees[5 * s.tree], y = W.trees[5 * s.tree + 1], z = W.trees[5 * s.tree + 2], r = .16 + W.trees[5 * s.tree + 3] * .018, d = Math.hypot(m.position.x - p.x, m.position.z - p.z); s.t -= dt;
-      if (s.up || d < 6) { const dx = x - m.position.x, dz = z - m.position.z, l = Math.hypot(dx, dz); if (l > r + .1) { const v = Math.min(l - r, 5 * dt); m.position.x += dx / l * v; m.position.z += dz / l * v; m.rotation.set(0, Math.atan2(dx, dz), 0); m.position.y = W.height(m.position.x, m.position.z) + Math.abs(Math.sin(t * 14)) * .07; } else { s.up += dt * 2.6; m.rotation.set(-Math.PI / 2, Math.atan2(dx, dz), 0, 'YXZ'); m.position.y = y + s.up; if (s.up > 5) { s.tree = -1; m.visible = false; } } }
-      else { if (s.t < 0) { s.go = Math.random() < .5; s.t = .5 + Math.random() * 2; s.a = Math.random() * 6.28; } if (s.go) { const nx = m.position.x + Math.sin(s.a) * dt * 1.4, nz = m.position.z + Math.cos(s.a) * dt * 1.4; if (W.grassAt(nx, nz) && Math.hypot(nx - x, nz - z) < 9) { m.position.x = nx; m.position.z = nz; } else s.a += 2; m.rotation.set(0, s.a, 0); } m.position.y = W.height(m.position.x, m.position.z) + (s.go ? Math.abs(Math.sin(t * 12)) * .05 : 0); }
-    }
   }
 }
