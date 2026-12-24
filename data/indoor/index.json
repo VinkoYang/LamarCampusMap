@@ -1,0 +1,11 @@
+{
+ "buildings": {
+  "cherry-engineering": {
+   "file": "data/indoor/cherry-engineering.json",
+   "floors": [
+    1,
+    2
+   ]
+  }
+ }
+}

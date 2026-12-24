@@ -423,6 +423,29 @@ def main(raw_path, extra_paths):
             for dy in range(-r_cells, r_cells + 1):
                 yield from grid.get((gx + dx, gy + dy), [])
 
+    all_grid = defaultdict(list)          # every kept node, open ground included (for doors)
+    for i in keep:
+        all_grid[(int(coords[i][0] / G), int(coords[i][1] / G))].append((remap[i], coords[i]))
+    b_rings = [(min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r), r)
+               for r in (bf['geometry']['coordinates'][0] if bf['geometry']['type'] == 'Polygon'
+                         else bf['geometry']['coordinates'][0][0] for bf in bfeats)]
+
+    def door_node(p, r_cells=3):
+        """nearest node to door p whose straight link to it crosses no building wall"""
+        gx, gy = int(p[0] / G), int(p[1] / G)
+        near = sorted((hav(p, q), j, q) for dx in range(-r_cells, r_cells + 1) for dy in range(-r_cells, r_cells + 1)
+                      for j, q in all_grid.get((gx + dx, gy + dy), []))
+        for d, j, q in near:
+            # stop 0.3 m short of the door, which sits on its own wall
+            k = 0.3 / max(d, 0.3)
+            pe = (p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k)
+            x0, x1, y0, y1 = min(pe[0], q[0]), max(pe[0], q[0]), min(pe[1], q[1]), max(pe[1], q[1])
+            if not any(not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1) and
+                       any(seg_cross(pe, q, r[i], r[i + 1]) for i in range(len(r) - 1))
+                       for bx0, by0, bx1, by1, r in b_rings):
+                return j
+        return near[0][1] if near else None
+
     access = {}
     for f in bfeats:
         pr = f['properties']
@@ -444,7 +467,15 @@ def main(raw_path, extra_paths):
         ranked = sorted(cands.items(), key=lambda kv: kv[1][0])
         best = ranked[0][1][0]
         chosen = []
-        for j, (d, p) in ranked:
+        if pr.get('entrances'):
+            # every marked door stays reachable: each one gets the nearest node (open ground
+            # included) whose straight link to the door crosses no building; indoor routing
+            # then picks the door that is best for the room
+            for p in targets:
+                j = door_node(p)
+                if j is not None:
+                    chosen.append((j, [round(p[0], 6), round(p[1], 6)]))
+        for j, (d, p) in ([] if chosen else ranked):
             if d > best + 30 or len(chosen) >= 4:
                 break
             jp = out_nodes[2 * j:2 * j + 2]
