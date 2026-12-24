@@ -47,7 +47,7 @@ function make(Room, D, low) {
   // a stretch of a ring: outline, and the two curved faces
   const span = (a, b) => { const L = [a]; for (let t = Math.floor(a / 2.5 + 1.0001) * 2.5; t < b - .01; t += 2.5) L.push(t); L.push(b); return L; }, band = (a, b, r0, r1) => { const L = span(a, b); return [...L.map(t => at(t, r1)), ...L.reverse().map(t => at(t, r0))].flat(); };
   const curve = (m, a, b, r, y0, y1, outward) => { const L = span(a, b); let u = 0; for (let i = 1; i < L.length; i++) { const p = at(L[i - 1], r), q = at(L[i], r); outward ? quad(m, q, p, y0, y1, -u) : quad(m, p, q, y0, y1, u); u += Math.hypot(p[0] - q[0], p[1] - q[1]); } };
-  const slab = (m, a, b, r0, r1, y0, y1) => { flat(m, [band(a, b, r0, r1)], y1); curve(m, a, b, r1, y0, y1, 1); curve(m, a, b, r0, y0, y1); quad(m, at(a, r1), at(a, r0), y0, y1); quad(m, at(b, r0), at(b, r1), y0, y1); };
+  const slab = (m, a, b, r0, r1, y0, y1) => { flat(m, [band(a, b, r0, r1)], y1); if (y0 > 0) flat(m, [band(a, b, r0, r1)], y0, 1); curve(m, a, b, r1, y0, y1, 1); curve(m, a, b, r0, y0, y1); quad(m, at(a, r1), at(a, r0), y0, y1); quad(m, at(b, r0), at(b, r1), y0, y1); };
 
   // ── walls, floors, ceilings ──
   for (const [m, x0, z0, x1, z1, y0, y1, u] of D.faces) { const a = [x0, z0], b = [x1, z1];
