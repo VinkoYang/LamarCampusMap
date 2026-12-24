@@ -7,7 +7,11 @@ Room metres are world metres moved by `at`, so x runs east and z runs south.
 
   python tools/build_science.py [plan.jpg]      writes data/walk/science-technology-building.json; with the picture, checks every wall against it
 """
-import json, sys
+import json, math, os, sys
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wallkit import cut_up, faces, rings, strip
 
 # px -> world: west glass line 125 -> -37.4, east wall 723 -> 62.5; north wall 145 -> -142.3, south wall 605 -> -219.4 (y north)
 KX, KZ = (62.5 + 37.4) / (723 - 125), (219.4 - 142.3) / (605 - 145)
@@ -84,6 +88,51 @@ BENCHES = [(181,176,10,27),(250,176,10,27)]
 STAIRS = {'main': {'x': [150,161.5,173], 'low': 522, 'turn': 497, 'back': 487, 'top': 532}, 'wing': {'low': 274, 'high': 228, 'top': 217, 'y': [229,239]}, 'east': {'low': 625, 'turn': 645, 'end': 651, 'y': [450,459,468]}}
 
 
+T, DOOR, WAY = .07, 2.25, 2.42                        # half a wall, height of a doorway inside, of a way out
+def surfaces(out):
+    """The faces of all walls, cut from one map of the floor: solid wall, openings and rooms share their corners, so two walls that meet leave no gap and no overlap."""
+    Q = [(k, h, min(a, c), min(b, d), max(a, c), max(b, d)) for k, h, a, b, c, d in out['zones']]
+    tall = lambda x, z: max([q[1] for q in Q if q[2] < x < q[4] and q[3] < z < q[5]] or [0])
+    holes, glass, solid = [], [], []; AIR = {}
+    def add(L, kind, i, poly, air): AIR[(kind, i)] = air; L.append(((kind, i), poly))
+    for i, (k, x0, z0, x1, z1) in enumerate(out['walls']):
+        l = math.hypot(x1 - x0, z1 - z0); u = ((x1 - x0) / l, (z1 - z0) / l); n = (-u[1], u[0]); P = lambda t, d=0: (x0 + u[0] * t + n[0] * d, z0 + u[1] * t + n[1] * d)
+        ways = []
+        for L, way in ((out['open'], 0), ([[e[1], e[2], 1.9] for e in out['exits']], 1)):
+            for x, z, w in L:
+                t, s = (x - x0) * u[0] + (z - z0) * u[1], abs((x - x0) * u[1] - (z - z0) * u[0])
+                if s < .32 and .1 < t < l - .1: ways.append((t, .97 if way else max(1.2, w) / 2, WAY if way else DOOR))
+        if k not in 'sb':      # an opening is as high as the higher room beside it
+            step = sorted({0, l, *(t for q in Q for c in ((q[2], q[4]) if u[0] else (q[3], q[5])) for t in [(c - (x0 if u[0] else z0)) / (u[0] or u[1])] if .3 < t < l - .3)})
+            for m, (a, b) in enumerate(zip(step, step[1:])):
+                c = (a + b) / 2; h = max(tall(*P(c, .25)), tall(*P(c, -.25)))
+                if not h: continue
+                a_, b_ = a - (T if m == 0 else 0), b + (T if m == len(step) - 2 else 0)
+                add(glass, 'pane', (i, m), Polygon([P(a_, T), P(b_, T), P(b_, -T), P(a_, -T)]), {'g': (0, h), 'w': (.85, min(h, 2.95)), 'o': (0, min(h, 3.7))}[k])
+        for j, (t, w, h) in enumerate(ways):
+            if k in 'go': continue
+            if k == 'w': h = 2.95
+            add(holes, 'door', (i, j), Polygon([P(t - w, T + .003), P(t + w, T + .003), P(t + w, -T - .003), P(t - w, -T - .003)]), (0, h))
+        if k in 'sb': solid.append((k, strip([(x0, z0), (x1, z1)], T, T)))
+    frame = unary_union([box(*q[2:]) for q in Q]).buffer(.2, join_style=2).buffer(-.2, join_style=2)
+    rooms = [((q[0], 'zone', i), box(*q[2:])) for i, q in enumerate(Q)] + [((q[0], 'zone', i), box(*q[2:]).buffer(.2, join_style=2).intersection(frame)) for i, q in enumerate(Q)]
+    outer = unary_union([p for k, p in solid if k == 'b']); inner = unary_union([p for k, p in solid if k == 's'])
+    areas = cut_up([*holes, ('wall', unary_union([outer, inner])), *glass, *rooms], [], frame)
+    air = lambda l: [] if l is None or l == 'wall' else [(0, Q[l[2]][1])] if len(l) == 3 else [AIR[l]]
+    def side(l, other, x, z):
+        if len(l) == 2: return None if other is None else 'jamb'
+        if other == 'wall': return 'wall' if inner.buffer(.01).contains(box(x - .001, z - .001, x + .001, z + .001)) else 'outer'
+        if not other: return None if l[0] == 'view' else 'bare'      # the edge of the plan; the view goes on
+        return 'step'
+    out['faces'], odd = faces(areas, air, side)
+    out['caps'] = [[*AIR[l], rings(f)] for l, f in areas if isinstance(l, tuple) and len(l) == 2]
+    out['_areas'] = areas; out['_frame'] = frame
+    # every doorway must lead from one room to another, or to the street
+    rm = {}; [rm.setdefault(l, []).append(f) for l, f in areas]
+    bad = [l for l in AIR if l[0] == 'door' and sum(unary_union(rm.get(l, [])).buffer(.02).intersects(unary_union(f)) for k, f in rm.items() if isinstance(k, tuple) and len(k) == 3) < 1]
+    print(len(areas), 'areas,', len(out['faces']), 'faces, odd edges', len(odd), ', doors without a room', bad, ', area', round(sum(f.area for _, f in areas), 2), 'of', round(frame.area, 2), ', unnamed', round(sum(f.area for l, f in areas if l is None), 3))
+
+
 def build():
     r = lambda L: [round(v, 2) for v in L]
     out = {'source': 'First floor plan, Gensler, AIA Chicago 2020 Design Excellence Awards', 'at': AT}
@@ -101,6 +150,8 @@ def build():
     out['stairs'] = {'main': {'x': [X(v) for v in s['main']['x']], **{k: Z(s['main'][k]) for k in ('low', 'turn', 'back', 'top')}},
                      'wing': {**{k: X(s['wing'][k]) for k in ('low', 'high', 'top')}, 'z': [Z(v) for v in s['wing']['y']]},
                      'east': {**{k: X(s['east'][k]) for k in ('low', 'turn', 'end')}, 'z': [Z(v) for v in s['east']['y']]}}
+    surfaces(out)
+    areas, frame = out.pop('_areas'), out.pop('_frame')
     json.dump(out, open('data/walk/science-technology-building.json', 'w'), separators=(',', ':'))
     return out
 

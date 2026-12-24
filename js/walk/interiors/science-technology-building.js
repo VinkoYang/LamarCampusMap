@@ -61,11 +61,14 @@ function make(Room, D, low) {
   for (const q of Q) {
     sheet(FL[OUT[q.kind] ? 'out' : 'in'], q.x0, q.z0, q.x1, q.z1, 0); const c = CL[HIGH[q.kind] ? 'deck' : /lobby|hall|hub|walk|porch|view/.test(q.kind) ? 'slat' : 'grid'];
     if (q.kind !== 'lobby') sheet(c, q.x0, q.z0, q.x1, q.z1, q.h, 1); else { const s = shaft; sheet(c, q.x0, q.z0, q.x1, s.z0, q.h, 1); sheet(c, q.x0, s.z1, q.x1, q.z1, q.h, 1); sheet(c, q.x0, s.z0, s.x0, s.z1, q.h, 1); sheet(c, s.x1, s.z0, q.x1, s.z1, q.h, 1); }
-    // where the ceiling next door is lower, the step between them
-    for (const [a, b, n] of [[[q.x0, q.z0], [q.x1, q.z0], [0, -1]], [[q.x0, q.z1], [q.x1, q.z1], [0, 1]], [[q.x0, q.z0], [q.x0, q.z1], [-1, 0]], [[q.x1, q.z0], [q.x1, q.z1], [1, 0]]]) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), N = Math.max(1, Math.round(l / .25)), P = i => [a[0] + (b[0] - a[0]) * i / N, a[1] + (b[1] - a[1]) * i / N], H = i => { const p = P(i + .5); return tall(p[0] + n[0] * .1, p[1] + n[1] * .1); }; let s = 0, h = H(0); for (let i = 1; i <= N; i++) { const g = i < N ? H(i) : -1; if (Math.abs(g - h) < .01) continue; if (h && h < q.h - .01) wallQuad(P(s), P(i), h, q.h, [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2], '#e6e4de'); s = i; h = g; } }
   }
 
-  // ── walls: cut at the doors, split where what lies behind them changes ──
+  // ── walls. Their faces come from the map of the floor (surfaces() in tools/build_science.py), where neighbours share every corner: ends, lintels, sills, steps in the ceiling ──
+  const FACE = { wall: WHITE, outer: '#e4e1da', step: '#e6e4de', bare: WHITE, jamb: WHITE };
+  for (const [m, x0, z0, x1, z1, y0, y1] of D.faces) wallQuad([x0, z0], [x1, z1], y0, y1, [(x0 + x1) / 2 + z1 - z0, (z0 + z1) / 2 - x1 + x0], FACE[m]);
+  for (const [y0, y1, [r]] of D.caps) for (const [y, s] of [[y1, 1], [y0, -1]]) if (y) { const o = []; for (let i = 0; i < r.length; i += 2) o.push(new THREE.Vector2(r[i], s * r[i + 1])); S.add(new THREE.ShapeGeometry(new THREE.Shape(o)), M4.makeRotationX(s * Math.PI / 2).setPosition(0, y, 0), WHITE); }
+
+  // ── what stands in them: solids, glass, frames. Cut at the doors, split where what lies behind changes ──
   const glassIn = [], glassOut = [], lets = [], exits = D.exits.map(e => [e[1], e[2], 1.9]), near = (w, L) => { const [, x0, z0, x1, z1] = w, l = Math.hypot(x1 - x0, z1 - z0), u = [(x1 - x0) / l, (z1 - z0) / l]; return L.map(d => ({ d, t: (d[0] - x0) * u[0] + (d[1] - z0) * u[1], s: Math.abs((d[0] - x0) * u[1] - (d[1] - z0) * u[0]) })).filter(q => q.s < .32 && q.t > .1 && q.t < l - .1); };
   const doorDone = new Set();
   for (const w of D.walls) {
@@ -75,12 +78,12 @@ function make(Room, D, low) {
     const cuts = [0, l]; for (const q of Q) for (const c of u[0] ? [q.x0, q.x1] : [q.z0, q.z1]) { const t = u[0] ? (c - x0) / u[0] : (c - z0) / u[1]; if (t > .3 && t < l - .3) cuts.push(t); } for (const o of ways) cuts.push(o.t - o.w, o.t + o.w); cuts.sort((a, b) => a - b);
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1], b = cuts[i]; if (b - a < .02) continue; const m = (a + b) / 2, o = ways.find(o => Math.abs(m - o.t) < o.w), A = P(m, .25), B = P(m, -.25), za = zone(...A), zb = zone(...B); if (!za && !zb) continue;
-      const h = Math.max(tall(...A), tall(...B)), base = o ? o.h : 0, c = P(m), L = b - a, outer = !za || !zb, inn = za ? A : B, face = (y0, y1, col = kind === 'b' ? '#e4e1da' : WHITE) => { if (y1 - y0 < .01) return; if (outer) wallQuad(P(a), P(b), y0, y1, inn, col); else S.box(c[0], (y0 + y1) / 2, c[1], L, y1 - y0, T, col, 0, ry); };
+      const h = Math.max(tall(...A), tall(...B)), base = o ? o.h : 0, c = P(m), L = b - a, outer = !za || !zb;
       if (!o || o.way) { const q = R.solid.line(...P(a), ...P(b), .11, -2, 9); if (/[gwo]/.test(kind) || o) lets.push(q); }      // a way out lets you go before you touch it
       // is it the outer skin, with the campus behind it?
       const skin = outer && kind !== 's' && !D.shut.some(s => Math.hypot(s[0] - c[0], s[1] - c[1]) < 1), K = outer ? O : S;
-      if (kind === 's' || kind === 'b') { face(base, h); if (!outer || kind === 's') { if (!o) for (const s of [-1, 1]) if (s > 0 ? za : zb) { const p = P(m, s * (outer ? .012 : T / 2 + .006)); S.box(p[0], .05, p[1], L, .1, .014, '#55595d', 0, ry); } } continue; }
-      const y0 = kind === 'w' ? .85 : 0, y1 = kind === 'w' ? Math.min(h, 2.95) : kind === 'o' ? Math.min(h, 3.7) : h; if (!o) face(0, y0); face(y1, h);
+      if (kind === 's' || kind === 'b') { if (!outer || kind === 's') { if (!o) for (const s of [-1, 1]) if (s > 0 ? za : zb) { const p = P(m, s * (T / 2 + .006)); S.box(p[0], .05, p[1], L, .1, .014, '#55595d', 0, ry); } } continue; }
+      const y0 = kind === 'w' ? .85 : 0, y1 = kind === 'w' ? Math.min(h, 2.95) : kind === 'o' ? Math.min(h, 3.7) : h;
       const bay = kind === 'o' ? 1.02 : 1.9, N = Math.max(1, Math.round(L / bay)), bar = (t, y, W, H, d = .1) => { const p = P(t); K.box(p[0], y, p[1], W, H, d, FRAME, 0, ry); }, lo = Math.max(y0, base); for (let j = 0; j <= N; j++) bar(a + L * j / N, (lo + y1) / 2, j % N ? .05 : .08, y1 - lo); bar(m, y1 - .05, L, .1); if (!o) bar(m, y0 + .05, L, .1); if (kind === 'o') for (let y = .74; y < y1; y += .74) bar(m, y, L, .06); else if (y1 > 3 && lo < 2.4) bar(m, 2.42, L, .06); if (y1 > 6) bar(m, 4.6, L, .08);
       (skin ? glassOut : glassIn).push({ a: P(a), b: P(b), x: c[0], z: c[1], y0: skin ? y0 : lo, y1, L, ry, n: za ? [-n[0], -n[1]] : n, way: o?.way });
     }
@@ -90,10 +93,10 @@ function make(Room, D, low) {
     for (const q of near(w, D.shut)) for (const s of [1, -1]) { const c = P(q.t, s * (T / 2 + .02)), i = P(q.t, s * .3); if (zone(...i)) shutDoor(c[0], 0, c[1], ry + (s > 0 ? 0 : Math.PI), .95); }
     for (const q of near(w, D.lifts)) for (const s of [1, -1]) { const i = P(q.t, s * .3); if (!zone(...i)) continue; const put = (t, y, d, W, H, col, g) => { const p = P(q.t + t, s * (T / 2 + d)); S.box(p[0], y, p[1], W, H, .05, col, g, ry); }; put(0, 1.12, .01, 1.5, 2.24, '#6d7276'); for (const t of [-.33, .33]) put(t, 1.06, .03, .64, 2.1, '#c3c7ca'); put(1, 1.15, .01, .12, .3, '#dfe2e4'); put(1, 1.15, .03, .05, .05, '#ffb84a', 1); }
   }
-  // the short returns where a corridor steps back at a door are not on the list of walls: close every edge with neither a wall nor a room behind it
+  // the short returns where a corridor steps back at a door are not on the list of walls: nobody walks through an edge with neither a wall nor a room behind it
   for (const q of Q.filter(open)) for (const [a, b, n] of [[[q.x0, q.z0], [q.x1, q.z0], [0, -1]], [[q.x0, q.z1], [q.x1, q.z1], [0, 1]], [[q.x0, q.z0], [q.x0, q.z1], [-1, 0]], [[q.x1, q.z0], [q.x1, q.z1], [1, 0]]]) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), N = Math.max(1, Math.round(l / .12)), P = i => [a[0] + (b[0] - a[0]) * i / N, a[1] + (b[1] - a[1]) * i / N], bare = i => { const p = P(i + .5); return !Q.some(r => open(r) && p[0] + n[0] * .1 > r.x0 && p[0] + n[0] * .1 < r.x1 && p[1] + n[1] * .1 > r.z0 && p[1] + n[1] * .1 < r.z1) && !R.solid.hit(p[0], p[1], .1, 1); };
-    for (let i = 0; i < N; i++) { if (!bare(i)) continue; let j = i; while (j + 1 < N && bare(j + 1)) j++; const A = P(i), B = P(j + 1); R.solid.line(...A, ...B, .11, -2, 9); wallQuad(A, B, 0, q.h, [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2], WHITE); (R.closed ||= []).push([...A, ...B]); i = j; }
+    for (let i = 0; i < N; i++) { if (!bare(i)) continue; let j = i; while (j + 1 < N && bare(j + 1)) j++; const A = P(i), B = P(j + 1); R.solid.line(...A, ...B, .11, -2, 9); (R.closed ||= []).push([...A, ...B]); i = j; }
   }
   for (const [x, z] of D.columns) { const q = zone(x, z, .4), h = q ? q.h : 3.9, yard = q && OUT[q.kind]; (yard ? S : k).cyl(x, 0, z, .17, .17, h, yard ? STEEL : '#d9d8d3', 0, 18); R.solid.round(x, z, .19); }
   for (const [x, z, w, d] of D.piers) { const h = Math.max(tall(x - .6, z), tall(x + .6, z), tall(x, z - .6), tall(x, z + .6)); O.box(x, h / 2, z, w, h, d, '#dcd9d1'); R.block(x, z, w, d, -1, 9); }
