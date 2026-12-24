@@ -115,3 +115,5 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 #map .key.zip { margin-top: 4px; } #map .key.zip i { border-top-color: #1d6a3a; }
+
+.indoors #mini, .indoors #compass, .indoors #names, .indoors #near, .indoors #trip { display: none; }

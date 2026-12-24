@@ -19,6 +19,8 @@ import { Planes } from './planes.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
+import { Rooms, HALLS, TOWN } from './rooms.js';
+import { Gladys } from './gladys.js';
 import { Fleet } from './vehicles.js';
 import { openPad } from './covered.js';
 import * as sound from './sound.js';
@@ -53,7 +55,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ;
+let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ, rooms = null, gladysTown;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -74,7 +76,7 @@ async function boot() {
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
   sky = new Sky(scene, W, low, R); sky.onThunder = m => sound.play.thunder(m); panel = new SkyPanel($('sky'), sky, W, { hour: h => { st.tween = null; setTime(h); }, weather: w => { sky.to(w, 7); setTime(sky.hour); }, season: v => season(v), scene: goScene, now: () => { st.tween = null; setTime(central()); panel.setFlow(1); } }); apply($('sky')); nodesXZ = graph.coord.map(q => W.toXZ(q));
-  bridges = new Bridges(W); fields = new Fields(W, low); campus = new Campus(W, fields, sh.drive, sh, low); planes = new Planes(scene, W); props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
+  bridges = new Bridges(W); fields = new Fields(W, low); gladysTown = new Gladys(W); campus = new Campus(W, fields, sh.drive, sh, low); planes = new Planes(scene, W); props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
   traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY);
   nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps; nature.onFlush = d => sound.play.wings(1 / (1 + (d / 9) ** 2));
   W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
@@ -82,6 +84,7 @@ async function boot() {
   goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; }
+  rooms = new Rooms(W, roster(), low); rooms.door('setzer', -21.6, -348.7, 4.2, 'Setzer Student Center', HALLS.setzer); for (const d of W.town || []) rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id]);
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame);
 }
@@ -93,7 +96,7 @@ function rackSpot(p) {                // beside the first door, clear of walls a
   for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z)) return { x: X, z: Z, yaw: a }; } } return null;
 }
 async function choose(i) {
-  const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
+  const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], rooms?.now?.scene || scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
 }
 function gate() {
   const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)), op = p => `<option value="${esc(p.id)}"${p.id === startAt ? ' selected' : ''}>${esc(p.name)}</option>`; $('from').innerHTML = top.map(op).join('') + `<optgroup label="${t('All buildings')}">${rest.map(op).join('')}</optgroup>`;
@@ -157,14 +160,18 @@ function standNear(p) {              // a clear spot outside the door side, look
   }
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
+// ── indoors ──
+function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = { x: st.p.x, z: st.p.z, yaw: st.yaw }; const o = rooms.open(d, me.id); o.scene.add(me.root); st.p.set(o.start[0], 0, o.start[1]); st.yaw = 0; st.face = Math.PI; st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); }
+function goOut() { if (!rooms?.now) return; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.close(); scene.add(me.root); body.classList.remove('indoors'); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
 function land(x, z, yaw) {             // any spot on the map
+  goOut();
   const m = W.half - 70; endRoute(); if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); st.p.set(Math.max(-m, Math.min(m, x)), 0, Math.max(-m, Math.min(m, z))); free(); st.p.y = W.stand(st.p.x, st.p.z); if (yaw !== undefined) st.yaw = yaw; st.face = st.yaw + Math.PI; st.pitch = 0; st.v = 0; st.dist = st.zoom; W.placeTrees(st.p.x, st.p.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
 function goTo(id) {
-  const p = places.get(id); if (!p) return; if (st.mode !== 'foot') leave(); const s = standNear(p); if (st.fly) toggleFly();
+  const p = places.get(id); if (!p) return; goOut(); if (st.mode !== 'foot') leave(); const s = standNear(p); if (st.fly) toggleFly();
   st.p.set(s.x, W.stand(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
-function toggleFly() { if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.stand(st.p.x, st.p.z); } }
+function toggleFly() { goOut(); if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.stand(st.p.x, st.p.z); } }
 function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = .3; r < 120; r += r < 3 ? .3 : 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
 function view3(on = !st.third) { st.third = on; keep('third', on ? 1 : 0); toast(t(on ? 'Third person' : 'First person')); }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -276,6 +283,7 @@ function makeRoute() {
   discs.count = 0; discs.frustumCulled = false; scene.add(discs);
 }
 function startRoute(from, list, stand) {
+  goOut();
   const legs = []; let a = from ? from.access : W.toLngLat(st.p.x, st.p.z);
   for (const p of list) { const r = graph.route(a, p.access); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
   const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1] });
@@ -302,17 +310,22 @@ $('trip-end').onclick = () => { endRoute(); toast(t('Explore freely')); };
 // ── what is near, what am I looking at ──
 let seen = null, act = null; const dir = new THREE.Vector3(), eye = new THREE.Vector3();
 function look() {
-  cam.getWorldDirection(dir); const b = W.lookAt(st.fly ? cam.position : eye.set(st.p.x, st.p.y + 1.6, st.p.z), dir, st.fly ? 700 : 150), p = b && b.id ? places.get(b.id) : null; seen = p; const P = st.p; let a = null;
-  if (st.fly || talk || st.photo) a = null;
+  cam.getWorldDirection(dir); const b = W.lookAt(st.fly ? cam.position : eye.set(st.p.x, st.p.y + 1.6, st.p.z), dir, st.fly ? 700 : 150), P = st.p; let p = b && b.id ? places.get(b.id) : null, a = null; seen = p;
+  if (rooms.now) { p = seen = null; if (!talk && !st.photo) a = st.mode === 'sit' ? ['Stand up', leave] : indoors(P); } else if (st.fly || talk || st.photo) a = null;
   else if (st.mode === 'bus') { const L = st.ride, s = L.stops[L.next]; a = [L.hold > 0 ? 'Get off here' : st.off ? 'Stay on' : 'Get off at the next stop', () => { if (L.hold > 0) leave(); else st.off = !st.off; }, t(s?.name)]; }
   else if (st.mode === 'bike') a = ['Get off the bicycle', leave]; else if (st.mode === 'sit') a = ['Stand up', leave]; else if (fr) a = fr.who === 'me' && !fr.goal ? ['Throw', throwMine] : null;
   else {
     const bus = traffic.lines.find(L => L.v < .6 && (L.hold > 0 || L.idle > 0) && Math.hypot(P.x - L.x, P.z - L.z) < L.hl + 4), c = crowd.nearest(P, 2.5), k = props.bikes.find(b => !b.busy && Math.hypot(b.position.x - P.x, b.position.z - P.z) < 1.7), h = props.benches.find(b => !b.used && Math.hypot(b.x - P.x, b.z - P.z) < 1.6), line = traffic.lines.find(L => L.stops.some(s => Math.hypot(s.px - P.x, s.pz - P.z) < 4)), s = line?.stops.find(s => Math.hypot(s.px - P.x, s.pz - P.z) < 4);
-    if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
+    const D = rooms.near(P); if (D) a = ['Go inside', () => goIn(D), t(D.name)]; else if (gladysTown.left <= 0 && Math.hypot(P.x - gladysTown.at[0], P.z - gladysTown.at[1]) < 8) a = ['Set off the gusher', () => { gladysTown.blow(); sound.play.gush?.(); }]; else if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
     else if (s) { const L = line.r.len, d = ((s.s - line.s) % L + L) % L, zip = line.kind === 'zip'; a = d > 160 ? [zip ? 'Call the city bus' : 'Call the shuttle', () => { traffic.call(line, s); toast(t('Hop on when it stops')); }, t(s.name)] : [zip ? 'The city bus is coming' : 'The shuttle is coming', () => toast(t('Hop on when it stops')), t(s.name)]; } else if (Math.hypot(P.x - QUAD[0], P.z - QUAD[1]) < 32 && W.grassAt(P.x, P.z)) a = ['Play frisbee', () => frisbee()];
   }
   act = a; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
   const on = p && !a && $('card').hidden && !talk && !st.photo; $('look').hidden = !on; if (on && $('look-name').textContent !== p.name) $('look-name').textContent = p.name; $('b-look').hidden = !(p && a);
+}
+function indoors(P) {
+  const o = rooms.now, c = o.nearest(P, 1.9), e = o.exit; if (Math.hypot(P.x - e[0], P.z - e[1]) < e[2] && P.y < 1) return ['Go outside', goOut]; if (c) return ['Talk', () => openTalk(c)];
+  let s = null, D = 1; for (const q of o.seats) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < D && Math.abs(q.y - P.y) < 1 && !o.people.some(c => Math.hypot(c.p.pos.x - q.x, c.p.pos.z - q.z) < .4)) { D = d; s = q; } }
+  return s && ['Sit down', () => { sit({ x: s.x, z: s.z, yaw: s.ry }); st.p.set(s.x, s.y, s.z); }];
 }
 $('act').onclick = () => act?.[1](); $('b-end').onclick = () => { if (fr) endFrisbee(); };
 function card(p) {
@@ -392,7 +405,7 @@ function drawMini() {
   k.globalAlpha = 1;
 }
 const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
-function showMap(on = $('map').hidden) { $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
+function showMap(on = $('map').hidden) { if (on) goOut(); $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
 function drawMap() {
   const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1b2021'; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
@@ -508,18 +521,20 @@ function hear(time, dt) {              // what the ears need to know about this 
   const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - p.x) ** 2 + (c.z - p.z) ** 2), 0) * 1.6), S = sky.cur;
   sound.update(time, dt, { rain: S.rain, hail: S.hail, snow: W.u.snow.value, wet: W.u.wet.value, wind: sky.speed || S.wind, gust: sky.gNow * S.gust, severe: S.green, under: !!W.under(p.x, p.z, p.y + 2), inside: st.mode === 'bus', grass: W.grassAt(p.x, p.z), litter: near.litter, trees: near.trees, hour: W.hour, night: W.u.night.value, season: y, act: nature.act ?? 0, road: rd, flag: near.flag, mode: st.mode, speed: st.v, moved: st.moved, fly: st.fly });
 }
+function hearIn(time, dt) { const S = sky.cur; sound.motors([]); sound.update(time, dt, { rain: S.rain, hail: S.hail, snow: 0, wet: 0, wind: S.wind, gust: 0, severe: S.green, under: true, inside: true, grass: false, litter: 0, trees: 0, hour: W.hour, night: 0, season: 3, act: 0, road: 0, flag: null, mode: st.mode, speed: st.v, moved: st.moved, fly: false }); }
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
   const stop = !$('menu').hidden || !$('map').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
   me.pos.copy(st.p); me.yaw = st.face; me.speed = st.mode === 'foot' && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = st.air ? 'jump' : fr && fr.who !== 'mate' && !fr.fly && fr.who !== 'lost' ? 'disc' : null; me.lookAt = talk ? talk.p.pos : fr?.fly ? fr.m.position : null; crowd.speed = st.playing && !st.fly && st.mode !== 'bus' ? st.v : 0; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw' && me.act !== 'catch') me.act = null; if (st.mode !== 'bus') me.update(dt);
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
+  if (rooms?.now) { const o = rooms.now; clockwork(dt); o.update(time, dt, st.p, W.u.night.value); cam.updateMatrixWorld(); if (st.playing) { hearIn(time, dt); if (tick % 8 === 0) look(); } R.render(o.scene, cam); if (shot) save(); return; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
-  W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); campus.update(time, dt, cam.position);
+  W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); gladysTown.update(dt, W.u.night.value); campus.update(time, dt, cam.position);
   if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, goIn, goOut, get rooms() { return rooms; }, get gladys() { return gladysTown; }, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

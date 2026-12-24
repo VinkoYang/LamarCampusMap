@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { lookOf, landmarks } from './looks.js';
 import { buildCovered, entrances } from './covered.js';
 import { RINGS } from './halls.js';
+import { gladys, inTown } from './gladys.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
 const orient = (r, ccw) => { if (area(r) > 0 === ccw) return r; const o = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); return o; };
@@ -44,7 +45,7 @@ export function buildBuildings(world) {
   world.b.forEach((b, i) => {
     // whole part of the seed: when the lights go out. 0 classes and offices, 1 residence halls, 2 open late, 3 houses
     const use = !b.id ? 3 : /hall-cardinal|president/.test(b.id) ? 1 : /library|recreational|police|setzer|dining/.test(b.id) ? 2 : 0;
-    b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = lookOf(b, seed); if (b.id) by[b.id] = b;
+    b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = inTown(b) ? { custom: 1, wall: '#8d7a62', cap: '#6a5a4b' } : lookOf(b, seed); if (b.id) by[b.id] = b;
     if (b.id === 'lucas-engineering') for (let k = 0; k < b.ring.length; k += 2) { if (b.ring[k] < 43) b.ring[k] = 45.3; else if (Math.abs(b.ring[k] - 101.6) < 1) b.ring[k] = 103.4; else if (Math.abs(b.ring[k] - 74) < .8) b.ring[k] = 74.4; }   // the outline includes the open walkways on the west side of the wings
     if (RINGS[b.id]) b.ring = [...RINGS[b.id]];
     if (b.id === 'wayne-a-reaud-building') for (let k = 0; k < b.ring.length; k += 2) if (b.ring[k + 1] < -490) b.ring[k + 1] = -487;      // the outline includes the open terrace under the portico
@@ -73,7 +74,7 @@ export function buildBuildings(world) {
       wall(r, b.g + low, b.g + h + .4, b.g, S, seed); for (const q of holes) wall(orient(q, false), b.g + low, b.g + h + .4, b.g, S, seed); lid(r, holes, b.g + h, rc);
     }
   });
-  landmarks(K, by); entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
+  landmarks(K, by); gladys(K, world.b); world.town = K.town; entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
   world.hash(); K.later(); for (const [x, y, z] of K.lights3 || []) world.lights?.push([x, z, -y]);
 
   const geo = (o, extra) => { const g = new THREE.BufferGeometry(); for (const [k, a, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(o.i); return g; };
