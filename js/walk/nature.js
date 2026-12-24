@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { curve } from './traffic.js';
+import { Squirrels } from './squirrel.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), E = new THREE.Euler(), C = new THREE.Color();
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], hash = (i, j) => Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1;
@@ -25,7 +26,7 @@ export async function loadNature(base) {
 }
 
 export class Nature {
-  constructor(world, kit) { this.w = world; this.group = new THREE.Group(); world.group.add(this.group); this.eye = { value: new THREE.Vector3() }; this.mat = kitMaterial(world); if (kit && !world.q.low) this.lawn(kit); this.litter(); this.birds(); this.squirrels(); }
+  constructor(world, kit) { this.w = world; this.group = new THREE.Group(); world.group.add(this.group); this.eye = { value: new THREE.Vector3() }; this.mat = kitMaterial(world); if (kit && !world.q.low) this.lawn(kit); this.litter(); this.birds(); this.sq = new Squirrels(world, this.group, world.q.low ? 4 : 11); }
   // ── lawn: crossed cards of turf, shrinking into the painted ground further out ──
   cards(n, w, h) {
     const p = [], q = [], uv = [], ix = []; for (let i = 0; i < n; i++) { const a = i * Math.PI / n + .3, c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2, o = (i - (n - 1) / 2) * .09, k = p.length / 3, lean = (i % 2 ? 1 : -1) * .062, x = -s * o * 2 / w, z = c * o * 2 / w, nx = -Math.sin(a) * lean, nz = Math.cos(a) * lean, v0 = (i % 4) * .25; p.push(x - c, 0, z - s, x + c, 0, z + s, x + c + nx, h, z + s + nz, x - c + nx, h, z - s + nz); uv.push(0, v0 + .249, 1, v0 + .249, 1, v0 + .002, 0, v0 + .002); for (let j = 0; j < 4; j++) q.push(0, 1, 0); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); }
@@ -94,20 +95,6 @@ export class Nature {
     } E.order = 'XYZ'; S.set(1, 1, 1); this.flock.count = n; this.flock.instanceMatrix.needsUpdate = true; this.pose.needsUpdate = true; if (n) this.flock.instanceColor.needsUpdate = true;
   }
   scare(f, p) { const s = this.landing(p, 24, 58) || [f.x + 40, f.z + 20]; Object.assign(f, { on: false, up: 0, x0: f.x, z0: f.z, x1: s[0], z1: s[1], h1: rnd(7, 13), side: rnd(-14, 14) }); f.T = 3 + Math.hypot(s[0] - f.x, s[1] - f.z) / 8; if (Math.hypot(f.x - p.x, f.z - p.z) < 25) this.onFlush?.(Math.hypot(f.x - p.x, f.z - p.z)); }
-  // ── squirrels ──
-  squirrels() {
-    const k = new Kit(), c = '#5a4632', d = '#47362a'; k.ball(0, .095, -.01, .052, c, 0, 1, 1.75).ball(0, .10, -.07, .056, c, 0, 1.05, 1.1).ball(0, .155, .10, .033, c, 0, 1, 1.35).ball(0, .145, .145, .014, '#4a382a'); for (let i = 0; i < 20; i++) { const a = i / 19; k.ball(0, .085 + Math.sin(a * 1.75) * .20 - Math.max(0, a - .8) * .06, -.125 - Math.sin(a * 2.7) * .085 - a * .015, .016 + Math.sin(.35 + a * 2.5) * .017, '#66523d', 0, 1.15); } for (const x of [.018, -.018]) k.ball(x, .19, .09, .010, d, 0, 1.7).ball(x * 1.45, .163, .125, .005, '#0a0a0a'); for (const [x, z] of [[.028, .075], [-.028, .075], [.036, -.06], [-.036, -.06]]) k.cyl(x, 0, z, .010, .014, .075, c, 0, 5).ball(x, .008, z + .015, .012, d, 0, .6, 1.8);
-    const g = k.geometry(); this.sq = []; for (let i = 0; i < (this.w.q.low ? 4 : 11); i++) { const m = new THREE.Mesh(g, this.mat); m.castShadow = true; m.visible = false; this.group.add(m); this.sq.push({ m, t: i, up: 0, tree: -1 }); }
-  }
-  scamper(t, dt, p, act) {
-    const W = this.w, N = Math.round(this.sq.length * act), near = (x, z, r) => Math.hypot(x - p.x, z - p.z) < r + 2 || (W.peds || []).some(q => Math.hypot(q.x - x, q.z - z) < r - 1.6); this.sq.forEach((s, i) => {
-      const m = s.m, far = m.visible && Math.hypot(m.position.x - p.x, m.position.z - p.z) > 62; if (s.tree < 0 || far) { m.visible = false; s.tree = -1; if (i >= N || Math.random() > .03) return; const k = any(this.near?.length && Math.random() < .5 ? this.nearIdx() : [Math.random() * W.nt | 0]), x = W.trees[5 * k], z = W.trees[5 * k + 2], d = Math.hypot(x - p.x, z - p.z); if (!(d > 9 && d < 45) || !W.grassAt(x + 2, z)) return; s.tree = k; s.a = rnd(0, 6); s.r = rnd(2, 5); s.up = 0; s.down = Math.random() < .5; const a = s.a; m.position.set(x + Math.cos(a) * s.r, 0, z + Math.sin(a) * s.r); m.position.y = W.height(m.position.x, m.position.z); if (W.blocked(m.position.x, m.position.z) || near(m.position.x, m.position.z, 4)) { s.tree = -1; return; } m.visible = true; m.rotation.set(0, 0, 0); s.t = 1; }
-      const x = W.trees[5 * s.tree], y = W.trees[5 * s.tree + 1], z = W.trees[5 * s.tree + 2], r = .16 + W.trees[5 * s.tree + 3] * .0145, top = Math.min(5, W.trees[5 * s.tree + 3] * .42), q = m.position; s.t -= dt; const dx = x - q.x, dz = z - q.z, l = Math.hypot(dx, dz), run = v => { const e = Math.min(l - r, v * dt); q.x += dx / l * e; q.z += dz / l * e; m.rotation.set(-.12 * Math.sin(t * 15), Math.atan2(dx, dz), 0); q.y = W.height(q.x, q.z) + Math.abs(Math.sin(t * 15)) * .07; };
-      if (!s.climb && (i >= N || near(q.x, q.z, 5.2))) s.climb = 1;
-      if (s.climb) { if (l > r + .1) run(5.4); else { s.up += dt * (s.climb === 2 ? -1.5 : 2.8) * (Math.sin(t * 3 + i) > -.6 ? 1 : 0); s.spin = (s.spin || Math.atan2(-dx, -dz)) + dt * .5 * Math.sin(t * .8 + i); q.x = x + Math.sin(s.spin) * r; q.z = z + Math.cos(s.spin) * r; m.rotation.set(s.climb === 2 ? Math.PI / 2 : -Math.PI / 2, s.spin + Math.PI, 0, 'YXZ'); q.y = y + s.up; if (s.up > top) { if (i < N && !near(x, z, 7) && Math.random() < .5) s.climb = 2; else { s.tree = -1; s.climb = 0; s.spin = 0; m.visible = false; } } if (s.climb === 2 && s.up < .1) { s.climb = 0; s.up = 0; s.spin = 0; const a = Math.atan2(q.x - x, q.z - z); q.x += Math.sin(a) * .5; q.z += Math.cos(a) * .5; m.rotation.set(0, a, 0); s.a = a; } } }
-      else { if (s.t < 0) { const k = Math.random(); s.go = k < .55; s.sit = !s.go && k < .85; s.t = rnd(.5, 2.4); s.a += rnd(-1.8, 1.8); if (Math.random() < .07) s.climb = 1; } if (s.go) { const nx = q.x + Math.sin(s.a) * dt * 1.9, nz = q.z + Math.cos(s.a) * dt * 1.9; if (W.grassAt(nx, nz) && Math.hypot(nx - x, nz - z) < 10 && !W.blocked(nx, nz)) { q.x = nx; q.z = nz; } else s.a += 2; m.rotation.set(-.10 * Math.sin(t * 13), s.a, 0); } else m.rotation.set(s.sit ? -.62 : .12 * Math.max(0, Math.sin(t * 6 + i)), s.a, 0); q.y = W.height(q.x, q.z) + (s.go ? Math.abs(Math.sin(t * 13)) * .06 : 0) + (this.beds ? .015 : 0); }
-    });
-  }
   nearIdx() { const W = this.w, o = []; if (!this.lp) return [0]; for (let i = 0; i < W.nt; i++) { const d = Math.hypot(W.trees[5 * i] - this.lp[0], W.trees[5 * i + 2] - this.lp[1]); if (d > 10 && d < 40) o.push(i); } return o.length ? o : [0]; }
-  update(t, dt, p) { const W = this.w, act = lively(W.hour ?? 12, W.weather), wind = W.u.wind.value; this.act = act; this.eye.value.set(p.x, p.y, p.z); this.plant(p.x, p.z); this.drop(p.x, p.z); this.ground.visible = W.u.snow.value < .4; this.drift(t, Math.min(dt, .1), p, wind); this.flyBirds(t, Math.min(dt, .1), p, act); this.scamper(t, Math.min(dt, .1), p, act); }
+  update(t, dt, p) { const W = this.w, act = lively(W.hour ?? 12, W.weather), wind = W.u.wind.value; this.act = act; this.eye.value.set(p.x, p.y, p.z); this.plant(p.x, p.z); this.drop(p.x, p.z); this.ground.visible = W.u.snow.value < .4; this.drift(t, Math.min(dt, .1), p, wind); this.flyBirds(t, Math.min(dt, .1), p, act); this.sq.update(t, Math.min(dt, .1), p, act, () => this.near?.length && Math.random() < .5 ? this.nearIdx() : [Math.random() * W.nt | 0]); }
 }

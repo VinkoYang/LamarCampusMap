@@ -41,7 +41,7 @@ export class Person {
     this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0;
   }
   dispose() { this.root.removeFromParent(); this.skel.dispose(); }
-  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9 }[act] || 2; }
+  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7 }[act] || 2; }
   sample(name, phase, w) {
     const c = clips[name]; let f = ((phase % 1) + 1) % 1 * (c.frames - 1); const i = f | 0, k = (i + 1) % c.frames; f -= i; const Q = c.Q, a = i * NJ * 4, b = k * NJ * 4, first = this.acc === 0; this.acc += w; const m = w / this.acc;
     for (let j = 0; j < NJ; j++) {
@@ -76,6 +76,7 @@ export class Person {
       this.legs((s, m) => { const a = c + (m > 0 ? 0 : Math.PI), h = this.p[J[s + 'Thigh']], fx = .10 * m, fy = .36 + Math.sin(a) * .165, fz = .10 + Math.cos(a) * .165; this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', fx, fy + .07, fz - .06, 0, .3, 1, k); this.aim(s + 'Foot', s + 'Toe0', .05 * m, -.35, 1, k); this.ik(s + 'UpperArm', s + 'Forearm', s + 'Hand', .24 * m, 1.02, .50, .8 * m, -.7, -.1, k); }); }
     if (pose === 'jump') { this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .08 * m, -1, m > 0 ? .55 : .1, k); this.aim(s + 'Calf', s + 'Foot', 0, -1, -.55, k); this.aim(s + 'UpperArm', s + 'Forearm', .7 * m, -.7, .2, k * .8); }); }
     if (pose === 'stand') { this.legs((s, m) => { if (m > 0) return; this.aim(s + 'UpperArm', s + 'Forearm', -.25, .9, .15, k); this.aim(s + 'Forearm', s + 'Hand', .1, 1, .1, k); }); }
+    if (pose === 'disc') { this.aim('R UpperArm', 'R Forearm', -.24, -1, .10, k); this.aim('R Forearm', 'R Hand', .10, -.12, 1, k); this.grip(k); }
     if (pose === 'phone' ) this.twist('Head', 1, 0, 0, .2 * k + 0 * T);
   }
   // two-bone reach: root joint a, middle b, end c to a point in the body frame, bending toward (px, py, pz)
@@ -84,6 +85,10 @@ export class Person {
     const u = (l1 * l1 + d * d - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - u * u)), n = V().set(px, py, pz); n.addScaledVector(t, -n.dot(t)).normalize(); const m = V().copy(t).multiplyScalar(u).addScaledVector(n, h), e = V().copy(t).multiplyScalar(d).sub(m);
     this.aim(a, b, m.x, m.y, m.z, k); this.aim(b, c, e.x, e.y, e.z, k);
   }
+  // the right hand closed on the rim of a disc: fingers under, thumb on top
+  grip(k) { const h = this.p[J['R Hand']], d = V().copy(h).sub(this.p[J['R Forearm']]).normalize(); for (const f of ['1', '2', '3', '4']) { this.aim('R Finger' + f, 'R Finger' + f + '1', d.x, d.y - .35, d.z, k); this.aim('R Finger' + f + '1', 'R Finger' + f + '2', d.x * .5, d.y - .9, d.z * .5, k); } }
+  // where a disc held in the right hand sits: its rim in the palm, flat, or on edge beside a hanging arm
+  discAt(o) { const h = this.p[J['R Hand']], d = V().copy(h).sub(this.p[J['R Forearm']]).normalize(), up = V().set(0, 1, 0).addScaledVector(d, -d.y), flat = up.length(), n = up.lengthSq() > .02 ? up.normalize() : V().set(1, 0, 0); if (flat < .55) n.lerp(V().set(1, 0, 0), 1 - flat / .55).addScaledVector(d, -n.dot(d)).normalize(); const m = this.root.matrixWorld; o.position.copy(h).addScaledVector(d, .19).applyMatrix4(m); o.quaternion.setFromUnitVectors(A.set(0, 1, 0), n.transformDirection(m)); }
   gesture(g, u, k) {
     const R = 'R ', L = 'L ', arm = (s, x, y, z, x2, y2, z2) => { this.aim(s + 'UpperArm', s + 'Forearm', x, y, z, k); this.aim(s + 'Forearm', s + 'Hand', x2, y2, z2, k); };
     const open = s => { const h = s + 'Hand'; for (const f of ['1', '2', '3', '4']) { const d = V().copy(this.p[J[h]]).sub(this.p[J[s + 'Forearm']]).normalize(); this.aim(s + 'Finger' + f, s + 'Finger' + f + '1', d.x, d.y, d.z, k); this.aim(s + 'Finger' + f + '1', s + 'Finger' + f + '2', d.x, d.y, d.z, k); } };
@@ -92,7 +97,9 @@ export class Person {
     if (g === 'clap') { const w = Math.abs(Math.sin(u * 10)) * .22; this.ik(R + 'UpperArm', R + 'Forearm', R + 'Hand', -.05 - w, 1.22, .36, -1, -.6, 0, k); this.ik(L + 'UpperArm', L + 'Forearm', L + 'Hand', .05 + w, 1.22, .36, 1, -.6, 0, k); open(R); open(L); }
     if (g === 'point') { arm(R, -.18, .02, 1, -.05, .05, 1); const d = [-.05, .05, 1]; this.aim(R + 'Finger1', R + 'Finger11', ...d, k); this.aim(R + 'Finger11', R + 'Finger12', ...d, k); }
     if (g === 'selfie') { arm(R, -.42, .28, .85, -.05, .5, .85); this.twist('Head', 0, 1, 0, -.25 * k); arm(L, .5, -.8, .2, .1, .9, .5); }
-    if (g === 'throw') { const a = Math.min(1, u / .45); arm(R, .5 - 1.4 * a, -.1, .9 - .3 * a, .9 - 1.7 * a, .05, .4 + .5 * a); this.twist('Spine1', 0, 1, 0, (.5 - 1 * a) * k); }
+    if (g === 'throw') {      // backhand: wind up across the chest, then out in front; the disc leaves at .37 s
+      const w = Math.min(1, u / .20), a = Math.min(1, Math.max(0, (u - .20) / .20)), e = a * a * (3 - 2 * a); this.twist('Spine1', 0, 1, 0, (.55 * w - 1.05 * e) * k); arm(R, .55 * w - 1.05 * e, -.35 + .25 * e, .8, 1.0 * w - 1.5 * e, .05, .35 + .75 * e); if (u < .37) this.grip(k); }
+    if (g === 'catch' && this.reachFor) { const m = A.copy(this.reachFor).sub(this.pos), c = Math.cos(this.yaw), s = Math.sin(this.yaw), x = m.x * c - m.z * s, z = m.x * s + m.z * c, y = Math.max(.5, Math.min(2, m.y)); this.ik(R + 'UpperArm', R + 'Forearm', R + 'Hand', x - .10, y - .02, z - .08, -1, -.6, -.2, k); this.ik(L + 'UpperArm', L + 'Forearm', L + 'Hand', x + .12, y + .03, z - .08, 1, -.6, -.2, k); }
     if (g === 'reach') arm(R, -.3, .1, 1, 0, .3, 1);
     if (g === 'nod') this.twist('Head', 1, 0, 0, Math.sin(u * 9) * .16 * k);
   }

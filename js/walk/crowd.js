@@ -22,7 +22,11 @@ export class Crowd {
   async grow() { if (this.busy) return; this.busy = 1; try { let k = this.made++; const of = k => this.ids[(k * 5 + 2 + (k / this.ids.length | 0)) % this.ids.length]; while (of(k) === this.me && this.ids.length > 1) k = this.made++; const c = { p: await Person.make(of(k), this.scene), off: true, role: 'walk', lag: 0 }; c.p.root.visible = false; this.L.push(c); } finally { this.busy = 0; } }
 
   // ── where a group starts ──
-  seen(x, z, P, cam) { const d = Math.hypot(x - P.x, z - P.z); if (d > 62) return false; if (!cam) return d < 45; return d < 14 || (x - cam.position.x) * cam.dx + (z - cam.position.z) * cam.dz > -2; }
+  // would the visitor notice somebody appearing or vanishing here? Not behind a building, not behind the camera, not a speck far away
+  seen(x, z, P, cam) {
+    const d = Math.hypot(x - P.x, z - P.z); if (d > (this.w.q.low ? 74 : 90)) return false; if (d < 14) return true; if (!cam) return d < 45; const cx = cam.position.x, cz = cam.position.z, ax = x - cx, az = z - cz, l = Math.hypot(ax, az); if (ax * cam.dx + az * cam.dz < l * .2 - 3) return false;
+    if (cam.position.y > this.w.stand(P.x, P.z) + 9) return true; const nx = -az / l * .5, nz = ax / l * .5; for (const s of [1, -1]) { let hid = false; for (let q = 2; q < l - .5; q += 2.4) { const X = cx + ax * q / l + nx * s, Z = cz + az * q / l + nz * s, b = this.w.at(X, Z); if (b && !b.open && b.h > 2.6) { hid = true; break; } } if (!hid) return true; } return false;
+  }
   spot(P, near, cam) { const D = (this.doors || []).filter(i => Math.hypot(this.nodes[i][0] - P.x, this.nodes[i][1] - P.z) < 75), use = D.length && Math.random() < .4; for (let k = 0; k < 160; k++) { const i = use && k < 40 ? any(D) : any(this.ok), [x, z] = this.nodes[i], d = Math.hypot(x - P.x, z - P.z); if (d > this.R * .93 || d < (near ? 6 : 16)) continue; if (near || !this.seen(x, z, P, cam)) return i; } return -1; }
   add(P, near, cam) {
     const F = this.L.filter(c => c.off && !c.unit && !c.hold); if (!F.length || (F.length < 5 && this.L.length < this.target())) return 0; const r = Math.random(); let role = r < .52 ? 'walk' : r < .60 ? 'chat' : r < .82 ? 'walk' : r < .92 ? 'sit' : 'text', n = 1;
@@ -50,14 +54,14 @@ export class Crowd {
     const W = this.w, N = this.target(), Pd = W.peds ||= []; Pd.length = 0; let here = 0; for (const u of this.U) here += u.M.length; this.here = here;
     if (this.L.length < Math.max(N, 1) && this.want) this.grow(); this.tm -= dt;
     if (this.tm <= 0) { this.tm = near ? .05 : .22; if (here < N) for (let i = 0; i < (near ? 8 : 2); i++) here += this.add(P, near, cam); if (here > N + 3) { const u = this.U.find(u => !u.M.some(c => c.talk || c.hold || this.seen(c.p.pos.x, c.p.pos.z, P, cam))); if (u) this.end(u); } }
-    for (const u of [...this.U]) this.group(u, dt, P, tick, cam); for (const c of this.L) if (!c.unit && (c.hold || c.was)) { if (c.hold) { c.was = true; c.p.update(dt); } else { c.was = false; this.rejoin(c); } }
+    for (const u of [...this.U]) this.group(u, dt, P, tick, cam); for (const c of this.L) if (!c.unit && (c.hold || c.was)) { if (c.hold) { c.was = true; c.p.root.visible = true; c.p.far = false; c.p.update(dt); } else { c.was = false; this.rejoin(c); } }
     this.part(P); for (const c of this.L) if (!c.off) Pd.push({ x: c.p.pos.x, z: c.p.pos.z, vx: Math.sin(c.p.yaw) * c.p.speed, vz: Math.cos(c.p.yaw) * c.p.speed, cross: c.unit?.kerb > 0 });
   }
   rejoin(c) { let b = -1, m = 1e9; for (const i of this.ok) { const d = Math.hypot(this.nodes[i][0] - c.p.pos.x, this.nodes[i][1] - c.p.pos.z); if (d < m) { m = d; b = i; } } const u = { M: [c], role: 'walk', T: rnd(40, 120), v: 1.3, f: 1, base: .6, kerb: 0, trail: [], tk: 0, a: b, b: any(this.adj[b]), s: 0 }; const y = c.p.yaw; this.wake(c, u, 'walk'); c.p.yaw = y; this.U.push(u); }
   part(P) { const A = this.L.filter(c => !c.off && c.role !== 'sit' && Math.abs(c.p.pos.x - P.x) < 34 && Math.abs(c.p.pos.z - P.z) < 34); for (let i = 0; i < A.length; i++) for (let k = i + 1; k < A.length; k++) { const p = A[i].p.pos, q = A[k].p.pos, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), m = .56; if (d > m || d < .001) continue; const g = (m - d) / d * .22; if (!this.w.blocked(q.x + dx * g, q.z + dz * g)) { q.x += dx * g; q.z += dz * g; } if (!this.w.blocked(p.x - dx * g, p.z - dz * g)) { p.x -= dx * g; p.z -= dz * g; } } }
   group(u, dt, P, tick, cam) {
     const W = this.w; for (const c of u.M) if (c.hold) { u.M = u.M.filter(q => q !== c); c.unit = null; c.p.lookAt = null; if (u.role !== 'sit') u.cx = undefined; } if (!u.M.length) return this.end(u); const lead = u.M[0].p.pos, d = Math.hypot(lead.x - P.x, lead.z - P.z), talk = u.M.some(c => c.talk), k = u.M[0].k ??= Math.random() * 60 | 0; if (d > this.R + 8 && !talk) return this.end(u);
-    const skip = d > 85 ? 6 : d > 55 ? 4 : d > 30 ? 2 : 1; u.lag = (u.lag || 0) + dt; if ((tick + k) % skip) return; const D = Math.min(.4, u.lag); u.lag = 0; if (!talk) u.T -= D;
+    const skip = d > 85 ? 4 : d > 62 ? 3 : d > 40 ? 2 : 1; u.lag = (u.lag || 0) + dt; if ((tick + k) % skip) return; const D = Math.min(.4, u.lag); u.lag = 0; if (!talk) u.T -= D;
     if (u.role === 'walk' && !talk) {
       const q = this.back(u, 0, this.q ||= {}), x = lead.x, z = lead.z; let stop = false;
       if (d < 95) { const at = !W.roadAt(x, z) && [1.0, 2.0, 3.2].find(e => W.roadAt(x + q.ux * e, z + q.uz * e)); u.kerb = at && W.traffic?.coming(x, z, q.ux, q.uz) ? u.kerb + D : 0; stop = u.kerb > 0 || u.M.some(c => W.mover(c.p.pos.x + q.ux * .9, c.p.pos.z + q.uz * .9, .35)); } else u.kerb = 0;
@@ -71,14 +75,20 @@ export class Crowd {
     for (const c of u.M) {
       const p = c.p, e = Math.hypot(p.pos.x - P.x, p.pos.z - P.z);
       if (u.role !== 'sit' && !c.talk) {
-        const dx = c.tx - p.pos.x, dz = c.tz - p.pos.z, r = Math.hypot(dx, dz), walk = u.role === 'walk', top = Math.max(1.35, u.v * 1.45); let m = Math.min(r, (walk ? Math.min(top, r * 3.2 + (u.go || 0) * .55) : Math.min(1.25, r * 2.4)) * D); if (r > 9 && e > 30) m = r; if (m > 1e-4) { p.pos.x += dx / r * m; p.pos.z += dz / r * m; }
-        const v = r > 9 ? 0 : m / D; p.speed += (v - p.speed) * Math.min(1, D * 6); if (p.speed < .12) p.speed = 0; p.pos.y = W.stand(p.pos.x, p.pos.z); const y = p.speed > .45 && !(walk && r < .5) ? Math.atan2(dx, dz) : c.face; if (y !== undefined && (p.speed > .3 || !walk)) p.yaw += ang(y - p.yaw) * Math.min(1, D * (walk ? 4 : 3));
+        const dx = c.tx - p.pos.x, dz = c.tz - p.pos.z, r = Math.hypot(dx, dz), walk = u.role === 'walk', top = Math.max(1.35, u.v * 1.45); let m = Math.min(r, (walk ? Math.min(top, r * 3.2 + (u.go || 0) * .55) : Math.min(1.25, r * 2.4)) * D); if (r > 9 && !this.seen(p.pos.x, p.pos.z, P, cam) && !this.seen(c.tx, c.tz, P, cam)) m = r; else if (r > 3 && walk) m = Math.min(r, 2.2 * D); if (m > 1e-4) { p.pos.x += dx / r * m; p.pos.z += dz / r * m; }
+        const v = m > 3 * D ? 0 : m / D; p.speed += (v - p.speed) * Math.min(1, D * 6); if (p.speed < .12) p.speed = 0; p.pos.y = W.stand(p.pos.x, p.pos.z); const y = p.speed > .45 && !(walk && r < .5) ? Math.atan2(dx, dz) : c.face; if (y !== undefined && (p.speed > .3 || !walk)) p.yaw += ang(y - p.yaw) * Math.min(1, D * (walk ? 4 : 3));
         if (u.role === 'chat') { const on = c === sp && !u.quiet && p.speed < .2; p.idle = on ? 'talk' : 'idle'; if (!on && !p.act && Math.random() < D * .06) p.do('nod'); }
       } else if (!c.talk) p.speed = 0;
       if (c.talk) { p.speed *= .8; const y = ang(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw); if (c.role !== 'sit' && c.aim === undefined) p.yaw += y * Math.min(1, D * 4); if (c.aim !== undefined) p.yaw += ang(c.aim - p.yaw) * Math.min(1, D * 5); }
-      const pal = u.M.length > 1 ? (c === sp ? u.M[((u.who || 0) + 1) % u.M.length] : sp) : null; p.lookAt = c.talk || e < 2.6 ? P : pal && (u.role !== 'walk' || !u.quiet) ? pal.p.pos : talk && !c.talk ? P : null;
+      const pal = u.M.length > 1 ? (c === sp ? u.M[((u.who || 0) + 1) % u.M.length] : sp) : null; p.lookAt = c.talk || e < 1.8 || this.notice(c, u, P, e, D) ? P : pal && (u.role !== 'walk' || !u.quiet) ? pal.p.pos : talk && !c.talk ? P : null;
       p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (a < -6 && e > 9) { p.root.visible = false; continue; } } p.root.visible = true; p.update(D);
     }
+  }
+  // a glance at whoever comes close: more likely, and from further off, when they are running or riding
+  notice(c, u, P, e, D) {
+    const v = this.speed || 0, far = v > 3 ? 11 : v > .3 ? 5.5 : 3.6; if ((c.eye = (c.eye || 0) - D) > 0) return e < far + 4; c.rest = (c.rest || 0) - D; if (e > far || c.rest > 0) return false;
+    const a = ang(Math.atan2(P.x - c.p.pos.x, P.z - c.p.pos.z) - c.p.yaw); if (Math.abs(a) > (v > 3 ? 2.1 : 1.5)) return false; c.rest = Math.random() * 5 + 3; if (Math.random() > (v > 3 ? .92 : .62)) return false; c.eye = v > 3 ? 1.6 + Math.random() * 1.6 : .9 + Math.random() * 1.5;
+    if (!c.p.act && c.role !== 'sit' && c.p.speed < 1.8 && Math.random() < (v > 3 ? .06 : .16)) c.p.do(Math.random() < .5 ? 'nod' : 'wave', 1.5); return true;
   }
   nearest(P, r) { let b = null; for (const c of this.L) { if (c.off || c.hold) continue; const d = Math.hypot(c.p.pos.x - P.x, c.p.pos.z - P.z); if (d < r) { r = d; b = c; } } return b; }
 }

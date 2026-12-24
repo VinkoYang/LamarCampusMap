@@ -190,6 +190,8 @@ ${LAWN_GLSL}
     this.limbs = mk(limbs(), wood, near, true);
     for (const m of [this.nearLeaf, this.farLeaf]) { m.setColorAt(0, new THREE.Color()); m.geometry.setAttribute('kind', m.kind = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 2), 2)); }
   }
+  // how thick trunk i is at this height above the ground
+  trunkR(i, up) { const h = this.trees[5 * i + 3], w = .1 + h * .0125, L = h * .7, u = Math.min(1, up / L); return w * (u < 1 / 3 ? 1.45 - 1.73 * u : 1 - .38 * u); }
   // 0 evergreen (live oak), 1 turns colour and thins out, 2 the few that stand nearly bare in winter, 3 pine. Species are not surveyed.
   kindOfTree(i) { const h = this.trees[5 * i + 3], r = this.trees[5 * i + 4], q = (i * .754877) % 1; return h / r > 4.2 && h > 11 ? 3 : q < .74 ? 0 : q < .96 ? 1 : 2; }
   placeTrees(x, z, force) {

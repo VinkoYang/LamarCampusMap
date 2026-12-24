@@ -2,6 +2,7 @@
 // the sun over the campus on that date. Drag anywhere on it.
 import { STATES, sunDir, sunTimes } from './weather.js';
 import { t, zh } from './i18n.js';
+import { ui } from './sound.js';
 
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), css = c => `rgb(${c.map(v => v | 0)})`;
 const cloud = 'M7 17.5h9.6a3.7 3.7 0 0 0 .5-7.4 5.3 5.3 0 0 0-10.2-1A4.3 4.3 0 0 0 7 17.5Z', up = 'M7 14.5h9.6a3.7 3.7 0 0 0 .5-7.4 5.3 5.3 0 0 0-10.2-1A4.3 4.3 0 0 0 7 14.5Z';
@@ -27,7 +28,7 @@ export class SkyPanel {
       <h3 data-t>Season</h3><div class="year"><input id="year" type="range" min="0" max="3.95" step=".05" data-ta="Season" aria-label="Season"><div>${['Spring', 'Summer', 'Autumn', 'Winter'].map((n, i) => `<button data-s="${i}" data-t>${n}</button>`).join('')}</div></div>`;
     const q = s => el.querySelector(s); this.c = q('#hour'); this.clock = q('#clock'); this.phase = q('#phase'); this.year = q('#year'); this.wb = [...el.querySelectorAll('[data-w]')]; this.sb = [...el.querySelectorAll('[data-s]')]; this.fb = [...el.querySelectorAll('[data-flow]')];
     const at = e => { const r = this.c.getBoundingClientRect(); on.hour(cl((e.clientX - r.left) / r.width, 0, .9999) * 24); };
-    this.c.onpointerdown = e => { this.c.setPointerCapture(e.pointerId); this.held = true; at(e); }; this.c.onpointermove = e => this.held && at(e); this.c.onpointerup = this.c.onpointercancel = () => { this.held = false; };
+    this.c.onpointerdown = e => { this.c.setPointerCapture(e.pointerId); this.held = true; at(e); }; this.c.onpointermove = e => { if (!this.held) return; at(e); const q = Math.floor(e.clientX / 7); if (q !== this.q0) { this.q0 = q; ui('tick', (e.clientX - this.c.getBoundingClientRect().left) / this.c.clientWidth); } }; this.c.onpointerup = this.c.onpointercancel = () => { this.held = false; };
     this.c.onkeydown = e => { const d = { ArrowLeft: -.25, ArrowDown: -.25, ArrowRight: .25, ArrowUp: .25, PageDown: -1, PageUp: 1 }[e.key]; if (d === undefined) return; e.preventDefault(); e.stopPropagation(); on.hour((sky.hour + d + 24) % 24); };
     this.year.oninput = () => on.season(+this.year.value); this.year.onkeydown = e => e.stopPropagation();
     el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.w) on.weather(d.w); else if (d.s) on.season(+d.s); else if (d.scene) on.scene(d.scene); else if (d.flow) this.setFlow(+d.flow); else if (b.id === 'now') { on.now(); } });
