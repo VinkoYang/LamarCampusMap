@@ -1,5 +1,6 @@
 // Roads, parking lots, walks, kerbs, paint and parked cars. Data from tools/build_streets.py.
 import * as THREE from 'three';
+import { kindOf, paintOf, zero, done } from './vehicles.js';
 
 const NOISE = `float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`;
@@ -45,27 +46,27 @@ export function buildStreets(world, head, buf) {
   // parked cars
   const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const col = new THREE.Color();
   for (let k = 0; k < m; k++) {
-    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = r < .40 ? 0 : r < .76 ? 1 : 2; if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
-    const f = v => Math.pow(v / 255, 2.2), a = f(cc[3 * k]), b = f(cc[3 * k + 1]), d = f(cc[3 * k + 2]), L = (a + b + d) / 3, g = L > .42 ? 1.5 : L < .1 ? .45 : 1, s = L > .1 && L < .4 ? 1.7 : 1.1;    // photo haze flattens car colours
-    cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (r - .5) * .05, type, c: [Math.max(0, L + (a - L) * s) * g, Math.max(0, L + (b - L) * s) * g, Math.max(0, L + (d - L) * s) * g] });
+    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
+    const f = v => Math.pow(v / 255, 2.2), c3 = [f(cc[3 * k]) * 1.1, f(cc[3 * k + 1]) * .98, f(cc[3 * k + 2]) * .88], hi = Math.max(...c3), L = (c3[0] + c3[1] + c3[2]) / 3, sat = (hi - Math.min(...c3)) / (hi + .01), y = L > .40 ? .56 + .14 * r : L < .1 ? .012 + L * .3 : L * .82, tint = sat > .3 ? 1.35 : .22;      // the photo is hazy and bluish: clear colours stay, near greys become grey
+    if (type === 'police' || type === 'taxi') cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4, type, c: new THREE.Color(paintOf(type)).toArray() }); else cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (r - .5) * .05, type, c: c3.map(v => Math.max(.006, 1 + (v / (L + 1e-3) - 1) * tint) * (sat > .3 ? Math.min(y, .3) : y)) });
   }
-  const mat = carMaterial(world); world.carMeshes = [0, 1, 2].map(t => { const i = new THREE.InstancedMesh(carGeometry(t), mat, cars.filter(q => q.type === t).length || 1); i.castShadow = !world.q.low; i.receiveShadow = true; i.frustumCulled = false; i.count = 0; i.setColorAt(0, col); world.group.add(i); return i; });
+  world.carMeshes = world.fleet.set(world.q.low ? 260 : 1200, false, !world.q.low);
   world.carHash = new Map(); for (const q of cars) { const k = Math.floor(q.x / 6) * 4096 + Math.floor(q.z / 6); (world.carHash.get(k) || world.carHash.set(k, []).get(k)).push(q); }
 }
 
 export function placeCars(world, x, z) {
-  if (!world.cars) return; const R = world.q.low ? 170 : 620, n = [0, 0, 0], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
+  if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 45 : 120, n = zero(), cap = low ? 260 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
   for (const c of world.cars) {
-    if (Math.hypot(c.x - x, c.z - z) > R || c.gone) continue; const m = world.carMeshes[c.type], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a);
+    const far = Math.hypot(c.x - x, c.z - z); if (far > R || c.gone) continue; const l = far < R0 ? 0 : far < R1 ? 1 : 2, m = world.carMeshes[c.type][l], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a); if (n[c.type][l] >= cap) continue;
     const pitch = Math.atan2(world.height(c.x + ca * d, c.z - sa * d) - world.height(c.x - ca * d, c.z + sa * d), 2 * d);
-    E.set(0, c.a, pitch, 'YXZ'); m.setMatrixAt(n[c.type], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[c.type]++, C.setRGB(...c.c));
+    E.set(0, c.a, pitch, 'YXZ'); m.setMatrixAt(n[c.type][l], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[c.type][l]++, C.setRGB(...c.c));
   }
-  world.carMeshes.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
+  done(world.carMeshes, n);
 }
 export function carAt(world, x, z, pad) {
   if (!world.carHash) return null; const i = Math.floor(x / 6), j = Math.floor(z / 6);
   for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const c of world.carHash.get(a * 4096 + b) || []) {
-    const dx = x - c.x, dz = z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a); if (Math.abs(dx * ca - dz * sa) < 2.35 + pad && Math.abs(dx * sa + dz * ca) < .95 + pad) return c;
+    const dx = x - c.x, dz = z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a); const h = world.fleet.half(c.type); if (Math.abs(dx * ca - dz * sa) < h[0] + pad && Math.abs(dx * sa + dz * ca) < h[1] + pad) return c;
   }
   return null;
 }
@@ -96,58 +97,4 @@ function paving(world, asphalt) {
   return m;
 }
 
-// ── vehicles: parts are 0 paint, 1 glass, 2 black, 3 metal, 4 head lamp, 5 tail lamp ──
-export function builder() {
-  const p = [], n = [], t = [], ix = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-  const quad = (a, b, c, d, part) => { const k = p.length / 3; A.set(...b).sub(C.set(...a)); B.set(...d).sub(C.set(...a)); if (A.lengthSq() < 1e-8) A.set(...c).sub(C.set(...a)); A.cross(B).normalize(); for (const v of [a, b, c, d]) { p.push(...v); n.push(A.x, A.y, A.z); t.push(part); } ix.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-  return { quad, box(x0, y0, z0, x1, y1, z1, part, top = part) {
-      quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], part); quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], part); quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], part);
-      quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], part); quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], top); quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], part); },
-    wheel(x, y, z, r, w, seg = 12) { for (const s of [1, -1]) for (let i = 0; i < seg; i++) { const a = i / seg * 6.28318, b = (i + 1) / seg * 6.28318, q = (h, k, zz) => [x + Math.cos(h) * r * k, y + Math.sin(h) * r * k, zz], zo = z + s * w / 2, F = (e, f, g, h, pt) => s > 0 ? quad(e, f, g, h, pt) : quad(h, g, f, e, pt);
-        F(q(a, .62, zo), q(a, 1, zo), q(b, 1, zo), q(b, .62, zo), 2); F(q(a, 0, zo), q(a, .62, zo), q(b, .62, zo), q(b, 0, zo), 3); if (s > 0) quad(q(a, 1, z + w / 2), q(a, 1, z - w / 2), q(b, 1, z - w / 2), q(b, 1, z + w / 2), 2); } },
-    // rows of outline points from back to front, joined; each outline runs left to right over the top
-    loft(S, part) { for (let i = 0; i + 1 < S.length; i++) for (let j = 0; j + 1 < S[i].length; j++) quad(S[i][j], S[i + 1][j], S[i + 1][j + 1], S[i][j + 1], typeof part === 'function' ? part(i, j) : part); },
-    geometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('pt', new THREE.Float32BufferAttribute(t, 1)); g.setIndex(ix); return g; } };
-}
-export function carGeometry(type) {
-  const b = builder(), sec = (x, lo, mid, hi, w, k = .9) => [[x, lo, w * .94], [x, mid, w], [x, hi, w * k], [x, hi + .02, 0], [x, hi, -w * k], [x, mid, -w], [x, lo, -w * .94]];
-  const cab = (x, y, w) => [[x, y[0], w], [x, y[1], w * .82], [x, y[1] + .03, 0], [x, y[1], -w * .82], [x, y[0], -w]];
-  const nose = (S, i, f) => { const s = S[i]; for (const [a, c] of [[0, 6], [1, 5], [2, 4]]) { const d = [[0, 6], [1, 5], [2, 4]].findIndex(q => q[0] === a); if (d < 2) { const u = s[a + 1], v = s[c - 1]; f ? b.quad(s[a], s[c], v, u, 0) : b.quad(s[c], s[a], u, v, 0); } } };
-  let S, wx, r, len;
-  if (type === 0) {
-    S = [sec(-2.3, .45, .72, .92, .78), sec(-2.15, .3, .68, 1.0, .86), sec(-1.2, .27, .68, .99, .9), sec(.75, .27, .68, .95, .9), sec(1.75, .28, .64, .84, .88), sec(2.2, .32, .58, .72, .82), sec(2.33, .4, .54, .64, .72)];
-    const w = .78, c = [[[-1.75, .98, w], [-1.0, 1.4, w * .78], [-1.0, 1.4, -w * .78], [-1.75, .98, -w]], [[-1.0, 1.4, w * .78], [.15, 1.43, w * .78], [.15, 1.43, -w * .78], [-1.0, 1.4, -w * .78]], [[.15, 1.43, w * .78], [1.0, .93, w], [1.0, .93, -w], [.15, 1.43, -w * .78]]];
-    c.forEach((q, i) => b.quad(q[0], q[1], q[2], q[3], i === 1 ? 0 : 1)); for (const s of [1, -1]) { const F = (...q) => s > 0 ? b.quad(...q) : b.quad(q[3], q[2], q[1], q[0], q[4]); F([-1.75, .98, w * s], [-.45, .97, w * s], [-.45, 1.42, w * .78 * s], [-1.0, 1.4, w * .78 * s], 1); F([-.45, .97, w * s], [1.0, .93, w * s], [.15, 1.43, w * .78 * s], [-.45, 1.42, w * .78 * s], 1); }
-    wx = 1.36; r = .33; len = 2.33;
-  } else if (type === 1) {
-    S = [sec(-2.28, .5, .85, 1.1, .84), sec(-2.2, .36, .8, 1.12, .92), sec(-1.2, .33, .78, 1.12, .95), sec(.8, .33, .78, 1.08, .95), sec(1.7, .34, .76, 1.03, .93), sec(2.2, .38, .7, .92, .88), sec(2.33, .46, .66, .8, .8)];
-    const w = .84, y = 1.72; for (const q of [[[-2.2, 1.12, w], [-1.95, y - .03, w * .84], [-1.95, y - .03, -w * .84], [-2.2, 1.12, -w], 1], [[-1.95, y - .03, w * .84], [.1, y, w * .84], [.1, y, -w * .84], [-1.95, y - .03, -w * .84], 0], [[.1, y, w * .84], [.95, 1.07, w], [.95, 1.07, -w], [.1, y, -w * .84], 1]]) b.quad(...q);
-    for (const s of [1, -1]) { const F = (...q) => s > 0 ? b.quad(...q) : b.quad(q[3], q[2], q[1], q[0], q[4]); F([-2.2, 1.12, w * s], [-.55, 1.11, w * s], [-.55, y, w * .84 * s], [-1.95, y - .03, w * .84 * s], 1); F([-.55, 1.11, w * s], [.95, 1.07, w * s], [.1, y, w * .84 * s], [-.55, y, w * .84 * s], 1); }
-    wx = 1.4; r = .37; len = 2.33;
-  } else {
-    S = [sec(-2.75, .55, .9, 1.2, .92, .97), sec(-2.7, .45, .85, 1.22, .97, .97), sec(-.75, .42, .85, 1.22, .97, .97), sec(.9, .42, .85, 1.2, .97, .95), sec(2.0, .43, .85, 1.16, .96, .93), sec(2.65, .45, .8, 1.08, .93), sec(2.75, .55, .78, .98, .88)];
-    const w = .88, y = 1.86; for (const q of [[[-.75, 1.22, w], [-.62, y, w * .86], [-.62, y, -w * .86], [-.75, 1.22, -w], 1], [[-.62, y, w * .86], [.55, y + .02, w * .86], [.55, y + .02, -w * .86], [-.62, y, -w * .86], 0], [[.55, y + .02, w * .86], [1.25, 1.18, w], [1.25, 1.18, -w], [.55, y + .02, -w * .86], 1]]) b.quad(...q);
-    for (const s of [1, -1]) { const F = (...q) => s > 0 ? b.quad(...q) : b.quad(q[3], q[2], q[1], q[0], q[4]); F([-.75, 1.22, w * s], [1.25, 1.18, w * s], [.55, y + .02, w * .86 * s], [-.62, y, w * .86 * s], 1); }
-    b.quad([-2.6, 1.245, .78], [-.85, 1.245, .78], [-.85, 1.245, -.78], [-2.6, 1.245, -.78], 2); wx = 1.75; r = .42; len = 2.75;
-  }
-  b.loft(S, 0); nose(S, S.length - 1, false); nose(S, 0, true); const f = S[S.length - 1], y = (f[1][1] + f[2][1]) / 2, z = f[1][2];
-  b.box(len - .08, y - .02, z * .5, len + .02, y + .12, z * .98, 4); b.box(len - .08, y - .02, -z * .98, len + .02, y + .12, -z * .5, 4); b.box(len - .04, y - .22, -z * .55, len + .025, y - .04, z * .55, 2);
-  const yb = (S[0][1][1] + S[0][2][1]) / 2, zb = S[0][1][2]; b.box(-len - .02, yb, zb * .55, -len + .08, yb + .16, zb * .98, 5); b.box(-len - .02, yb, -zb * .98, -len + .08, yb + .16, -zb * .55, 5);
-  b.box(-len + .2, .2, -.8, len - .2, .34, .8, 2); const zw = S[2][1][2] - .1; for (const x of [-wx, wx]) for (const q of [zw, -zw]) b.wheel(x, r, q, r, .22);
-  return b.geometry();
-}
-export function carMaterial(world) {
-  const m = new THREE.MeshStandardMaterial({ roughness: .35, metalness: .15, side: THREE.DoubleSide });
-  m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTop: world.u.skyTop, uLow: world.u.skyLow, uNight: world.u.night, uSnow: world.u.snow });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float pt; flat varying float vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = pt;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying float vP; uniform vec3 uTop, uLow; uniform float uNight, uSnow;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nint pa = int(vP + .5); if (pa == 1) diffuseColor.rgb = vec3(.018, .022, .026); else if (pa == 2) diffuseColor.rgb = vec3(.016); else if (pa == 3) diffuseColor.rgb = vec3(.42, .43, .44); else if (pa == 4) diffuseColor.rgb = vec3(.85); else if (pa == 5) diffuseColor.rgb = vec3(.42, .012, .012);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pa == 1 ? .08 : pa == 2 ? .85 : roughness;')
-      .replace('#include <emissivemap_fragment>', `vec3 vd = normalize(vViewPosition), rw = (vec4(reflect(-vd, normal), 0.) * viewMatrix).xyz; float fre = pow(1. - abs(dot(vd, normal)), 3.);
-        if (pa < 2) totalEmissiveRadiance += mix(uLow * .35, mix(uLow, uTop, smoothstep(0., .6, rw.y)), smoothstep(-.05, .1, rw.y)) * (pa == 1 ? .16 + .6 * fre : .05 + .38 * fre);
-        float up = (vec4(normal, 0.) * viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .85, .9), uSnow * smoothstep(.55, .9, up));`);
-  };
-  return m;
-}
 export { NOISE };

@@ -106,3 +106,4 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
   #prompt { bottom: calc(30px + var(--b)); } #look-name { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#map .key.zip { margin-top: 4px; } #map .key.zip i { border-top-color: #1d6a3a; }
