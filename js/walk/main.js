@@ -123,7 +123,7 @@ function readHash() {
     startRoute(from, [...(h.get('via') || '').split(',').map(i => places.get(i)).filter(Boolean), to], true); play();
   } else if (at) { goTo(at.id); play(); }
 }
-function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; me.act = null; st.dist = st.third ? 2 : 0; $('view').focus({ preventScroll: true }); if (navigator.userActivation?.hasBeenActive) sound.start(); if (!keep('seen')) { keep('seen', 1); toast(zh() ? '按 V 切换第一 / 第三人称，按 H 看操作' : 'V changes the view, H shows all keys'); } }
+function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; me.act = null; st.dist = st.third ? 2 : 0; $('view').focus({ preventScroll: true }); if (navigator.userActivation?.hasBeenActive) sound.start(); if (!keep('seen')) { keep('seen', 1); toast(zh() ? '按 J 打开校园手册：参观路线和任务。按 H 看全部操作' : 'J opens the campus book: a tour and jobs to do. H shows all keys'); } }
 function central() { const d = new Date(), u = d.getUTCHours() + d.getUTCMinutes() / 60 + centralOffset(d); return (u + 24) % 24; }
 function setTime(h) { W.hour = h; sky.set(h); panel.sync(st.year ?? 1); }
 // one-click scenes: hour from the real sunrise or sunset of the date, weather, sometimes a season; the view turns to the sun for a sunset

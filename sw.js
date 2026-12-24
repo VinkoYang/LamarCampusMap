@@ -1,10 +1,10 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v4.3-2026-12-24';
+const VERSION = 'v5.0-2026-12-24';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js', 'js/pano.js', 'js/indoor.js',
-  'walk.html', 'css/walk.css', 'js/walk/main.js', 'js/walk/world.js', 'js/walk/weather.js', 'js/walk/skypanel.js', 'safety/js/weather.js', 'js/walk/buildings.js', 'js/walk/covered.js', 'js/walk/solid.js', 'js/walk/vehicles.js', 'js/walk/nature.js', 'js/walk/fixtures.js', 'js/walk/looks.js', 'js/walk/streets.js', 'js/walk/people.js', 'js/walk/props.js', 'js/walk/crowd.js', 'js/walk/traffic.js', 'js/walk/kit.js', 'js/walk/sound.js', 'js/walk/post.js', 'js/walk/chat.js', 'js/walk/bikes.js', 'js/walk/trees.js', 'js/walk/squirrel.js', 'js/walk/i18n.js',   // 3D data and three.js are cached on first visit
+  'walk.html', 'css/walk.css', 'js/walk/main.js', 'js/walk/world.js', 'js/walk/weather.js', 'js/walk/skypanel.js', 'safety/js/weather.js', 'js/walk/buildings.js', 'js/walk/covered.js', 'js/walk/solid.js', 'js/walk/vehicles.js', 'js/walk/nature.js', 'js/walk/fixtures.js', 'js/walk/looks.js', 'js/walk/streets.js', 'js/walk/people.js', 'js/walk/props.js', 'js/walk/crowd.js', 'js/walk/traffic.js', 'js/walk/kit.js', 'js/walk/sound.js', 'js/walk/post.js', 'js/walk/chat.js', 'js/walk/bikes.js', 'js/walk/trees.js', 'js/walk/squirrel.js', 'js/walk/i18n.js', 'js/walk/bridges.js', 'js/walk/planes.js', 'js/walk/fields.js', 'js/walk/campus.js', 'js/walk/halls.js', 'js/walk/rooms.js', 'js/walk/gladys.js', 'js/walk/guide.js', 'js/walk/quests.js', 'js/walk/game.js', 'js/walk/outfit.js', 'js/walk/hear.js', 'img/walk/lamar.webp',   // 3D data and three.js are cached on first visit
   'data/buildings.geojson', 'data/pois.geojson', 'data/graph.json', 'data/campus.geojson',
   'data/paths.geojson', 'data/content.json', 'data/directory.json', 'data/parking.json', 'data/panos.json', 'data/indoor/index.json', 'icons/icon-192.png',
 ];

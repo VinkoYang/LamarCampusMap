@@ -60,7 +60,7 @@ export class Game {
   // ── the official tour ──
   tour(i = TOUR.findIndex(id => !this.S.tour.includes(id))) { this.drop(true); this.touring = i < 0 ? 0 : i; this.arrived = false; this.tourGo(); }
   tourName(i) { const id = TOUR[i]; return this.spot[id] ? tx(this.spot[id].name) : this.places.get(id)?.name; }
-  tourGo() { const id = TOUR[this.touring], d = this.door(id); this.arrived = false; this.route(this.point(d.x, -d.z, this.tourName(this.touring))); this.show(); }
+  tourGo() { const id = TOUR[this.touring], d = this.door(id); this.arrived = false; this.route(this.places.get(id) || this.point(d.x, -d.z, this.tourName(this.touring))); this.led = true; this.show(); }
   tourNext() { if (this.touring >= TOUR.length - 1) { this.touring = -1; this.endRoute(); this.show(); return; } this.touring++; this.tourGo(); }
   tourAt() { const id = TOUR[this.touring]; this.arrived = true; this.endRoute(); this.sound.play.step?.(); if (!this.S.tour.includes(id)) { this.S.tour.push(id); this.add(15); this.keep(); if (this.S.tour.length === TOUR.length) this.banner(this.zh() ? '官方路线走完了' : 'Tour complete', '+15', this.zh() ? '11 站都去过了' : 'All 11 stops'); } this.show(); }
   // ── every frame ──
@@ -75,7 +75,7 @@ export class Game {
         if (a && d < 220 && !(s.hint && d > 26)) { const r = s.npc || s.in ? .8 : s.ev === 'photo' ? 1.6 : Math.min(4, s.r || 2.4), m = this.mark; m.visible = true; m.position.set(a.x, this.W.stand(a.x, a.z) + 1.5, a.z); m.scale.set(r, 3, r); m.material.uniforms.t.value = t; }
       } }
     if (inside) return; if (this.later) { this.later = false; if (this.job) this.way(); }
-    if (this.touring >= 0 && !this.arrived) { const d = this.door(TOUR[this.touring]); if (Math.hypot(d.x - P.x, d.z - P.z) < (this.spot[TOUR[this.touring]] ? 14 : 9)) this.tourAt(); }
+    if (this.touring >= 0 && !this.arrived) { const id = TOUR[this.touring], d = this.door(id), b = this.places.get(id)?.b, m = Math.min(Math.hypot(d.x - P.x, d.z - P.z), b ? this.W.edge(b, P.x, P.z) : 99); if (m < (b ? 7 : 16) || (this.led && !this.st.route && m < 40)) this.tourAt(); }
     if (++this.tick % 20 === 0) {
       for (const g of this.givers) { const d = Math.hypot(g.x - P.x, g.z - P.z), want = d < 70 && J?.q !== g.q; if (want && !g.c && !g.load) { g.load = true; this.person(g.q.id, g, g.q.look).then(c => { g.load = false; g.c = c; }); } else if (g.c && (!want || d > 95) && !g.c.talk) { g.c.p.dispose(); g.c = null; } }
       this.marks(P);
