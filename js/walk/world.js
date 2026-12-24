@@ -130,6 +130,12 @@ ${LAWN_GLSL}
     return null;
   }
   stand(x, z) { return Math.max(this.height(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
+  // underside of the lowest roof above height y: covered walks, porches and canopies; null under the open sky
+  lid(x, z, y) {
+    let h = null; for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && r.top - .4 > y && (h === null || r.top - .4 < h)) h = r.top - .4; }
+    for (const c of this.canopies || []) { if (c.y0 <= y || (h !== null && c.y0 >= h)) continue; const q = c.r, b = c.bb ||= [0, 1].flatMap(i => { const v = q.flat().filter((_, k) => k % 2 === i); return [Math.min(...v), Math.max(...v)]; }), Y = -z; if (x < b[0] || x > b[1] || Y < b[2] || Y > b[3]) continue; const f = c.f ||= q.flat(); let n = false; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) if ((f[i + 1] > Y) !== (f[j + 1] > Y) && x < (f[j] - f[i]) * (Y - f[i + 1]) / (f[j + 1] - f[i + 1]) + f[i]) n = !n; if (n) h = c.y0; }
+    return h;
+  }
   under(x, z, y) { for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && (y === undefined || y < r.top)) return r; } return null; }
   // the surface under your feet: the ground, or a footbridge if you are already up on it
   floor(x, z, y) {

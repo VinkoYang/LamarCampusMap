@@ -2,7 +2,7 @@
 // campus from there first, cut off at the glass so the walls of the building do not stand in the way, and then the room on top.
 import * as THREE from 'three';
 
-const KEYS = ['at', 'height', 'stand', 'floor', 'blocked', 'under', 'grassAt', 'roadAt', 'mover', 'placeTrees'], V = () => new THREE.Vector3(), a = V(), n = V(), d = V(), q = V(), pl = new THREE.Plane(), v4 = new THREE.Vector4(), S = V();
+const KEYS = ['at', 'height', 'stand', 'floor', 'blocked', 'under', 'grassAt', 'roadAt', 'mover', 'placeTrees', 'lid'], V = () => new THREE.Vector3(), a = V(), n = V(), d = V(), q = V(), pl = new THREE.Plane(), v4 = new THREE.Vector4(), S = V();
 // room → world: the point (x, z) of the room sits at (X, Y, Z) and the room is turned by yaw
 export const place = (x, z, X, Y, Z, yaw) => new THREE.Matrix4().makeRotationY(yaw).setPosition(X, Y, Z).multiply(new THREE.Matrix4().makeTranslation(-x, 0, -z));
 
