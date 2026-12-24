@@ -47,7 +47,7 @@ export class Sky extends Weather {
     this.sound.on = false; this.sound = { set() {}, thunder: m => this.onThunder?.(m) };       // js/walk/sound.js does the sound here
     const U = this.u, m = this.dome.material; Object.assign(U, { dusk: { value: 0 }, dayl: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) }, moonSun: { value: new THREE.Vector3(0, 1, 0) }, moonUp: { value: 0 }, eq: { value: new THREE.Matrix3() } });
     let f = m.fragmentShader; f = swap(f, 'void main(){', DUSK);
-    f = swap(f, 'k += glow * (pow(c, 6.)', `float az = dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)) * .5 + .5; vec3 bd = band(y, az); k = mix(k, bd, dusk * .94);
+    f = swap(f, 'k += glow * (pow(c, 6.)', `float az = clamp(dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)) * .5 + .5, 0., 1.); vec3 bd = band(y, az); k = mix(k, bd, dusk * .94);
   k += glow * pow(c, 700.) * 1.6 * dusk; { float dk = night * (1. - .9 * cover); if (dk > .01) { vec3 q = k; q = disc(v, q); k = mix(k, q, dk); } }
   k += glow * (pow(c, 6.)`);
     f = swap(f, 'vec2 sq = floor(v.xz / (v.y + .3) * 260.); k += step(.9972, h(sq)) * night * smoothstep(.05, .3, v.y) * (1. - cover) * .8;', 'if (night > .02 && v.y > 0.) k += heaven(v) * night * (1. - dusk) * smoothstep(.0, .28, v.y) * (1. - cover) * (1. - .45 * moonUp * max(0., dot(v, moon)));');

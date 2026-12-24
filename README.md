@@ -25,19 +25,21 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 
 在浏览器里走 Lamar 校园,第三人称(看着自己的角色)和第一人称随时切换。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
 
-- 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;H 操作说明;Esc 菜单。手机:左拇指走,右拇指看。
-- 能做的事:选 12 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;十种天气、连续的四季、一键晚霞。界面中英文切换。
+- 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;J 校园手册(参观路线、任务、收集);H 操作说明;Esc 菜单。手机:左拇指走,右拇指看。
+- 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;十种天气、连续的四季、一键晚霞。界面中英文切换。10 个任务、20 只藏起来的红雀;Setzer 中庭和 Boomtown 四间屋子可以进去;走近一群人能听到交谈(浏览器自带语音,可关)。
 - 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
 - 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|partly|high|overcast|fog|drizzle|rain|storm|snow|severe&season=spring|summer|autumn|winter`;`#xy=<东>,<北>,<朝向>` 从任意一点开始;`#scene=sunset|mist|storm|snow` 直接进一个场景。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
 - 画质:触屏设备自动用轻量版;`?low` / `?high` 强制;`?debug` 在控制台给 `dbg`。
 
 **哪些是测量的:** 地形、楼高、屋顶坡度、树的位置/高度/冠幅来自 USGS 激光雷达(TX Statewide D24;校园最北约 440 m 新版没覆盖,用 2016 年 Neches);地面颜色来自 2024-10-17 NAIP 航拍;楼的轮廓来自 OSM。Cardinal Village III–V 的内院 OSM 画成实心,按激光雷达挖开。92 个 OSM 没有的建筑体由激光雷达补出(多数在校外,没有名字)。其中 Science & Technology(20 号)靠校园地图标签命名,标签和楼中心差约 23 m。
 
-停车场范围、停着的车(2,339 辆)的位置和颜色来自同一张航拍,车位线按航拍里车的排列推算。
+停车场范围、停着的车(3,563 辆)的位置和颜色来自同一张航拍,车位线按航拍里车的排列推算。
 
 **哪些不是:** 外墙是对着照片用眼睛做的,不是测量;Gray Library(按翻新后的玻璃外墙)、Setzer、Cherry、Montagne、Reaud、Science & Technology 单独做过,其余按类型套。长椅、路灯、应急电话、车架、行人、行驶的车、校车和它的路线都是虚构的示意。第三版另外这些也是示意:停车牌、消防栓、旗杆的位置;Lamar 旗的样子;每棵树是常绿还是落叶;动物;人流和车流随时间变化的曲线(没有实测数据,也没有对照课表);ZIP 公交在校园里的走向和 7 站中的 6 站(7 路 South Park 到 Lamar 来自 lamar.edu 国际学生页,第一站来自 OSM);坡道、扶手和长廊柱距。龙卷风天气和警报声是演示,屏幕上有提示。月亮位置固定;太阳高度按校园经纬度计算。
 
-台阶级数按激光雷达高差推算(米):图书馆南门 6.16 / 5.75、北门 6.42 / 6.19,Reaud 5.71 / 5.40,Science & Technology 5.55 / 5.45 / 5.38。Setzer 的激光雷达早于改建,级数是按照片数的。长廊(45 段)的位置来自激光雷达。MLK 两座天桥的走向来自 OSM,高度和坡道是估的。14 个轮廓没有激光雷达高度,用的是默认值(其中有名字的是 Custodial Services 和 Human Resources Annex)。Keating Engineering(79)在激光雷达里没找到对应的楼。
+台阶级数按激光雷达高差推算(米):图书馆南门 6.16 / 5.75、北门 6.42 / 6.19,Reaud 5.71 / 5.40,Science & Technology 5.55 / 5.45 / 5.38。Setzer 的激光雷达早于改建,级数是按照片数的。长廊(45 段)的位置来自激光雷达。MLK 两座天桥的走向来自 OSM,高度和坡道是估的。2026-12-24 对照校方 26–27 年地图和 2024 航拍去掉了 Custodial Services、Human Resources Annex、5 个猜的轮廓和 2 个看台。
+
+第三版新增的示意内容:出入杆、花坛、垃圾桶、电线杆的位置;飞机航线;各楼熄灯时间;任务剧情和人物对话;室内房间尺寸和小镇屋内摆设;Reaud、食堂、Welcome Center、Setzer 照片没拍到的几面。半身像只是大致像。
 
 重新生成(原始数据约 330 MB,不进仓库):
 
@@ -52,10 +54,10 @@ python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif    
 
 注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。
 
-素材来源(都是 CC0):车模来自 Quaternius Cars Bundle(皮卡和面包车用其中的 SUV 在 Blender 里改,校车和 ZIP 公交自建);草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
+素材来源(都是 CC0):车模按美国常见车型自建,校车和 ZIP 公交也是自建;草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 
 
-文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(继承 `safety/js/weather.js`,改那个文件会同时影响这里)、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 10 MB)。
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(继承 `safety/js/weather.js`,改那个文件会同时影响这里)、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文、bridges 桥和高速、fields 球场、campus 标志牌灯光池塘、halls 校长楼食堂 Welcome Center、gladys 石油小镇、rooms 室内、planes 飞机、guide 介绍和 11 站、quests 任务内容、game 任务和手册、outfit 服装配饰、hear 旁听交谈)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 20 MB)。
 
 ## 文件
 
