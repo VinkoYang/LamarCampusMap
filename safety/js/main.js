@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { Weather, centralOffset, weatherName, LABELS } from './weather.js';
 import { WalkGraph, joinLegs } from '../../js/graph.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../../js/geo.js';
+import { Player, Crowd, savedLook, loadPeople } from './crowd.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +13,7 @@ const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
 const low = Q.has('low') || (touch && !Q.has('high'));
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
-const EYE = 1.68;
+const EYE = 1.68, VIEW_KEY = 'lamarSafety.view';
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
 let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${done / 10 * 100}%`; return v; });
@@ -25,8 +26,8 @@ async function photo(u, srgb, max) {
   t.anisotropy = max; t.needsUpdate = true; return t;
 }
 
-const st = { p: new THREE.Vector3(), yaw: 0, pitch: -.02, vy: 0, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, names: false };
-let R, scene, cam, W, sky, graph, places = new Map(), content;
+const st = { p: new THREE.Vector3(), yaw: 0, pitch: -.02, vy: 0, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, names: false, run: false, third: localStorage.getItem(VIEW_KEY) !== 'first', dist: 3.4 };
+let R, scene, cam, W, sky, graph, places = new Map(), content, me = null, crowd = null;
 
 async function boot() {
   if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -46,14 +47,24 @@ async function boot() {
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
-  sky = new Weather(scene, W, low, R); wxStart(); makeRoute(); makeMini(); fit(); addEventListener('resize', fit);
+  sky = new Weather(scene, W, low, R); wxStart(); makeRoute(); makeMini(); fit(); addEventListener('resize', () => { fit(); syncView(); });
   const n = central(); setTime(Q.fixed ? sky.hour : n > 7.2 && n < 17.2 ? n : 15); step(Promise.resolve(), 1);
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready');
   $('starts').innerHTML = STARTS.filter(s => places.has(s[0])).map(([id, l]) => `<button data-id="${id}"><span>${esc(l)}</span><span>Start here</span></button>`).join('');
   $('starts').onclick = e => { const b = e.target.closest('button'); if (b) { goTo(b.dataset.id); play(); } };
   goTo(STARTS[0][0]); st.gateYaw = st.yaw;
   readHash(); addEventListener('hashchange', readHash);
-  R.setAnimationLoop(frame);
+  R.setAnimationLoop(frame); syncView(); people();
+}
+// the player's person and the crowd load after the campus: the page works without them
+async function people() {
+  try {
+    const lib = await loadPeople('people/'), look = savedLook();
+    me = await Player.make(lib, look); scene.add(me.root); me.root.position.set(st.p.x, W.height(st.p.x, st.p.z), st.p.z); me.yaw = st.yaw + Math.PI;
+    $('me-name').textContent = `You: ${me.p.info.label}${look.id ? '' : ' (not chosen yet)'}`;
+    crowd = new Crowd(scene, W, graph, sky); crowd.px = st.p.x; crowd.pz = st.p.z;
+    await crowd.fill(lib, Q.has('crowd') ? +Q.get('crowd') : low ? 8 : 20, low ? 4 : 8, me.p.info.id);
+  } catch (e) { console.error(e); toast('People did not load: the campus works without them'); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points
   const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z)) L.push([W.edge(b, x, z), i, q]); });
@@ -107,7 +118,9 @@ function goTo(id) {
   const p = places.get(id); if (!p) return; const s = standNear(p);
   st.p.set(s.x, W.height(s.x, s.z), s.z); st.yaw = s.yaw; st.pitch = .06; st.y = undefined; if (st.fly) toggleFly(); st.p.set(s.x, W.height(s.x, s.z), s.z); st.pitch = .06; W.placeTrees(s.x, s.z, true);
 }
-function toggleFly() { st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); } }
+function toggleFly() { st.fly = !st.fly; syncView(); $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); } }
+function syncView() { $('b-view').setAttribute('aria-pressed', st.third); $('b-view').querySelector('span').textContent = (st.third ? '3rd' : '1st') + (innerWidth > 760 ? ' person' : ''); }
+function toggleView() { st.third = !st.third; localStorage.setItem(VIEW_KEY, st.third ? 'third' : 'first'); syncView(); }
 function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = 2; r < 120; r += 2) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0;
 function move(dt) {
@@ -115,9 +128,9 @@ function move(dt) {
   st.yaw += (K('ArrowLeft') - K('ArrowRight')) * 1.7 * dt;
   const mag = Math.hypot(f, s); if (mag > 1) { f /= mag; s /= mag; }
   if (mag > .1 && st.auto) { st.auto = false; syncTrip(); }
-  const run = K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97;
+  const run = st.run = !!(K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97);
   if (st.auto && st.route) { autoWalk(dt); return; }
-  const v = st.fly ? (run ? 110 : 45) : run ? 7.5 : 3.1, dx = (-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v * dt, dz = (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v * dt;
+  const v = st.fly ? (run ? 110 : 45) : pace0(run), dx = (-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v * dt, dz = (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v * dt;
   if (st.fly) {
     st.alt = Math.min(420, Math.max(22, st.alt + (K('Space', 'KeyR') - K('KeyC')) * 45 * dt));
     const m = W.half - 60; st.p.x = Math.min(m, Math.max(-m, st.p.x + dx)); st.p.z = Math.min(m, Math.max(-m, st.p.z + dz));
@@ -127,8 +140,10 @@ function move(dt) {
     st.bob += Math.hypot(dx, dz);
   }
 }
+// walking speed is the speed the person's walk (or run) clip was made at, so the feet do not slide
+function pace0(run) { return run ? me?.run ?? 2.8 : me?.walk ?? 1.2; }
 function autoWalk(dt) {
-  const r = st.route; r.s = Math.min(r.length, r.s + 4.2 * dt); st.bob += 4.2 * dt;
+  const r = st.route, v = pace0(st.run); r.s = Math.min(r.length, r.s + v * dt); st.bob += v * dt;
   const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 9)));
   st.p.x = x; st.p.z = z;
   if (Math.hypot(ax - x, az - z) > 2 && !drag) { const y = Math.atan2(x - ax, z - az), d = ((y - st.yaw + Math.PI * 3) % (2 * Math.PI)) - Math.PI; st.yaw += d * Math.min(1, dt * 2.2); st.pitch *= 1 - Math.min(1, dt); }
@@ -236,7 +251,7 @@ addEventListener('keydown', e => {
   if (e.target !== view && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter')) return;
   st.keys.add(e.code); if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
   if (body.classList.contains('photo') && ['Escape', 'KeyP'].includes(e.code)) { body.classList.remove('photo'); return; }
-  ({ KeyE: () => $('card').hidden ? card(seen) : closeCard(), KeyF: toggleFly, KeyT: () => $('b-sky').click(), KeyP: snap, Escape: () => { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); }, KeyG: endRoute, Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
+  ({ KeyE: () => $('card').hidden ? card(seen) : closeCard(), KeyF: toggleFly, KeyV: toggleView, KeyT: () => $('b-sky').click(), KeyP: snap, Escape: () => { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); }, KeyG: endRoute, Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
 });
 addEventListener('keyup', e => st.keys.delete(e.code)); addEventListener('blur', () => st.keys.clear());
 const turn = (dx, dy, k) => { st.yaw -= dx * k; st.pitch = Math.min(1.35, Math.max(-1.45, st.pitch - dy * k)); };
@@ -253,9 +268,9 @@ view.addEventListener('pointermove', e => {
 });
 const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0, 0]; $('stick').style.display = 'none'; } if (e.pointerId === lookId) { if (e.type === 'pointerup' && drag.m < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== view) view.requestPointerLock?.()?.catch?.(() => {}); lookId = null; drag = null; view.classList.remove('held'); } };
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-view.addEventListener('wheel', e => { if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * (1 + e.deltaY * .0008))); }, { passive: true });
+view.addEventListener('wheel', e => { const k = 1 + e.deltaY * .0008; if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * k)); else if (st.third) st.dist = Math.min(9, Math.max(1.6, st.dist * k)); }, { passive: true });
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
-$('b-fly').onclick = toggleFly;
+$('b-fly').onclick = toggleFly; $('b-view').onclick = toggleView;
 $('b-sky').onclick = () => { const h = $('sky').hidden = !$('sky').hidden; $('b-sky').setAttribute('aria-pressed', !h); };
 $('hour').oninput = e => setTime(+e.target.value); $('now').onclick = () => setTime(central());
 document.querySelector('.wx').onclick = e => { const w = e.target.closest('button')?.dataset.w; if (w) { sky.to(w, 6); wxSync(); } };
@@ -265,17 +280,31 @@ $('b-photo').onclick = snap;
 function save() { shot = false; view.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Photo saved to your downloads'); }, 'image/jpeg', .93); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 
+// ── third person: the camera sits behind the person and comes closer when a wall or the ground is in the way ──
+function chase() {
+  st.pitch = Math.min(.7, Math.max(-.9, st.pitch)); const p = st.pitch - .2;    // looking a little down on the person, feet in view
+  const fx = -Math.sin(st.yaw) * Math.cos(p), fy = Math.sin(p), fz = -Math.cos(st.yaw) * Math.cos(p);
+  const ox = st.p.x, oy = st.y + .1, oz = st.p.z; let d = .4;
+  for (; d < st.dist; d += .2) { const x = ox - fx * d, y = oy - fy * d, z = oz - fz * d, b = W.at(x, z, .25); if (b && !b.open && y < b.g + b.top + .5 || y < W.height(x, z) + .25) break; }
+  d = Math.max(.4, d - .3); st.cd = st.cd === undefined || d < st.cd ? d : st.cd + (d - st.cd) * .08;   // pull in at once, ease back out
+  const x = ox - fx * st.cd, z = oz - fz * st.cd, y = Math.max(oy - fy * st.cd, W.height(x, z) + .3);
+  cam.position.set(x, y, z); cam.rotation.set(p, st.yaw, 0);
+}
+
 // ── frame ──
 let last = 0, tick = 0;
 function frame(t) {
   t /= 1000; const real = last ? t - last : .016, dt = Math.min(.05, real); last = t; tick++;
   if (st.playing) { move(dt); pace(real); } else st.yaw = st.gateYaw + Math.sin(t * .12) * .16;
-  const gy = W.height(st.p.x, st.p.z), y = st.fly ? gy + st.alt : gy + EYE + Math.sin(st.bob * 3.6) * .018;
+  const gy = W.height(st.p.x, st.p.z), third = st.third && !st.fly && me, y = st.fly ? gy + st.alt : gy + EYE + (third ? 0 : Math.sin(st.bob * 3.6) * .018);
   st.y = st.y === undefined || Math.abs(st.y - y) < .3 && !st.fly ? y : st.y + (y - st.y) * Math.min(1, dt * 5);
-  cam.position.set(st.p.x, st.y, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); cam.updateMatrixWorld();
+  if (third) chase(); else { cam.position.set(st.p.x, st.y, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); }
+  cam.updateMatrixWorld();
+  if (me) { me.root.visible = !!third; me.update(dt, st.p.x, gy, st.p.z, st.run); }
+  if (crowd) crowd.update(dt, st.p.x, st.p.z, -Math.sin(st.yaw), -Math.cos(st.yaw), cam);
   W.placeTrees(st.p.x, st.p.z); sky.update(t, cam.position, cam);
   R.render(scene, cam); if (shot) save();
   if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, goTo, setTime, places, frame };
+if (Q.has('debug')) window.dbg = { st, get me() { return me; }, get crowd() { return crowd; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, goTo, setTime, places, frame };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="../index.html" style="color:var(--red)">Open the 2D map</a>`; });

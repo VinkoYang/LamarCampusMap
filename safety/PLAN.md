@@ -28,12 +28,12 @@
 12. [ ] 季节和日期按 Beaumont
 
 ### 2. 人物
-13. [ ] Rocketbox 原始模型 → GLB(Blender,C02 或本机),选 10–20 个学生/教师
-14. [ ] 骨骼动画:走、跑、站、蹲(低姿穿烟)、举手
-15. [ ] 第一/第三人称控制器
-16. [ ] 自定义 avatar:体型、头、肤色、发色、衣服颜色,存本机
+13. [x] Rocketbox 原始模型 → GLB(Blender,C02 或本机),选 10–20 个学生/教师(分支 avatars:16 个,见 `tools/people/README.md`)
+14. [x] 骨骼动画:走、跑、站、蹲(低姿穿烟)、举手(16 个动作,`people.js` 的 `MOVES`;举手用 wave)
+15. [x] 第一/第三人称控制器(`V` 切换,默认第三人称,存 `localStorage['lamarSafety.view']`)
+16. [x] 自定义 avatar:体型、头、肤色、发色、衣服颜色,存本机(`avatar.html`;体型靠选人,不能单独调)
 17. [ ] 可选:导入 VRM
-18. [ ] NPC 人群:沿路网走,疏散时按出口和人流移动
+18. [ ] NPC 人群:沿路网走,疏散时按出口和人流移动(沿路网走做了;疏散没做)
 
 ### 3. 室内
 19. [ ] Cherry 楼层(用 C02 的室内平面):墙、门、楼梯、出口、教室、实验室
@@ -71,6 +71,15 @@
 - 测试:无头 Chrome(Playwright,`channel='chrome'`,`--use-angle=d3d11`)能用 GPU 渲染;截图脚本在会话 scratchpad,没进仓库。
 - 已知不足:雨滴穿过树冠(只挡楼顶);夜里暴雨很黑,只能靠闪电看清;漏斗云在地面视角常被树挡,在 SW 方向(方位 225°)约 3 km;没做云影;声音没有按室内外区分。
 
+## 现状(2026-12-23 人物接进场景后)
+
+- avatars 分支(a5930e7)已合并进 safety-3d。人物代码 `safety/js/people.js`(avatars 分支原样),场景里的用法在新文件 `safety/js/crowd.js`:`Player`(玩家)、`Crowd`(人群)。`index.html` 的 importmap 加了 `three/addons/`。
+- 玩家:外观读 `localStorage['lamarSafety.avatar']`;没选过就用第一个 Student,开场页显示"You: … (not chosen yet)",有链接去 `avatar.html`(那边加了回来的链接)。走路速度 = `person.speed('walk')`,Shift / 摇杆推满 = `person.speed('run')`,"Walk for me" 也用这两个速度(原来是 3.1 / 7.5 / 4.2 m/s,现在约 1.0 / 2.9)。动画按实际位移选 idle / walk / run,timeScale 按实际速度 ÷ clip 速度(0.55–1.25),人朝移动方向转。
+- 第三人称镜头:在人身后 3.4 m(滚轮 1.6–9 m),比视线低头 0.2 rad;碰到楼或地面就拉近,拉近立刻、退回慢。飞行模式和第一人称下人隐藏。
+- 人群:桌面 20 人、手机 8 人(`?crowd=N` 可改),从 8 / 4 个模型里随机挑(只用 Student 和 Faculty,不用消防、警察、泳装),衣服色相随机。沿 `graph.json` 的边从节点走到节点,不走车道(kind 2)和穿楼的边;靠路一侧偏 0.5–1.1 m,两向错开;路口偶尔停 3–9 s(站、看、看手机、咳嗽)。下雨/冰雹改 hurry,风 > 16 m/s(severe)改 run。离玩家 > 140 m 就挪到 60–125 m 外、尽量在身后。玩家挡在前方 1.6 m 内会停下等。45 m 外且不在画面里的不更新骨骼。
+- 测试(无头 Chrome):玩家走 1.01 m/s(这个人的 clip 速度 1.012)、跑 2.88;雨天 14 人全部 hurry;桌面 1280×760 帧时间中位数 0.7 ms → 3.6 ms(0 人 vs 20 人,只看相对值);手机尺寸 390×844 截图看过。
+- 已知不足:NPC 互相穿过、穿过玩家(只会停下等);NPC 不避树;路网没画的空地上没人;玩家下雨不打伞(没有道具);人物不受闪电闪光提亮;真机性能没测。
+
 ## 天气实现要点(读 Emory `src/sky/*.ts` 学到的做法,按这个思路自己写)
 
 - 状态表:每种天气一行纯数字(云量 cover、昏暗 dark、云底高 base、雾 fog、雨 rain、冰雹 hail、风速 wind m/s、阵风 gust、闪电 strokes/分钟、绿色调 green、漏斗云 funnel、碎片 debris)。两个状态之间逐项线性插值;雾按对数插值(看起来均匀);雨、冰雹、闪电等云合拢后才开始,云散前先停。`to(name, 秒)` 给场景脚本用。
@@ -91,3 +100,4 @@
 - 2026-12-23 修好 safety/ 的资源路径(importmap、data、graph/geo、返回链接),页面能跑。
 - 2026-12-23 写 `js/weather.js` 替换旧 sky:状态表和过渡、云、雨和溅点、冰雹、碎片、湿地面和积水涟漪、风吹树、闪电和雷声、雾、severe(绿灰天、漏斗云示意)、合成环境声;面板加到七档 + 声音开关。七种天气、夜间、闪电、过渡都用无头 Chrome 截图看过。清单 1、3–11 打勾。
 - 2026-12-23 用户同意后 push:safety-3d 合并 main(室内导航)后推到 origin/safety-3d 和 origin/main;在线版 https://vinkoyang.github.io/LamarCampusMap/safety/ ,手机尺寸截图看过。
+- 2026-12-23 合并 avatars;玩家人物(第三人称、速度跟 clip)和沿路网走的人群接进 `safety/`,见上面"人物接进场景后"。

@@ -28,6 +28,7 @@
   .go { margin-top: 26px; display: flex; gap: 8px; }
   .go button { flex: 1; padding: 13px; font: 700 15px inherit; border-radius: 3px; cursor: pointer; border: 0; background: var(--red); color: #fff; }
   .go button.sec { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .back { margin: 14px 0 0; } .back a { color: var(--red); font-weight: 700; }
   .src { font-size: 12px; color: #7a726b; margin-top: 22px; }
   #status { position: fixed; left: 16px; bottom: 14px; font-size: 13px; color: #5b544f; }
   @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 46dvh 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
@@ -48,6 +49,7 @@
   <div class="row"><span>Muted</span><span>Vivid</span></div>
   <h2>Try a movement</h2><div class="moves" id="moves"></div>
   <div class="go"><button id="save">Use this person</button><button class="sec" id="reset">Reset</button></div>
+  <p class="back"><a href="./">Walk the campus with this person</a></p>
   <p class="src">People: Microsoft Rocketbox Avatar Library (MIT), converted for this page. Colours are changed in the browser.</p>
 </aside>
 <div id="status">Loading…</div>

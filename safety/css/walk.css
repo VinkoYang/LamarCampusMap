@@ -72,9 +72,10 @@ kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius:
 #starts button:first-child { background: var(--red); color: #fff; } #starts button:hover { background: var(--ink); color: #fff; }
 .load { height: 6px; background: var(--line); } .load i { display: block; height: 100%; width: 0; background: var(--red); transition: width .25s; }
 body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load-text { margin-top: 8px; color: var(--mute); }
+.me { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin: 0 0 10px; font-size: 14px; } .me a { color: var(--red); font-weight: 700; } .me span { color: var(--mute); } .loading .me { display: none; }
 .src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
 #gate.off { opacity: 0; pointer-events: none; }
-body.linked #gate { transition: none; } body.linked :is(#starts, .keys, .src) { display: none; }
+body.linked #gate { transition: none; } body.linked :is(#starts, .keys, .src, .me) { display: none; }
 body.gate #bar, body.gate #tools, body.gate #mini, body.gate #compass, body.gate #look, body.photo > :not(#view):not(#toast) { visibility: hidden; }
 
 @media (pointer: coarse) { kbd, .desk { display: none; } .touch { display: block; } }

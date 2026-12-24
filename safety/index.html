@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/walk.css">
-  <script type="importmap">{ "imports": { "three": "../js/vendor/three.module.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "../js/vendor/three.module.js", "three/addons/": "../js/vendor/addons/" } }</script>
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="3D view of the campus"></canvas>
@@ -28,6 +28,7 @@
 
 <aside id="tools" aria-label="View controls">
   <button id="b-names" aria-pressed="false"><kbd>N</kbd><span>Names</span></button>
+  <button id="b-view" aria-pressed="true"><kbd>V</kbd><span>3rd person</span></button>
   <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span>Fly</span></button>
   <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span>Time</span></button>
   <button id="b-photo"><kbd>P</kbd><span>Photo</span></button>
@@ -60,9 +61,10 @@
     <h1>Lamar campus<br>in 3D</h1>
     <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run, drag or click to look, <kbd>E</kbd> about a building</p>
     <p class="keys touch">Left thumb walks, right thumb looks around</p>
+    <p class="me"><a href="avatar.html">Choose your person</a> <span id="me-name"></span></p>
     <div id="starts"></div>
     <div class="load"><i id="load-bar"></i></div><p id="load-text">Loading the campus…</p>
-    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour: USDA aerial photo, October 2024. Outlines and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Wall colours and windows are illustrative.</p>
+    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour: USDA aerial photo, October 2024. Outlines and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Wall colours and windows are illustrative. People: Microsoft Rocketbox Avatar Library (MIT).</p>
   </div>
 </section>
 <noscript>This page needs JavaScript. The 2D map is at ../index.html.</noscript>
