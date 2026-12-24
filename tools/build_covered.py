@@ -60,6 +60,7 @@ def main(core):
         c = (v[0], v[1]) if k == 'round' else ((v[0] + v[2]) / 2, (v[1] + v[3]) / 2); m = (np.hypot(T[:, 0] - c[0], T[:, 1] - c[1]) < (v[2] if k == 'round' else 5)); g = base(*c, 9); h = T[m, 2] - g; h = h[(h > 2.2) & (h < 5.4)]
         if len(h) < 8: print('no shelter', v); continue
         sh.append({'k': k, 'v': v, 'z': round(g + float(np.median(h)), 2)}); print('shelter', v, round(float(np.median(h)), 2))
+    out = [w for w in out if w['a'] != [-18.0, 203.91]]      # gone since the survey: the round Mary Gray Plaza is open to the sky
     (ROOT / 'data/walk/covered.json').write_text(json.dumps({'walks': out, 'shelters': sh}, separators=(',', ':')), encoding='utf-8')
 
 

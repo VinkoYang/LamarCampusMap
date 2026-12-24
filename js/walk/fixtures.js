@@ -29,10 +29,10 @@ export class Fixtures {
     this.hydrants = []; if (kit) { for (const q of this.lamps) { if (this.hydrants.some(h => Math.hypot(h.x - q.x, h.z - q.z) < 135)) continue; for (const e of [9, -9, 13, -13, 17]) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), x = q.x + c * e + s * .3, z = q.z - s * e + c * .3; if (clear(x, z, .7) && world.grassAt(x, z)) { this.hydrants.push({ x, z, yaw: q.yaw }); sol.round(x, z, .17).h = .8; break; } } } inst(kit.hydrant, this.hydrants, new THREE.MeshStandardMaterial({ map: kit.paint, roughness: .55, color: 0xffffff })); }
     this.flags(clear);
   }
-  // ── three flagpoles by the Setzer plaza ──
+  // ── three flagpoles where OpenStreetMap has them, at the north end ──
   flags(clear) {
-    const W = this.w, u = W.u; let best = null; for (let x = -75; x < 30; x += 3) for (let z = -335; z < -270; z += 3) { if (![-4.5, 0, 4.5].every(o => W.grassAt(x + o, z) && clear(x + o, z, 1.6))) continue; let tree = 99; for (let i = 0; i < W.nt; i++) { const d = Math.min(...[-4.5, 0, 4.5].map(o => Math.hypot(W.trees[5 * i] - x - o, W.trees[5 * i + 2] - z))) - W.trees[5 * i + 4]; if (d < tree) tree = d; } const k = Math.min(tree, 5) - Math.hypot(x + 22, z + 325) * .07; if (!best || k > best[0]) best = [k, x, z, tree]; } if (!best) return; this.best = best;
-    const H = 10.6, names = ['us', 'texas', 'lamar'], k = new Kit(); this.poles = names.map((n, i) => ({ x: best[1] + (i - 1) * 4.5, z: best[2], n })); const yMax = Math.max(...this.poles.map(p => W.height(p.x, p.z)));
+    const W = this.w, u = W.u; const best = this.best = [0, -297, -781];
+    const H = 10.6, names = ['texas', 'us', 'lamar'], k = new Kit(); this.poles = names.map((n, i) => ({ x: best[1] + (i - 1) * 4, z: best[2], n })); const yMax = Math.max(...this.poles.map(p => W.height(p.x, p.z)));
     const ring = new Kit().cyl(0, -.3, 0, 1, 1, .42, '#b9b4a8', 0, 28); for (const p of this.poles) { const y = W.height(p.x, p.z), top = yMax + H; p.y = y; p.top = top; k.cyl(p.x, y - .2, p.z, .30, .24, .42, '#a9a59a', 0, 14).cyl(p.x, y, p.z, .075, .040, top - y, '#c9ccce', 0, 12).ball(p.x, top + .07, p.z, .085, '#d8b65a').tube([p.x + .06, top - .1, p.z + .06], [p.x + .10, y + 1.2, p.z + .08], .006, '#e8e6df', 3).box(p.x + .09, y + 1.25, p.z + .07, .03, .16, .04, '#8b8f92'); W.solid.round(p.x, p.z, .16); }
     const m = new THREE.Mesh(k.geometry(), this.mat); m.castShadow = m.receiveShadow = true; this.group.add(m);
     const L = 2.74, B = 1.52, g = new THREE.PlaneGeometry(L, B, 26, 8).translate(L / 2, -B / 2, 0); this.cloth = []; for (const p of this.poles) {

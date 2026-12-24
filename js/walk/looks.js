@@ -11,7 +11,7 @@ export const LOOKS = {
   'setzer-student-center': { wall: '#a45b43', trim: stone, cap: stone, type: T.BLANK, storey: 5, bay: 4.3, win: .7, edges: { 5: { skip: 1 }, 6: { skip: 1 }, 9: { type: T.TALL }, 10: { type: T.TALL }, 12: { type: T.TALL }, 13: { type: T.TALL }, 16: { type: T.TALL } } },
   'barnes-noble-at-lamar-university': { custom: 1, wall: '#a45b43', trim: stone, cap: '#4a4c4e' },
   'montagne-center': { custom: 1, wall: white, trim: '#b3142b', cap: white },
-  'wayne-a-reaud-building': { wall: dark, trim: stone, cap: stone, type: T.WINDOWS, bay: 4.2, win: .27, storey: 4.7, base: 1.1 },
+  'wayne-a-reaud-building': { custom: 1, wall: dark, trim: stone, cap: stone, type: T.WINDOWS, bay: 4.2, win: .27, storey: 4.7, base: 1.1 },
   'dade-phelan-building': { wall: '#a15a42', trim: stone, cap: stone, type: T.TALL, bay: 5, storey: 4.6, win: .7 },
   'science-technology-building': { custom: 1, wall: '#9f5842', trim: steel, cap: '#8d9194' },
   'plummer': { wall: white, trim: white, cap: white, type: T.FRETS, bay: 1.7, storey: 2.45, win: .5, smooth: 1, hole: [202.5, 245.5, 8.6], eave: 1.6 },
@@ -26,25 +26,27 @@ export const LOOKS = {
   'james-m-jimmy-simmons-music-building': { ...mid, bay: 6 }, 'communication': { ...mid, bay: 5 }, 'speech-and-hearing': { ...mid, wall: '#a56245', bay: 5 },
   'sheila-umphrey-recreational-sports-center': { wall: '#9d4e35', trim: stone, cap: '#5f8a93', type: T.WINDOWS, bay: 6, win: .38, storey: 5 },
   'gentry-hall-cardinal-village-i': village, 'morris-hall-cardinal-village-ii': village, 'combs-hall-cardinal-village-iii': village, 'campbell-hall-cardinal-village-iv': village, 'monroe-hall-cardinal-village-v': village,
-  'brooks-shivers-dining-hall': { ...village, type: T.TALL, bay: 4.6, storey: 4.6, win: .7 },
+  'brooks-shivers-dining-hall': { custom: 1, ...village, type: T.TALL, bay: 4.6, storey: 4.6, win: .7 },
   'john-gray-center-a': { ...mid, wall: '#9b7a5d', type: T.WINDOWS, win: .4, storey: 3.4 }, 'john-gray-center-b': { ...mid, wall: '#9b7a5d', type: T.WINDOWS, win: .4, storey: 3.4 },
-  'nancy-and-ken-evans-welcome-center': { wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
+  'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
+import { halls } from './halls.js';
 const HOUSE = ['#d9d4c8', '#c9c2b2', '#b9b4a8', '#e2ded4', '#a9a79c', '#a8694c'];
 export const lookOf = (b, seed) => LOOKS[b.id] || (b.id ? { ...mid, bay: 4.4 } : { wall: HOUSE[Math.floor(seed * HOUSE.length)], trim: '#e6e2d8', cap: '#d8d3c8', type: T.WINDOWS, bay: 3.6, win: .26, storey: 3, smooth: 1 });
 
 // Parts that a plain outline cannot give. K comes from buildings.js; x = east, y = north, heights in metres above sea.
 export function landmarks(K, by) {
+  halls(K, by);
   const { prism, wall, lid, face, sign, gable, box, poly } = K, S = '#e6dfd0', W = '#efece4', DK = '#3d4245', G = '#8f9598';
   const col = (x, y, r, y0, y1, c, n = 14) => prism(poly(x, y, r, n), y0, y1, { wall: c, type: 3, smooth: 1, cap: c });
   { // ── Gray Library after the 2024-26 renovation: brick towers, glass between them ──
-    const b = by['mary-john-gray-library'], g = b.g, B = '#ab5a3f', H = 34.3, tw = { wall: B, type: 3, cap: B }, cw = { wall: '#a5553b', trim: '#6c7174', type: 7, bay: 8.4, storey: 4.15, win: .5, cap: '#c9c9c4' };
+    const b = by['mary-john-gray-library'], g = b.g, B = '#ab5a3f', H = 34.3, tw = { wall: B, type: 3, cap: B }, cw = { wall: '#a5553b', trim: '#6c7174', type: 7, bay: 8.4, storey: 4.15, win: .5, cap: '#c9c9c4', use: 2 };
     prism(box(-85.6, 183.4, -43, 219.6), g, g + H - 1.6, cw);
     prism(box(-86.4, 182.6, -42.2, 220.4), g + H - 1.6, g + H - .5, { wall: '#85898b', type: 3, smooth: 1, cap: '#a3a6a4' });
     for (const [x0, y0, x1, y1, h] of [[-88, 216.5, -81.4, 222.8, 36.2], [-48.2, 216.5, -41.6, 222.8, 36.2], [-88, 180.2, -81.4, 186.5, 36.2], [-48.2, 180.2, -41.6, 186.5, 36.2],
       [-96.8, 212.6, -85, 218.4, 31.6], [-96.8, 184.4, -85, 190, 31.6], [-44, 212.6, -38.6, 218.2, 31.6], [-44, 185.6, -38.6, 190.6, 31.6]]) prism(box(x0, y0, x1, y1), g - .5, g + h, tw);
-    const lob = { wall: '#34393c', trim: '#777d80', type: 2, bay: 1.9, storey: 2.6, win: .5, cap: G }, can = { wall: '#8b9194', type: 3, smooth: 1, cap: '#a5aaac' };
+    const lob = { use: 2, wall: '#34393c', trim: '#777d80', type: 2, bay: 1.9, storey: 2.6, win: .5, cap: G }, can = { wall: '#8b9194', type: 3, smooth: 1, cap: '#a5aaac' };
     prism(box(-81.4, 219.6, -48.2, 224), g - .3, g + 5, lob); prism(box(-83.5, 219.8, -46, 228.2), g + 5, g + 5.7, can, 1);
     prism(box(-81.4, 179.3, -48.2, 183.4), g - .3, g + 5, lob); prism(box(-83.5, 175.2, -46, 183.2), g + 5, g + 5.7, can, 1);
     prism(box(-43, 190.6, -36.4, 212.6), g - .3, g + 6.4, lob); prism(box(-42.6, 188.4, -30.6, 214.6), g + 6.4, g + 7.2, can, 1);
@@ -59,18 +61,24 @@ export function landmarks(K, by) {
     prism([...E, ...A, ...C, ...D], g - .5, g + 4.6, { ...br, edges: { 1: { type: 10, bay: L / 5, storey: 4.6, win: .74 }, 0: { type: 10, bay: 4.4, storey: 4.6, win: .7 } } });
     prism(F.box(-.5, L + .5, -.5, .45), g + 4.6, g + 5.15, { wall: S, type: 3, smooth: 1, cap: S });
     prism(F.box(1.6, L - 1.6, -10, -3), g + 5, g + 10.2, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 2.6, win: .5, cap: DK });
-    for (const u of [.9, L * .27, L * .5, L * .73, L - .9]) prism(F.box(u - .5, u + .5, -1.1, -.1), g + 5.1, g + 10, { wall: W, type: 3, smooth: 1, cap: W });
+    // a loggia of round columns between square piers, on a brick band with wall lamps
+    for (const u of [.75, L - .75]) prism(F.box(u - .7, u + .7, -1.5, -.05), g + 5.1, g + 10, { wall: W, type: 3, smooth: 1, cap: W });
+    for (const u of [L * .2, L * .36, L * .64, L * .8]) { const [x, y] = F.at(u, -.75); col(x, y, .46, g + 5.1, g + 9.7, W, 18); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 9.6, g + 10, { wall: W, type: 3, smooth: 1, cap: W }); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 5.1, g + 5.35, { wall: W, type: 3, smooth: 1, cap: W }); }
     for (const u of [.6, L - 1.4]) prism(F.box(u, u + .8, -11, -1), g + 5, g + 10, { wall: '#a45b43', type: 3, cap: S });
-    prism(F.box(-.2, L + .2, -11, .2), g + 10, g + 10.7, { wall: W, type: 3, smooth: 1, cap: W });
+    prism(F.box(-.2, L + .2, -11, .2), g + 10, g + 11, { wall: W, type: 3, smooth: 1, cap: W });
+    // ground floor: a white stone portal round the doors
+    prism(F.box(L * .22, L * .78, -.1, .5), g + 3.55, g + 4.35, { wall: W, type: 3, smooth: 1, cap: W }); for (const u of [.22, .34, .66, .78]) prism(F.box(L * u - .45, L * u + .45, -.1, .5), g - .3, g + 3.6, { wall: W, type: 3, smooth: 1, cap: W });
+    prism(F.box(L * .35, L * .65, .02, .16), g + .1, g + 3.5, { use: 2, wall: '#30363a', trim: '#b98d58', type: 2, bay: 1.3, storey: 2.5, win: .5, cap: DK });
     prism(F.box(-3.6, L + 3.6, -14, 3.8), g + 11, g + 11.55, { wall: '#3c4044', type: 3, smooth: 1, cap: '#6b6f72' }, 1);
     for (let u = -3; u < L + 3.4; u += 1.5) prism(F.box(u, u + .22, -13.6, 3.4), g + 10.7, g + 11, { wall: '#55504a', type: 3, smooth: 1, cap: '#55504a' }, 1);
     for (let u = .4; u < L; u += .16) prism(F.box(u, u + .02, .16, .18), g + 5.1, g + 6.1, { wall: '#777', type: 3, smooth: 1, cap: '#777' });
     prism(F.box(.2, L - .2, .14, .2), g + 6.1, g + 6.18, { wall: '#777', type: 3, smooth: 1, cap: '#777' });
-    prism(F.box(L * .3, L * .7, 0, 1.6), g + 3.6, g + 3.85, { wall: DK, type: 3, smooth: 1, cap: DK }, 1);
-    sign('SETZER STUDENT CENTER', F.at(L * .28, .5), F.at(L * .72, .5), g + 4.66, .42, '#3a3a38');
+    sign('SETZER STUDENT CENTER', F.at(L * .28, .52), F.at(L * .72, .52), g + 3.74, .42, '#3a3a38');
     // the curve between the pavilion and the south corner
     const P = [-57.6, 325.7], Q = [-44.6, 345.4], M = [-47.6, 333.2], pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, s = 1 - t; pts.push(s * s * P[0] + 2 * s * t * M[0] + t * t * Q[0], s * s * P[1] + 2 * s * t * M[1] + t * t * Q[1]); }
-    prism([...pts, -52, 351], g - .5, g + 7.6, { wall: '#a45b43', trim: S, type: 10, bay: 2.55, storey: 7.4, win: .72, cap: S, run: 1 });
+    prism([...pts, -52, 351], g - .5, g + 7.8, { wall: '#a45b43', trim: S, type: 3, cap: S }); prism([...pts, -52, 351], g + 7.8, g + 8.05, { wall: S, type: 3, smooth: 1, cap: S });
+    // each bay: a deep white frame, louvres above, a door or window below
+    for (let i = 0; i < 8; i++) { const at = t => { t = Math.max(0, Math.min(.9999, t)) * 10; const k = t | 0, f = t - k; return [pts[2 * k] + (pts[2 * k + 2] - pts[2 * k]) * f, pts[2 * k + 1] + (pts[2 * k + 3] - pts[2 * k + 1]) * f]; }, f = face(at((i + .1) / 8), at((i + .9) / 8)), l = f.len, w = { wall: W, type: 3, smooth: 1, cap: W }; for (const u of [0, l - .32]) prism(f.box(u, u + .32, -.2, .85), g - .3, g + 5.5, w); prism(f.box(-.05, l + .05, -.2, .95), g + 5.3, g + 5.75, w); prism(f.box(.3, l - .3, -.2, .7), g + 2.75, g + 3.1, w); prism(f.box(.32, l - .32, -.1, .18), g + .05, g + 2.8, { use: 2, wall: '#30363a', trim: '#e6dfd0', type: 2, bay: .95, storey: 2.6, win: .5, cap: DK }); prism(f.box(.32, l - .32, -.1, .2), g + 3.1, g + 5.35, { wall: '#3a3f42', trim: '#25282a', type: 4, bay: .22, storey: 9, smooth: 1, cap: DK }); }
     // west porch
     const c = by['setzer-student-center'], V = face([-123.8, 400.7], [-133.6, 381.2]), v = V.len, q = c.g;
     prism(V.box(3, v - 3, -.4, .25), q, q + 8.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.8, storey: 2.9, win: .5, cap: DK });
@@ -93,17 +101,6 @@ export function landmarks(K, by) {
     prism([...a, ...So, ...c, ...inn], g - .5, g + 4.3, { wall: W, type: 3, smooth: 1, cap: '#d9d7d0' });
     for (let i = 0; i < 27; i++) { const s = l - 1 + i * .42; prism([...at(s, -9), ...at(s + .42, -9), ...at(s + .42, 9), ...at(s, 9)].reduce((o, v) => (o.push(v), o), []), g - 1, g + 4.3 - i * .18, { wall: '#dcdad3', type: 3, smooth: 1, cap: i % 2 ? '#d2d0c8' : '#dedcd5' }); }
     for (const t of [-9.5, 9.5]) prism([...at(l - 2, t - .45), ...at(l + 10.8, t - .45), ...at(l + 10.8, t + .45), ...at(l - 2, t + .45)], g - 1, g + 4.9, { wall: W, type: 3, smooth: 1, cap: W });
-  }
-  { // ── Reaud: cream porticoes, big end windows, cupola ──
-    const b = by['wayne-a-reaud-building'], g = b.g;
-    const port = (A, B, depth, h) => { const F = face(A, B), L = F.len;
-      if (depth < 5) prism(F.box(-.2, L + .2, -.4, depth + 1), g - .5, g + .08, { wall: dark, type: 3, cap: '#c9bfae' });
-      for (let i = 0; i < 6; i++) { const u = 1 + (L - 2) * [0, .12, .32, .68, .88, 1][i]; prism(F.box(u - .75, u + .75, depth - 1.1, depth + .4), g, g + 2, { wall: S, type: 3, smooth: 1, cap: S }); prism(F.box(u - .5, u + .5, depth - .85, depth + .15), g + 2, g + h, { wall: S, type: 3, smooth: 1, cap: S }); }
-      prism(F.box(-.3, L + .3, -.5, depth + .5), g + h, g + h + 1.5, { wall: S, type: 3, smooth: 1, cap: S }, 1); gable(F, -.8, L + .8, -8, depth + 1, g + h + 1.5, 4.2, S, '#4a4d52');
-      prism(F.box(L * .3, L * .7, -.2, .35), g + .08, g + h, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.6, storey: 2.7, win: .5, cap: DK }); };
-    port([87.5, -487], [105.3, -487], 5, 12); port([104.1, -463.5], [89.1, -463.5], 2.5, 12);
-    for (const [A, B] of [[[66.3, -470], [66.3, -486]], [[121.8, -484.5], [121.6, -468.5]], [[81.7, -433], [65.4, -433.2]]]) { const F = face(A, B); prism(F.box(F.len / 2 - 3.6, F.len / 2 + 3.6, -.2, .25), g + 5.2, g + 13.6, { wall: '#30363a', trim: S, type: 2, bay: 1.8, storey: 2.8, win: .5, cap: S }); }
-    prism(box(93.6, -479.6, 98.6, -474.6), g + 19, g + 22.6, { wall: W, type: 3, smooth: 1, cap: W }); prism(poly(96.1, -477.1, 1.9, 8), g + 22.6, g + 25.4, { wall: W, trim: W, type: 10, bay: 1.4, storey: 2.8, win: .5, smooth: 1, cap: '#4a4d52' }); K.cone(96.1, -477.1, 2.3, g + 25.4, 2.6, '#4a4d52');
   }
   { // ── Science & Technology: brick bar, louvred west side, glass corner under a steel pergola ──
     const b = by['science-technology-building'], g = b.g, br = { wall: '#9f5842', trim: '#c9cbc8', type: 10, bay: 6.4, storey: 9.6, win: .7, cap: '#9ea2a4' };

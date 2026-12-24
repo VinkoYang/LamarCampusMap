@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { lookOf, landmarks } from './looks.js';
 import { buildCovered, entrances } from './covered.js';
+import { RINGS } from './halls.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
 const orient = (r, ccw) => { if (area(r) > 0 === ccw) return r; const o = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); return o; };
@@ -27,12 +28,12 @@ export function buildBuildings(world) {
     for (const v of a.concat(...hs)) { R.p.push(v.x, y, -v.y); R.n.push(0, down ? -1 : 1, 0); R.c.push(...c); }
   };
   const tri = (P, c) => { const k = R.p.length / 3, a = new THREE.Vector3(...P[1]).sub(new THREE.Vector3(...P[0])), b = new THREE.Vector3(...P[2]).sub(new THREE.Vector3(...P[0])), n = a.cross(b).normalize(); for (const p of P) { R.p.push(...p); R.n.push(n.x, n.y, n.z); R.c.push(...c); } for (let i = 1; i + 1 < P.length; i++) R.i.push(k, k + i, k + i + 1); };
-  const prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); wall(r, y0, y1, y0, L, .37); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) lid(r, [], y0, rgb(L.wall), true); };
+  const prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); wall(r, y0, y1, y0, L, .37 + (L.use || 0)); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) lid(r, [], y0, rgb(L.wall), true); };
   const face = (A, B) => {                                          // frame on a wall: u along it, n outward (counter-clockwise outline)
     const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len, at = (u, n) => [A[0] + ux * u + uy * n, A[1] + uy * u - ux * n];
     return { len, at, box: (u0, u1, n0, n1) => [...at(u0, n1), ...at(u1, n1), ...at(u1, n0), ...at(u0, n0)] };
   };
-  const K = { prism, wall, lid, face, tri, ground: (x, y) => world.height(x, -y),
+  const K = { posts: world.posts = [], poly3: (P, c) => tri(P.map(([x, y, z]) => [x, z, -y]), rgb(c)), prism, wall, lid, face, tri, ground: (x, y) => world.height(x, -y),
     box: (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1],
     poly: (x, y, r, n) => { const o = []; for (let i = 0; i < n; i++) o.push(x + r * Math.cos(i / n * 6.28318), y + r * Math.sin(i / n * 6.28318)); return o; },
     cone: (x, y, r, z, h, c) => { const P = K.poly(x, y, r, 8); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; tri([[P[2 * i], z, -P[2 * i + 1]], [P[2 * j], z, -P[2 * j + 1]], [x, z + h, -y]], rgb(c)); } },
@@ -45,6 +46,7 @@ export function buildBuildings(world) {
     const use = !b.id ? 3 : /hall-cardinal|president/.test(b.id) ? 1 : /library|recreational|police|setzer|dining/.test(b.id) ? 2 : 0;
     b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = lookOf(b, seed); if (b.id) by[b.id] = b;
     if (b.id === 'lucas-engineering') for (let k = 0; k < b.ring.length; k += 2) { if (b.ring[k] < 43) b.ring[k] = 45.3; else if (Math.abs(b.ring[k] - 101.6) < 1) b.ring[k] = 103.4; else if (Math.abs(b.ring[k] - 74) < .8) b.ring[k] = 74.4; }   // the outline includes the open walkways on the west side of the wings
+    if (RINGS[b.id]) b.ring = [...RINGS[b.id]];
     if (b.id === 'wayne-a-reaud-building') for (let k = 0; k < b.ring.length; k += 2) if (b.ring[k + 1] < -490) b.ring[k + 1] = -487;      // the outline includes the open terrace under the portico
     b.ring = orient(b.ring, true);
     if (L.hole) b.holes = [K.poly(...L.hole, 28)];
@@ -72,7 +74,7 @@ export function buildBuildings(world) {
     }
   });
   landmarks(K, by); entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
-  world.hash(); K.later();
+  world.hash(); K.later(); for (const [x, y, z] of K.lights3 || []) world.lights?.push([x, z, -y]);
 
   const geo = (o, extra) => { const g = new THREE.BufferGeometry(); for (const [k, a, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(o.i); return g; };
   const walls = new THREE.Mesh(geo(W, [['position', W.p, 3], ['normal', W.n, 3], ['color', W.c, 3], ['trim', W.t, 3], ['wl', W.w, 3], ['sd', W.s, 3], ['st', W.k, 4]]), wallMaterial(world));
