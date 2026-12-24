@@ -1,43 +1,55 @@
-// Walk the campus in 3D. Reuses the map app's walking network and place data.
-// Links: walk.html#at=<id> | #to=<id>&from=<id>&via=<id>,<id> | &time=17.5&weather=rain
+// Walk the campus in 3D, as yourself or behind an avatar. Reuses the map app's walking network and place data.
+// Links: walk.html#at=<id> | #to=<id>&from=<id>&via=<id>,<id> | &time=17.5&weather=rain&season=autumn
 import * as THREE from 'three';
 import { World } from './world.js';
 import { Sky, centralOffset } from './sky.js';
 import { WalkGraph, joinLegs } from '../graph.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
+import { loadPeople, roster, Person } from './people.js';
+import { Props } from './props.js';
+import { Crowd } from './crowd.js';
+import { Traffic } from './traffic.js';
+import * as sound from './sound.js';
+import { t, zh, setLang, apply, help, turnText } from './i18n.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
+const keep = (k, v) => { if (v !== undefined) localStorage.setItem('walk-' + k, v); return localStorage.getItem('walk-' + k); };
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
-const low = Q.has('low') || (touch && !Q.has('high'));
+const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || (touch ? 'few' : 'many'), sens: +(keep('sens') || 1), third: keep('third') !== '0' };
+const low = Q.has('low') || cfg.q === 'low' || (touch && !Q.has('high') && cfg.q !== 'high'), CROWD = { none: 0, few: 9, many: low ? 14 : 30 };
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
-const EYE = 1.68;
+const WALKS = [['First day on campus', 'nancy-and-ken-evans-welcome-center', ['wimberly', 'setzer-student-center', 'mary-john-gray-library', 'brooks-shivers-dining-hall']], ['Engineering and science', 'cherry-engineering', ['lucas-engineering', 'maes', 'archer-building', 'hayes-biology', 'science-technology-building']],
+  ['Arts and music', 'dishman-art-museum', ['art', 'james-m-jimmy-simmons-music-building', 'university-theatre-kvlu', 'communication']], ['Living and playing', 'sheila-umphrey-recreational-sports-center', ['brooks-shivers-dining-hall', 'gentry-hall-cardinal-village-i', 'combs-hall-cardinal-village-iii', 'wayne-a-reaud-building']]];
+const SHUTTLE = ['setzer-student-center', 'plummer', 'mary-john-gray-library', 'wayne-a-reaud-building', 'gentry-hall-cardinal-village-i', 'sheila-umphrey-recreational-sports-center'];
+const RACKS = ['setzer-student-center', 'mary-john-gray-library', 'cherry-engineering', 'science-technology-building', 'wayne-a-reaud-building', 'gentry-hall-cardinal-village-i', 'combs-hall-cardinal-village-iii', 'sheila-umphrey-recreational-sports-center', 'wimberly', 'maes', 'h-c-galloway-college-of-business'];
+const EYE = 1.66, QUAD = [30, -318];
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
-let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${done / 10 * 100}%`; return v; });
+let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 13 * 100)}%`; return v; });
 const get = (u, k) => step(fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r[k](); }));
 async function photo(u, srgb, max) {
   const b = await (await fetch(u)).blob();
   // three does not flip ImageBitmaps, so flip here
   const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' });
-  const t = new THREE.Texture(await createImageBitmap(b, o)); t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = max; t.needsUpdate = true; return t;
+  const x = new THREE.Texture(await createImageBitmap(b, o)); x.flipY = false; if (srgb) x.colorSpace = THREE.SRGBColorSpace;
+  x.anisotropy = max; x.needsUpdate = true; return x;
 }
 
-const st = { p: new THREE.Vector3(), yaw: 0, pitch: -.02, vy: 0, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, names: false };
-let R, scene, cam, W, sky, graph, places = new Map(), content;
+const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
+let R, scene, cam, W, sky, graph, places = new Map(), content, me, crowd, props, traffic, post, streets, nodesXZ;
 
 async function boot() {
-  if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
+  apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
   R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
-  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .82;
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
-  const [data, terrain, trees, ground, surf, g, c] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
-    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json')]), dir = await fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] }));
-  content = c.buildings; graph = new WalkGraph(g);
-  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .15, 7000); cam.rotation.order = 'YXZ';
-  W = new World(data, { low }); W.setTerrain(terrain); W.buildGround(ground, surf); W.buildBuildings(); W.buildTrees(trees); scene.add(W.group);
+  const [data, terrain, trees, ground, surf, g, c, sh, sb, dir] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
+    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] }))]);
+  content = c.buildings; graph = new WalkGraph(g); streets = sh;
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
+  W = new World(data, { low }); W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.buildBuildings(); W.setStreets(sh, sb); W.buildTrees(trees); scene.add(W.group);
   graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
@@ -46,38 +58,56 @@ async function boot() {
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
-  sky = new Sky(scene, W, low); makeRoute(); makeMini(); fit(); addEventListener('resize', fit);
-  const n = central(); setTime(n > 7.2 && n < 17.2 ? n : 15); step(Promise.resolve(), 1);
-  body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready');
-  $('starts').innerHTML = STARTS.filter(s => places.has(s[0])).map(([id, l]) => `<button data-id="${id}"><span>${esc(l)}</span><span>Start here</span></button>`).join('');
-  $('starts').onclick = e => { const b = e.target.closest('button'); if (b) { goTo(b.dataset.id); play(); } };
-  goTo(STARTS[0][0]); st.gateYaw = st.yaw;
-  readHash(); addEventListener('hashchange', readHash);
-  R.setAnimationLoop(frame);
+  sky = new Sky(scene, W, low); nodesXZ = graph.coord.map(q => W.toXZ(q));
+  props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
+  traffic = new Traffic(W, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })));
+  makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
+  const n = central(), mo = new Date().getMonth(); season(mo < 2 || mo > 10 ? 3 : mo < 5 ? 0 : mo < 9 ? 1 : 2); setTime(n > 7.4 && n < 17 ? n : 15);
+  goTo(STARTS[0][0]); $('load-text').textContent = t('Loading people…');
+  await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
+  crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]);
+  body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
+  readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame);
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points
   const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z)) L.push([W.edge(b, x, z), i, q]); });
   return L.sort((a, c) => a[0] - c[0]).slice(0, 4).filter(l => l[0] < 40).map(l => [l[1], ...l[2]]);
 }
+function rackSpot(p) {                // beside the first door, clear of walls and cars
+  for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z)) return { x: X, z: Z, yaw: a }; } } return null;
+}
+async function choose(i) {
+  const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
+}
+function gate() {
+  $('starts').innerHTML = STARTS.filter(s => places.has(s[0])).map(([id, l]) => `<button data-id="${id}"><span>${esc(l)}</span><span>${t('Start here')}</span></button>`).join('');
+  const w = WALKS.map((x, i) => `<button data-w="${i}">${t(x[0])}<small>${esc(x[2].map(id => places.get(id)?.short).filter(Boolean).slice(0, 3).join(', '))}</small></button>`).join(''); $('walks').innerHTML = w; $('map-walks').innerHTML = w;
+}
+$('starts').onclick = e => { const b = e.target.closest('button'); if (b) { goTo(b.dataset.id); play(); } };
+$('walks').onclick = $('map-walks').onclick = e => { const b = e.target.closest('button'); if (!b) return; const [, a, l] = WALKS[+b.dataset.w]; showMap(false); if (st.mode !== 'foot') leave(); startRoute(places.get(a), l.map(id => places.get(id)).filter(Boolean), true); play(); };
+$('who-prev').onclick = () => choose(me.i - 1); $('who-next').onclick = () => choose(me.i + 1);
+document.querySelectorAll('.lang').forEach(b => { b.onclick = () => { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); if (!$('menu').hidden) menu(true); seen = undefined; }; });
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  if (h.has('weather') || h.has('time')) { const w = h.get('weather'); if (['clear', 'cloudy', 'rain', 'fog'].includes(w)) sky.weather = w; const t = parseFloat(h.get('time')); setTime(Number.isFinite(t) ? Math.min(24, Math.max(0, t)) : sky.hour); }
+  if (h.has('season')) { const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(h.get('season')); if (i >= 0) season(i); }
+  if (h.has('weather') || h.has('time')) { const w = h.get('weather'); if (['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(w)) sky.weather = w; const x = parseFloat(h.get('time')); setTime(Number.isFinite(x) ? Math.min(24, Math.max(0, x)) : sky.hour); }
   const to = places.get(h.get('to')), at = places.get(h.get('at'));
   if (to) {
     const from = places.get(h.get('from')) || places.get('nancy-and-ken-evans-welcome-center');
     startRoute(from, [...(h.get('via') || '').split(',').map(i => places.get(i)).filter(Boolean), to], true); play();
   } else if (at) { goTo(at.id); play(); }
 }
-function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; $('view').focus({ preventScroll: true }); }
+function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; me.act = null; st.dist = st.third ? 2 : 0; $('view').focus({ preventScroll: true }); if (navigator.userActivation?.hasBeenActive) sound.start(); if (!keep('seen')) { keep('seen', 1); toast(zh() ? '按 V 切换第一 / 第三人称，按 H 看操作' : 'V changes the view, H shows all keys'); } }
 function central() { const d = new Date(), u = d.getUTCHours() + d.getUTCMinutes() / 60 + centralOffset(d); return (u + 24) % 24; }
-function setTime(h) { sky.set(h); $('hour').value = h; const m = Math.round(h * 60) % 1440, H = m / 60 | 0; $('clock').textContent = `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; document.querySelectorAll('.wx button').forEach(b => { b.classList.toggle('on', b.dataset.w === sky.weather); b.setAttribute('aria-pressed', b.dataset.w === sky.weather); }); }
+function setTime(h) { sky.set(h); $('hour').value = h; const m = Math.round(h * 60) % 1440, H = m / 60 | 0; $('clock').textContent = `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; document.querySelectorAll('.wx button').forEach(b => { const on = b.dataset.w ? b.dataset.w === sky.weather : +b.dataset.s === W.u.season.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function season(i) { W.u.season.value = i; sky.date = [new Date(2026, 3, 5), new Date(2026, 6, 10), new Date(2026, 9, 28), new Date(2026, 0, 12)][i]; W.placeTrees(st.p.x, st.p.z, true); setTime(sky.hour); }
 
 // ── size and picture quality: follows the measured frame time ──
 let pr = Math.min(devicePixelRatio, low ? 1.5 : 1.75), slow = 0, fast = 0; const prMax = pr;
-function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 76 : 64; cam.updateProjectionMatrix(); }
+function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); if (sky) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
 function pace(dt) {
   if (dt > .2) return; slow = dt > .037 ? slow + 1 : Math.max(0, slow - 2); fast = dt < .0175 ? fast + 1 : 0;
-  if (slow > 45 && pr > .8) { pr = Math.max(.8, pr * .85); slow = 0; fit(); } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
+  if (slow > 45) { slow = 0; if (pr > 1) pr = Math.max(1, pr * .85); else if (post) post = null; else if (pr > .75) pr = Math.max(.75, pr * .85); else if (crowd.want > 12) crowd.count = 12; else return; fit(); } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
 }
 
 // ── moving ──
@@ -96,82 +126,147 @@ function standNear(p) {              // a clear spot outside the door side, look
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
 function goTo(id) {
-  const p = places.get(id); if (!p) return; const s = standNear(p);
-  st.p.set(s.x, W.height(s.x, s.z), s.z); st.yaw = s.yaw; st.pitch = .06; st.y = undefined; if (st.fly) toggleFly(); st.p.set(s.x, W.height(s.x, s.z), s.z); st.pitch = .06; W.placeTrees(s.x, s.z, true);
+  const p = places.get(id); if (!p) return; if (st.mode !== 'foot') leave(); const s = standNear(p); if (st.fly) toggleFly();
+  st.p.set(s.x, W.height(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
-function toggleFly() { st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); } }
-function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = 2; r < 120; r += 2) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
-const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0;
+function toggleFly() { if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.height(st.p.x, st.p.z); } }
+function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = 1; r < 120; r += 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
+function view3(on = !st.third) { st.third = on; keep('third', on ? 1 : 0); toast(t(on ? 'Third person' : 'First person')); }
+const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
+function slide(dx, dz) { const n = Math.ceil(Math.hypot(dx, dz) / .3) || 1, x = st.p.x, z = st.p.z; for (let i = 0; i < n; i++) { if (!W.blocked(st.p.x + dx / n, st.p.z)) st.p.x += dx / n; if (!W.blocked(st.p.x, st.p.z + dz / n)) st.p.z += dz / n; } return Math.hypot(st.p.x - x, st.p.z - z); }
 function move(dt) {
-  let f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD') - K('KeyA') + st.stick[0];
-  st.yaw += (K('ArrowLeft') - K('ArrowRight')) * 1.7 * dt;
-  const mag = Math.hypot(f, s); if (mag > 1) { f /= mag; s /= mag; }
-  if (mag > .1 && st.auto) { st.auto = false; syncTrip(); }
-  const run = K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97;
-  if (st.auto && st.route) { autoWalk(dt); return; }
-  const v = st.fly ? (run ? 110 : 45) : run ? 7.5 : 3.1, dx = (-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v * dt, dz = (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v * dt;
-  if (st.fly) {
-    st.alt = Math.min(420, Math.max(22, st.alt + (K('Space', 'KeyR') - K('KeyC')) * 45 * dt));
-    const m = W.half - 60; st.p.x = Math.min(m, Math.max(-m, st.p.x + dx)); st.p.z = Math.min(m, Math.max(-m, st.p.z + dz));
-  } else {
-    const n = Math.ceil(Math.hypot(dx, dz) / .3) || 1;
-    for (let i = 0; i < n; i++) { if (!W.blocked(st.p.x + dx / n, st.p.z)) st.p.x += dx / n; if (!W.blocked(st.p.x, st.p.z + dz / n)) st.p.z += dz / n; }
-    st.bob += Math.hypot(dx, dz);
+  let f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD') - K('KeyA') + st.stick[0]; if (f < 0) st.on = false; if (st.on && !f) f = 1;
+  st.yaw += (K('ArrowLeft') - K('ArrowRight')) * 1.7 * dt; const mag = Math.hypot(f, s); if (mag > 1) { f /= mag; s /= mag; } const go = mag > .1;
+  if (go && st.auto) { st.auto = false; syncTrip(); } const run = K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97 || st.sprint;
+  if (st.mode === 'bus') { rideBus(); return; }
+  if (st.mode === 'sit') { st.v = 0; if (go) leave(); return; }
+  if (st.fly) { const v = run ? 110 : 45, dx = (-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v * dt, dz = (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v * dt, m = W.half - 60; st.alt = Math.min(420, Math.max(22, st.alt + (K('Space', 'KeyR') - K('KeyC')) * 45 * dt)); st.p.x = Math.min(m, Math.max(-m, st.p.x + dx)); st.p.z = Math.min(m, Math.max(-m, st.p.z + dz)); return; }
+  const want = Math.atan2(-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s, -Math.cos(st.yaw) * f - Math.sin(st.yaw) * s);
+  if (st.mode === 'bike') {
+    if (st.auto && st.route) { autoWalk(dt, 5.5); bikeUp(dt); return; }
+    const w = go ? run ? 8.2 : 5 : 0; st.v += Math.max(-(go ? 3 : 2.4) * dt, Math.min(2.6 * dt, w - st.v)); if (go) st.face = turnTo(st.face, want, dt * (1.2 + 5 / (1 + st.v * .5))); const m = slide(Math.sin(st.face) * st.v * dt, Math.cos(st.face) * st.v * dt); if (st.v > 1 && m < st.v * dt * .3) st.v *= .5; st.moved = m; bikeUp(dt); return;
   }
+  if (st.auto && st.route) { autoWalk(dt, 2.7); gravity(dt); return; }
+  st.runT = go && run ? st.runT + dt : 0; const w = !go ? 0 : run ? st.runT > 2 ? 7 : 4.4 : K('KeyC') ? 1.05 : 1.95 * Math.min(1, mag + .15); st.v += (w - st.v) * Math.min(1, dt * (go ? 7 : 11)); if (st.v < .04) st.v = 0;
+  if (go) st.face = turnTo(st.face, want, dt * 11); const a = go ? want : st.face; st.moved = slide(Math.sin(a) * st.v * dt, Math.cos(a) * st.v * dt); if (go && st.moved < st.v * dt * .2) st.v *= .8; st.bob += st.moved; gravity(dt);
 }
-function autoWalk(dt) {
-  const r = st.route; r.s = Math.min(r.length, r.s + 4.2 * dt); st.bob += 4.2 * dt;
-  const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 9)));
-  st.p.x = x; st.p.z = z;
-  if (Math.hypot(ax - x, az - z) > 2 && !drag) { const y = Math.atan2(x - ax, z - az), d = ((y - st.yaw + Math.PI * 3) % (2 * Math.PI)) - Math.PI; st.yaw += d * Math.min(1, dt * 2.2); st.pitch *= 1 - Math.min(1, dt); }
+function gravity(dt) {
+  if (K('Space') && !st.air) { st.vy = 4.3; st.air = true; st.keys.delete('Space'); } const g = W.floor(st.p.x, st.p.z, st.p.y);
+  if (st.air || st.p.y > g + .5) { st.air = true; st.vy -= 12 * dt; st.p.y += st.vy * dt; if (st.p.y <= g) { st.p.y = g; st.air = false; st.vy = 0; sound.play.land(); } } else st.p.y += (g - st.p.y) * Math.min(1, dt * 14);
 }
+function autoWalk(dt, v) {
+  const r = st.route; r.s = Math.min(r.length, r.s + v * dt); st.v = v; st.moved = v * dt; st.bob += v * dt; const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 7)));
+  if (Math.hypot(ax - x, az - z) > 1) { st.face = turnTo(st.face, Math.atan2(ax - x, az - z), dt * 5); if (!drag && document.pointerLockElement !== view) { st.yaw = turnTo(st.yaw, Math.atan2(x - ax, z - az), dt * 1.8); st.pitch += (-.03 - st.pitch) * Math.min(1, dt); } } st.p.x = x; st.p.z = z;
+}
+
+// ── sitting, riding ──
+function leave() {
+  if (st.mode === 'bike') { const b = st.bike; b.position.set(st.p.x, W.height(st.p.x, st.p.z), st.p.z); b.rotation.set(0, st.face, 0); b.busy = false; st.bike = null; for (const k of [.8, -.8]) { const X = st.p.x + Math.cos(st.face) * k, Z = st.p.z - Math.sin(st.face) * k; if (!W.blocked(X, Z)) { st.p.x = X; st.p.z = Z; break; } } sound.play.door(); }
+  if (st.mode === 'sit') { if (st.bench) { st.p.x += Math.sin(st.bench.yaw) * .55; st.p.z += Math.cos(st.bench.yaw) * .55; st.bench.used = null; st.bench = null; } }
+  if (st.mode === 'bus') { const b = traffic.bus, a = b.rotation.y; st.p.set(b.position.x - Math.cos(a) * 3.1, 0, b.position.z + Math.sin(a) * 3.1); free(); st.p.y = W.height(st.p.x, st.p.z); st.off = false; sound.play.door(); me.root.visible = true; }
+  st.mode = 'foot'; st.v = 0; me.pose = null; st.dist = Math.min(st.dist, st.zoom);
+}
+function mount(b) { st.mode = 'bike'; st.bike = b; b.busy = true; st.p.set(b.position.x, W.height(b.position.x, b.position.z), b.position.z); st.face = b.rotation.y; st.v = 0; me.pose = 'bike'; me.crank = 0; sound.play.bell(); }
+function bikeUp(dt) { st.p.y = W.floor(st.p.x, st.p.z, st.p.y); me.crank -= st.v * dt * 1.15; const d = .5, h = Math.atan2(W.floor(st.p.x + Math.sin(st.face) * d, st.p.z + Math.cos(st.face) * d, st.p.y) - W.floor(st.p.x - Math.sin(st.face) * d, st.p.z - Math.cos(st.face) * d, st.p.y), 2 * d); st.tilt = (st.tilt || 0) + (h - (st.tilt || 0)) * Math.min(1, dt * 8); st.bike.position.copy(st.p); st.bike.rotation.set(-st.tilt, st.face, 0, 'YXZ'); }
+function sit(b) { st.mode = 'sit'; st.v = 0; if (b) { st.bench = b; b.used = me; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), o = Math.max(-.5, Math.min(.5, (st.p.x - b.x) * c - (st.p.z - b.z) * s)); st.p.set(b.x + c * o, 0, b.z - s * o); st.p.y = W.height(st.p.x, st.p.z); st.face = b.yaw; me.pose = 'sit'; } else me.pose = 'lawn'; }
+function rideBus() { const b = traffic.bus; st.p.set(b.position.x, b.position.y, b.position.z); st.v = traffic.v; st.face = b.rotation.y; if (!drag && document.pointerLockElement !== view && st.lastTurn > 2.5) st.yaw = turnTo(st.yaw, b.rotation.y + Math.PI, .02); if (st.off && traffic.hold > 0) leave(); }
+
+// ── frisbee on the Quad ──
+let fr = null;
+async function frisbee() {
+  if (fr) return endFrisbee(); const mate = await Person.make(roster()[(me.i + 4) % 12], scene), g = new THREE.CylinderGeometry(.135, .13, .025, 22), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: .5 })); m.castShadow = true; scene.add(m);
+  let a = st.yaw + Math.PI, x, z; for (let k = 0; k < 12; k++, a += .52) { x = st.p.x + Math.sin(a) * 13; z = st.p.z + Math.cos(a) * 13; if (!W.blocked(x, z) && W.grassAt(x, z)) break; } mate.pos.set(x, W.height(x, z), z); mate.yaw = a + Math.PI; mate.do('wave'); fr = { mate, m, who: 'mate', t: 1.2, n: 0, home: [x, z] }; st.yaw = Math.atan2(st.p.x - x, st.p.z - z); $('b-end').hidden = false; toast(zh() ? '跑到飞盘落点接住它，按 E 扔回去' : 'Run to where the disc lands, then press E to throw it back');
+}
+function endFrisbee() { if (!fr) return; fr.mate.dispose(); fr.m.removeFromParent(); fr = null; $('b-end').hidden = true; }
+function toss(from, to, who) { fr.fly = { a: from.clone(), b: to, t: 0, T: Math.max(.9, Math.hypot(to.x - from.x, to.z - from.z) / 10.5), c: (Math.random() - .5) * 3 }; fr.who = who; sound.play.throw(); }
+function throwMine() { me.do('throw'); st.face = st.yaw + Math.PI; const d = 11 + Math.min(1, Math.max(0, st.pitch + .25) * 1.6) * 14, x = st.p.x - Math.sin(st.yaw) * d, z = st.p.z - Math.cos(st.yaw) * d; setTimeout(() => fr && toss(me.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.height(x, z) + 1.2, z), 'air-mate'), 330); fr.who = 'wait'; }
+function playFrisbee(dt) {
+  const m = fr.mate, f = fr.fly; if (Math.hypot(st.p.x - fr.home[0], st.p.z - fr.home[1]) > 75) return endFrisbee(); m.speed = 0;
+  if (f) {
+    f.t += dt; const u = Math.min(1, f.t / f.T), x = f.a.x + (f.b.x - f.a.x) * u, z = f.a.z + (f.b.z - f.a.z) * u, l = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z) || 1, q = Math.sin(u * Math.PI) * f.c; fr.m.position.set(x - (f.b.z - f.a.z) / l * q, f.a.y + (f.b.y - f.a.y) * u + Math.sin(u * Math.PI) * l * .09, z + (f.b.x - f.a.x) / l * q); fr.m.rotation.set(.12, f.t * 22, f.c * .08);
+    const P = fr.who === 'air-me' ? st.p : m.pos, near = Math.hypot(P.x - f.b.x, P.z - f.b.z); if (fr.who === 'air-mate' && near > .7) { const s = Math.min(5.4, near * 4); m.yaw = turnTo(m.yaw, Math.atan2(f.b.x - P.x, f.b.z - P.z), dt * 9); m.speed = s; const nx = P.x + Math.sin(m.yaw) * s * dt, nz = P.z + Math.cos(m.yaw) * s * dt; if (!W.blocked(nx, nz)) { P.x = nx; P.z = nz; } }
+    if (u >= 1) { const ok = near < (fr.who === 'air-me' ? 2.1 : 1.7); fr.fly = null; if (ok) { sound.play.catch(); fr.n++; } else fr.n = 0; $('b-end').firstElementChild.textContent = `${fr.n}`; if (fr.who === 'air-me') { fr.who = 'me'; if (ok) { me.do('reach', .5); toast(`${t('Caught!')} ${fr.n}`); } else toast(t('Missed')); } else { fr.who = 'mate'; fr.t = ok ? 1.1 : 2.2; if (!ok) fr.goal = f.b; } }
+  } else if (fr.who === 'mate') { fr.t -= dt; if (fr.goal) { const g = fr.goal, d = Math.hypot(g.x - m.pos.x, g.z - m.pos.z); if (d > .5) { m.yaw = Math.atan2(g.x - m.pos.x, g.z - m.pos.z); m.speed = 3.4; const nx = m.pos.x + Math.sin(m.yaw) * 3.4 * dt, nz = m.pos.z + Math.cos(m.yaw) * 3.4 * dt; if (W.blocked(nx, nz)) fr.goal = null; else { m.pos.x = nx; m.pos.z = nz; } fr.t = .6; } else fr.goal = null; } else m.yaw = turnTo(m.yaw, Math.atan2(st.p.x - m.pos.x, st.p.z - m.pos.z), dt * 7); m.handAt(fr.m.position); if (fr.t < .33 && !m.act && !fr.goal) m.do('throw'); if (fr.t < 0) { const a = Math.random() * 6.28, r = 1 + Math.random() * 3.4, x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; toss(m.handAt(new THREE.Vector3()), new THREE.Vector3(x, W.height(x, z) + 1.1, z), 'air-me'); } }
+  else me.handAt(fr.m.position); m.pos.y = W.height(m.pos.x, m.pos.z); m.lookAt = st.p; m.update(dt);
+}
+
+// ── moves ──
+const MOVES = [['wave', 'Wave', '👋'], ['cheer', 'Cheer', '🙌'], ['clap', 'Clap', '👏'], ['point', 'Point', '👉'], ['selfie', 'Selfie', '🤳'], ['sit', 'Sit', '🧘']];
+function wheel(on = $('wheel').hidden) { $('wheel').hidden = !on; $('b-moves').setAttribute('aria-pressed', on); if (!on) return; $('wheel').innerHTML = MOVES.map((m, i) => `<button data-i="${i}" style="--a:${i * 60 - 90}deg"><b>${m[2]}</b>${t(m[1])}<kbd>${i + 1}</kbd></button>`).join(''); }
+function doMove(i) { wheel(false); const m = MOVES[i]; if (!m || st.fly || st.mode === 'bus') return; if (m[0] === 'sit') { st.mode === 'sit' ? leave() : st.mode === 'foot' && sit(); return; } if (!st.third && !st.photo) view3(true); st.v = 0; me.do(m[0]); if (m[0] === 'point' || m[0] === 'selfie') st.face = st.yaw + (m[0] === 'point' ? Math.PI : 0); if (m[0] === 'wave' || m[0] === 'cheer') for (const c of crowd.L) if (c.role !== 'sit' && Math.hypot(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z) < 9 && Math.random() < .7) setTimeout(() => c.p.do('wave'), 500 + Math.random() * 900); }
+$('wheel').onclick = e => { const b = e.target.closest('button'); if (b) doMove(+b.dataset.i); };
+
+// ── talking ──
+let talk = null;
+const dirWord = (x, z) => { const a = (Math.atan2(x, -z) * 180 / Math.PI + 360) % 360, i = Math.round(a / 45) % 8; return zh() ? ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][i] + '边' : ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][i]; };
+function openTalk(c) { talk = c; c.talk = true; c.aim = undefined; c.idle0 = c.p.idle; if (c.role !== 'sit') c.p.idle = 'idle'; c.p.do('wave', 1.6); st.v = 0; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); const h = sky.hour, L = sky.weather === 'snow' ? ['Snow in Beaumont! Take a photo.'] : W.u.wet.value ? ['Wet out here, watch the puddles.'] : h > 18 || h < 5 ? ['Good evening!'] : ['Hi! Need anything?', 'Hey, how is it going?', 'Nice day for a walk.']; say(t(L[Math.random() * L.length | 0]), main()); }
+const main = () => [['Ask the way', askWay], ['What is that building?', thatOne], ...(Math.hypot(st.p.x - QUAD[0], st.p.z - QUAD[1]) < 60 && !fr ? [['Play frisbee', () => { closeTalk(); frisbee(); }]] : []), ['Say goodbye', () => { talk.p.do('wave', 1.8); say(t('See you around!'), []); setTimeout(closeTalk, 1300); }]];
+function say(text, opts) { $('talk').hidden = false; $('talk').innerHTML = `<p><b>${t('Someone on campus')}</b>${esc(text)}</p><div>${opts.map((o, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd>${esc(o[2] ? o[0] : t(o[0]))}</button>`).join('')}</div>`; $('talk').opts = opts; }
+$('talk').onclick = e => { const b = e.target.closest('button'); if (b) $('talk').opts[+b.dataset.i]?.[1](); };
+function askWay() { const L = ['mary-john-gray-library', 'setzer-student-center', 'cherry-engineering', 'brooks-shivers-dining-hall', 'science-technology-building', 'wimberly', 'sheila-umphrey-recreational-sports-center'].map(i => places.get(i)).filter(p => p && W.edge(p.b, st.p.x, st.p.z) > 25).slice(0, 5); say(t('Where to?'), [...L.map(p => [p.name, () => tell(p), 1]), ['Back', () => say(t('Hi! Need anything?'), main())]]); }
+function tell(p) {
+  const r = graph.route(W.toLngLat(st.p.x, st.p.z), p.access), dx = p.b.c[0] - st.p.x, dz = -p.b.c[1] - st.p.z; talk.aim = Math.atan2(dx, dz); talk.p.do('point', 3.5); if (!r) return say(t('No walking route to this building'), main()); const m = walkMinutes(r.length), D = formatDist(r.length), w = dirWord(dx, dz);
+  say(zh() ? `${p.name} 在${w}，走过去大约 ${m} 分钟（${D}）。` : `${p.name} is to the ${w}, about ${m} min on foot (${D}).`, [['Show the dots', () => { closeTalk(); startRoute(null, [p]); }], ['Thanks!', () => { talk.p.do('nod'); say(t('See you around!'), []); setTimeout(closeTalk, 1200); }]]);
+}
+function thatOne() { const p = seen && seen.id ? seen : [...places.values()].sort((a, b) => W.edge(a.b, st.p.x, st.p.z) - W.edge(b.b, st.p.x, st.p.z))[0]; if (!p) return say(t('I am not sure which one you mean.'), main()); talk.aim = Math.atan2(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z); talk.p.do('point', 3); const i = p.inside.slice(0, 2).join(zh() ? '、' : ' and '); say(zh() ? `那是 ${p.name}。${i ? `里面有 ${i}。` : ''}` : `That is the ${p.name.replace(/^The /, '')}.${i ? ` Inside you will find ${i}.` : ''}`, [['Ask the way', askWay], ['Thanks!', closeTalk]]); }
+function closeTalk() { if (talk) { talk.talk = false; talk.aim = undefined; talk.p.idle = talk.idle0 || 'idle'; talk = null; } $('talk').hidden = true; }
 
 // ── route on the ground ──
 let discs;
 function makeRoute() {
-  discs = new THREE.InstancedMesh(new THREE.CircleGeometry(.42, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xE0193A, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 3000);
+  discs = new THREE.InstancedMesh(new THREE.CircleGeometry(.24, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xE0193A, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 }), 3000);
   discs.count = 0; discs.frustumCulled = false; scene.add(discs);
 }
 function startRoute(from, list, stand) {
   const legs = []; let a = from ? from.access : W.toLngLat(st.p.x, st.p.z);
-  for (const p of list) { const r = graph.route(a, p.access); if (!r) { toast(`No walking route to ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
+  for (const p of list) { const r = graph.route(a, p.access); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
   const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1] });
-  let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(3, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.height(x, z) + .07, z)); }
+  let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(2, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.height(x, z) + .08, z)); }
   discs.count = k; discs.instanceMatrix.needsUpdate = true; st.auto = false;
-  if (stand) { if (st.fly) toggleFly(); const [x, z] = W.toXZ(route.coords[0]), [bx, bz] = W.toXZ(pointAlong(route.coords, route.cum, 12)); st.p.set(x, 0, z); free(); st.yaw = Math.atan2(x - bx, z - bz); st.pitch = -.05; W.placeTrees(x, z, true); }
+  if (stand) { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); const [x, z] = W.toXZ(route.coords[0]), [bx, bz] = W.toXZ(pointAlong(route.coords, route.cum, 12)); st.p.set(x, 0, z); free(); st.p.y = W.height(st.p.x, st.p.z); st.yaw = Math.atan2(x - bx, z - bz); st.face = st.yaw + Math.PI; st.pitch = -.05; W.placeTrees(x, z, true); }
   $('trip').hidden = false; $('card').hidden = true; syncTrip(); trip();
 }
 function endRoute() { st.route = null; st.auto = false; discs.count = 0; $('trip').hidden = true; }
-function syncTrip() { $('trip-auto').textContent = st.auto ? 'Pause' : 'Walk for me'; }
+function syncTrip() { $('trip-auto').textContent = t(st.auto ? 'Pause' : 'Walk for me'); }
 function trip() {
   const r = st.route; if (!r) return;
   if (!st.auto) {                    // progress = nearest point on the line, searched around the last one
     const p = W.toLngLat(st.p.x, st.p.z); let b = [1e9, r.s]; for (let s = Math.max(0, r.s - 40); s <= Math.min(r.length, r.s + 60); s += 2) { const d = dist(p, pointAlong(r.coords, r.cum, s)); if (d < b[0]) b = [d, s]; } r.s = b[1]; r.off = b[0];
   } else r.off = 0;
   const left = r.length - r.s, n = r.m.find(m => m.at > r.s + 3) || r.m[r.m.length - 1];
-  if (left < 6 && r.off < 15) { toast(`You have arrived at ${r.to.name}`); const [x, z] = [r.to.b.c[0], -r.to.b.c[1]]; st.yaw = Math.atan2(st.p.x - x, st.p.z - z); st.pitch = .1; endRoute(); return; }
-  $('trip-left').textContent = `${formatDist(left)}, ${walkMinutes(left)} min to ${r.to.short}`;
-  $('trip-turn').textContent = r.off > 30 ? 'Off the route: follow the red dots back' : `${n.text}${n.at - r.s > 8 ? ` in ${formatDist(n.at - r.s)}` : ''}`;
+  if (left < 6 && r.off < 15) { toast(zh() ? `到了：${r.to.name}` : `You have arrived at ${r.to.name}`); endRoute(); if (st.mode === 'foot') me.do('cheer'); return; }
+  $('trip-left').textContent = zh() ? `${r.to.short}：${formatDist(left)}，${walkMinutes(left)} 分钟` : `${formatDist(left)}, ${walkMinutes(left)} min to ${r.to.short}`;
+  $('trip-turn').textContent = r.off > 30 ? t('Off the route: follow the red dots back') : zh() ? `${n.at - r.s > 8 ? `${formatDist(n.at - r.s)} 后` : ''}${turnText(n.text)}` : `${n.text}${n.at - r.s > 8 ? ` in ${formatDist(n.at - r.s)}` : ''}`;
 }
-$('trip-auto').onclick = () => { if (!st.route) return; st.auto = !st.auto; if (st.auto && st.fly) toggleFly(); syncTrip(); };
+$('trip-auto').onclick = () => { if (!st.route) return; if (st.mode === 'sit' || st.mode === 'bus') leave(); st.auto = !st.auto; if (st.auto && st.fly) toggleFly(); syncTrip(); };
 $('trip-end').onclick = endRoute;
 
-// ── what am I looking at ──
-let seen = null; const dir = new THREE.Vector3();
+// ── what is near, what am I looking at ──
+let seen = null, act = null; const dir = new THREE.Vector3(), eye = new THREE.Vector3();
 function look() {
-  cam.getWorldDirection(dir); const b = W.lookAt(cam.position, dir, st.fly ? 700 : 160), p = b && b.id ? places.get(b.id) : null;
-  if (p === seen) return; seen = p; $('look').hidden = !p || !$('card').hidden; if (p) $('look-name').textContent = p.name;
+  cam.getWorldDirection(dir); const b = W.lookAt(st.fly ? cam.position : eye.set(st.p.x, st.p.y + 1.6, st.p.z), dir, st.fly ? 700 : 150), p = b && b.id ? places.get(b.id) : null; seen = p; const P = st.p; let a = null;
+  if (st.fly || talk || st.photo) a = null;
+  else if (st.mode === 'bus') { const s = traffic.stops[traffic.next]; a = [traffic.hold > 0 ? 'Get off here' : st.off ? 'Stay on' : 'Get off at the next stop', () => { if (traffic.hold > 0) leave(); else st.off = !st.off; }, s?.name]; }
+  else if (st.mode === 'bike') a = ['Get off the bicycle', leave]; else if (st.mode === 'sit') a = ['Stand up', leave]; else if (fr) a = fr.who === 'me' ? ['Throw', throwMine] : null;
+  else {
+    const bus = traffic.bus && Math.hypot(P.x - traffic.bus.position.x, P.z - traffic.bus.position.z) < 15, c = crowd.nearest(P, 2.5), k = props.bikes.find(b => !b.busy && Math.hypot(b.position.x - P.x, b.position.z - P.z) < 1.7), h = props.benches.find(b => !b.used && Math.hypot(b.x - P.x, b.z - P.z) < 1.6), s = traffic.stops?.find(s => Math.hypot(s.px - P.x, s.pz - P.z) < 4);
+    if (bus && traffic.v < .6) a = ['Ride the shuttle', () => { closeCard(); st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
+    else if (s) { const L = traffic.loop.len, d = ((s.s - traffic.s) % L + L) % L; a = d > 110 ? ['Call the shuttle', () => { traffic.s = (s.s - 75 + L) % L; traffic.next = traffic.stops.indexOf(s); traffic.hold = 0; traffic.v = 6; toast(t('Hop on when it stops')); }] : ['The shuttle is coming', () => toast(t('Hop on when it stops'))]; } else if (Math.hypot(P.x - QUAD[0], P.z - QUAD[1]) < 32 && W.grassAt(P.x, P.z)) a = ['Play frisbee', frisbee];
+  }
+  act = a; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
+  const on = p && !a && $('card').hidden && !talk && !st.photo; $('look').hidden = !on; if (on && $('look-name').textContent !== p.name) $('look-name').textContent = p.name; $('b-look').hidden = !(p && a);
 }
+$('act').onclick = () => act?.[1](); $('b-end').onclick = () => { if (fr) endFrisbee(); };
 function card(p) {
-  if (!p) return; $('look').hidden = true; $('card').hidden = false; $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false);
-  const b = p.b, h = b.src === 'lidar' ? `${Math.round(b.top * 3.281)} ft tall (lidar)` : 'Height estimated';
-  $('card').innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(p.name)}</h2><p class="no">${p.ref ? `Building ${esc(p.ref)} on the campus map. ` : ''}${h}</p>
-    <div class="go"><button class="pri" data-a="route">Show me the way</button><button data-a="jump">Go there now</button><a href="index.html#b=${encodeURIComponent(p.id)}">Open in 2D map</a><a href="index.html#to=${encodeURIComponent(p.id)}">Live directions</a></div>
+  if (!p) return; $('look').hidden = $('act').hidden = true; $('card').hidden = false; $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false);
+  const b = p.b, ft = Math.round(b.top * 3.281), h = b.src === 'lidar' ? zh() ? `高 ${ft} 英尺（激光雷达实测）` : `${ft} ft tall (lidar)` : t('Height estimated');
+  $('card').innerHTML = `<button class="x" aria-label="${t('Close')}">×</button><h2>${esc(p.name)}</h2><p class="no">${p.ref ? zh() ? `校园地图 ${esc(p.ref)} 号楼。` : `Building ${esc(p.ref)} on the campus map. ` : ''}${h}</p>
+    <div class="go"><button class="pri" data-a="route">${t('Show me the way')}</button><button data-a="jump">${t('Go there now')}</button><a href="index.html#b=${encodeURIComponent(p.id)}">${t('Open in 2D map')}</a><a href="index.html#to=${encodeURIComponent(p.id)}">${t('Live directions')}</a></div>
     ${p.inside.length ? `<ul>${p.inside.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}`;
-  $('card').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (e.target.closest('.x')) closeCard(); if (a === 'route') { if (!p.access.length) return toast('No walking route to this building'); if (st.fly) toggleFly(); startRoute(null, [p]); } if (a === 'jump') { endRoute(); goTo(p.id); closeCard(); } };
+  $('card').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (e.target.closest('.x')) closeCard(); if (a === 'route') { if (!p.access.length) return toast(t('No walking route to this building')); if (st.fly) toggleFly(); showMap(false); startRoute(null, [p]); } if (a === 'jump') { endRoute(); showMap(false); goTo(p.id); closeCard(); } };
 }
-function closeCard() { $('card').hidden = true; seen = undefined; }
-$('look').onclick = () => card(seen);
+function closeCard() { $('card').hidden = true; seen = null; }
+$('look').onclick = $('b-look').onclick = () => card(seen);
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
@@ -189,52 +284,86 @@ function names() {
   for (; k < tags.length; k++) tags[k].hidden = true;
 }
 
-// ── small map and compass ──
-let mapC; const mini = $('mini').getContext('2d'), comp = $('compass').firstElementChild.getContext('2d');
+// ── small map, compass, large map ──
+let mapC, MK; const mini = $('mini').getContext('2d'), comp = $('compass').firstElementChild.getContext('2d');
 function makeMini() {
-  mapC = document.createElement('canvas'); mapC.width = mapC.height = 1600; const g = mapC.getContext('2d'), k = .8, X = v => (v + 1000) * k, Y = v => (1000 - v) * k;
-  g.fillStyle = '#D9D6C3'; g.fillRect(0, 0, 1600, 1600); g.lineCap = 'round';
-  for (const e of graph.edges) { if (e.kind === 5) continue; const [a, b] = W.toXZ(graph.coord[e.a]), [c, d] = W.toXZ(graph.coord[e.b]); g.strokeStyle = e.kind === 2 ? '#fff' : '#B9A98F'; g.lineWidth = e.kind === 2 ? 6 : 2; g.beginPath(); g.moveTo(X(a), Y(-b)); g.lineTo(X(c), Y(-d)); g.stroke(); }
-  for (const b of W.b) { g.fillStyle = b.id ? '#6A5D55' : '#BDB6A6'; g.beginPath(); for (const r of [b.ring, ...b.holes]) { for (let i = 0; i < r.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(r[i]), Y(r[i + 1])); g.closePath(); } g.fill('evenodd'); }
+  const N = low ? 1600 : 3200; MK = N / 2000; mapC = document.createElement('canvas'); mapC.width = mapC.height = N; const g = mapC.getContext('2d'), X = v => (v + 1000) * MK, Y = v => (1000 - v) * MK, line = (c, k = 1) => { g.beginPath(); for (let i = 0; i < c.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(c[i] / k), Y(c[i + 1] / k)); };
+  g.fillStyle = '#CFD8B4'; g.fillRect(0, 0, N, N); g.lineCap = g.lineJoin = 'round'; g.fillStyle = '#C6C4BD'; for (const l of streets.lots) { line(l); g.fill(); } g.fillStyle = 'rgba(96,130,70,.35)'; for (let i = 0; i < W.nt; i++) { g.beginPath(); g.arc(X(W.trees[5 * i]), Y(-W.trees[5 * i + 2]), W.trees[5 * i + 4] * MK * .8, 0, 6.3); g.fill(); }
+  for (const pass of [0, 1]) for (const [c, , n, p] of streets.drive) { g.strokeStyle = pass ? '#fff' : '#A9A59B'; g.lineWidth = ([5, 7, Math.max(9, n * 3.4)][c] + (pass ? 0 : 1.6)) * MK; line(p, 10); g.stroke(); }
+  g.strokeStyle = '#B79E78'; g.lineWidth = 1.5 * MK; for (const e of graph.edges) if (e.kind === 0 || e.kind === 1 || e.kind === 4) { const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b]; g.beginPath(); g.moveTo(X(a), Y(-b)); g.lineTo(X(c), Y(-d)); g.stroke(); }
+  for (const b of W.b) { g.fillStyle = b.id ? '#8E4634' : '#B5ADA0'; g.beginPath(); for (const r of [b.ring, ...b.holes]) { for (let i = 0; i < r.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(r[i]), Y(r[i + 1])); g.closePath(); } g.fill('evenodd'); }
 }
+const poly2 = (c, L, k) => { c.beginPath(); L.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p[0] + 1000) * k, (p[1] + 1000) * k)); };
+function arrow(c, a, s) { c.save(); c.rotate(a); c.scale(s, s); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
 function drawMini() {
-  const S = 320, z = st.fly ? .55 : 1.5, c = mini, px = (st.p.x + 1000) * .8, py = (st.p.z + 1000) * .8;
-  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#D9D6C3'; c.fillRect(0, 0, S, S); c.translate(S / 2, S / 2); c.rotate(st.yaw); c.scale(z, z); c.translate(-px, -py); c.drawImage(mapC, 0, 0);
-  if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 6 / z; c.lineJoin = 'round'; c.beginPath(); st.route.coords.forEach((q, i) => { const [x, y] = W.toXZ(q); c[i ? 'lineTo' : 'moveTo']((x + 1000) * .8, (y + 1000) * .8); }); c.stroke(); }
-  c.setTransform(1, 0, 0, 1, S / 2, S / 2); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill();
-  c.rotate(st.yaw); c.fillStyle = '#1B1716'; c.font = '800 26px "Big Shoulders Display", sans-serif'; c.textAlign = 'center'; c.fillText('N', 0, -S / 2 + 30);
+  const S = 360, z = (st.fly ? .45 : 1.25) / MK, c = mini, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#CFD8B4'; c.fillRect(0, 0, S, S); c.translate(S / 2, S / 2); c.rotate(st.yaw); c.scale(z, z); c.translate(-px, -py); c.drawImage(mapC, 0, 0);
+  if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 6 / z; c.lineJoin = 'round'; poly2(c, st.route.xz ||= st.route.coords.map(q => W.toXZ(q)), MK); c.stroke(); }
+  const dot = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc((x + 1000) * MK, (y + 1000) * MK, r / z, 0, 6.3); c.fill(); }; for (const q of crowd?.L || []) if (!q.off) dot(q.p.pos.x, q.p.pos.z, 3.4, '#1B1716'); if (traffic?.bus) { dot(traffic.bus.position.x, traffic.bus.position.z, 9, '#fff'); dot(traffic.bus.position.x, traffic.bus.position.z, 6.5, '#1d57b5'); }
+  c.setTransform(1, 0, 0, 1, S / 2, S / 2); arrow(c, st.third && st.mode !== 'bus' && !st.fly ? st.yaw - st.face + Math.PI : 0, 1); c.rotate(st.yaw); c.fillStyle = '#1B1716'; c.beginPath(); c.arc(0, -S / 2 + 22, 17, 0, 6.3); c.fill(); c.fillStyle = '#fff'; c.font = '800 24px "Big Shoulders Display", sans-serif'; c.textAlign = 'center'; c.fillText('N', 0, -S / 2 + 30);
   const h = ((-st.yaw / Math.PI * 180) % 360 + 360) % 360, k = comp; k.clearRect(0, 0, 560, 56); k.textAlign = 'center'; k.shadowColor = 'rgba(0,0,0,.6)'; k.shadowBlur = 5;
-  for (let a = 0; a < 360; a += 15) { const d = ((a - h + 540) % 360) - 180; if (Math.abs(d) > 78) continue; const x = 280 + d * 3.5, t = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[a]; k.globalAlpha = 1 - Math.abs(d) / 82; k.fillStyle = '#fff'; if (t) { k.font = `800 ${t.length > 1 ? 24 : 34}px "Big Shoulders Display", sans-serif`; k.fillText(t, x, 40); } else k.fillRect(x - 1, 22, 3, 14); }
+  for (let a = 0; a < 360; a += 15) { const d = ((a - h + 540) % 360) - 180; if (Math.abs(d) > 78) continue; const x = 280 + d * 3.5, T = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[a]; k.globalAlpha = 1 - Math.abs(d) / 82; k.fillStyle = '#fff'; if (T) { k.font = `800 ${T.length > 1 ? 24 : 34}px "Big Shoulders Display", sans-serif`; k.fillText(T, x, 40); } else k.fillRect(x - 1, 22, 3, 14); }
   k.globalAlpha = 1;
 }
-$('mini').onclick = () => toggleFly();
+const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
+function showMap(on = $('map').hidden) { $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
+function drawMap() {
+  const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#CFD8B4'; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
+  if (traffic.loop) { c.setLineDash([9 * D, 7 * D]); c.strokeStyle = '#1d57b5'; c.lineWidth = 3 * D; c.beginPath(); traffic.loop.R.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); c.closePath(); c.stroke(); c.setLineDash([]); for (const s of traffic.stops) { c.fillStyle = '#fff'; c.beginPath(); c.arc(X(s.px), Y(s.pz), 6 * D, 0, 6.3); c.fill(); c.stroke(); } }
+  if (st.route) { c.strokeStyle = '#C8102E'; c.lineWidth = 5 * D; c.beginPath(); st.route.coords.forEach((q, i) => { const p = W.toXZ(q); c[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1])); }); c.stroke(); }
+  c.font = `700 ${13 * D}px "Atkinson Hyperlegible", sans-serif`; c.textAlign = 'center'; c.lineWidth = 4 * D; const put = [];
+  for (const p of [...places.values()].sort((a, b) => (b.b.box[2] - b.b.box[0]) * (b.b.box[3] - b.b.box[1]) - (a.b.box[2] - a.b.box[0]) * (a.b.box[3] - a.b.box[1]))) { const x = X(p.b.c[0]), y = Y(-p.b.c[1]), w = c.measureText(p.short).width; if (put.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < 17 * D)) continue; put.push([x, y, w]); c.strokeStyle = 'rgba(251,248,243,.92)'; c.strokeText(p.short, x, y + 4 * D); c.fillStyle = '#1B1716'; c.fillText(p.short, x, y + 4 * D); }
+  c.translate(X(st.p.x), Y(st.p.z)); arrow(c, Math.PI - st.face, D);
+}
+big.addEventListener('pointerdown', e => { mv.d = { x: e.clientX, y: e.clientY, m: 0 }; big.setPointerCapture(e.pointerId); });
+big.addEventListener('pointermove', e => { if (!mv.d) return; const dx = e.clientX - mv.d.x, dy = e.clientY - mv.d.y; mv.d.x = e.clientX; mv.d.y = e.clientY; mv.d.m += Math.abs(dx) + Math.abs(dy); mv.x -= dx / mv.z; mv.y -= dy / mv.z; drawMap(); });
+big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (q) card(q); });
+big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); drawMap(); }, { passive: false });
+$('mini').onclick = () => showMap(); $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
 
 // ── search ──
 const q = $('q'), hits = $('hits'); let cur = 0;
 function find() {
   const t = norm(q.value).split(/\s+/).filter(Boolean), L = [...places.values()].filter(p => p.access.length && t.every(w => p.hay.includes(w) || p.ref === w)).sort((a, b) => a.name.localeCompare(b.name));
   if (t.length) L.sort((a, b) => norm(b.name).startsWith(t[0]) - norm(a.name).startsWith(t[0]));
-  cur = 0; hits.hidden = false; hits.innerHTML = L.map((p, i) => `<button role="option" data-id="${esc(p.id)}" class="${i ? '' : 'on'}"><b>${esc(p.name)}</b><span>${formatDist(Math.hypot(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z))}</span></button>`).join('') || '<p>No building matches. Rooms and people are in the 2D map search.</p>';
+  cur = 0; hits.hidden = false; hits.innerHTML = L.map((p, i) => `<button role="option" data-id="${esc(p.id)}" class="${i ? '' : 'on'}"><b>${esc(p.name)}</b><span>${formatDist(Math.hypot(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z))}</span></button>`).join('') || `<p>${t('No building matches. Rooms and people are in the 2D map search.')}</p>`;
 }
 q.oninput = q.onfocus = find;
 q.onkeydown = e => { const L = [...hits.querySelectorAll('button')]; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); L[cur]?.classList.remove('on'); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % (L.length || 1); L[cur]?.classList.add('on'); L[cur]?.scrollIntoView({ block: 'nearest' }); } if (e.key === 'Enter') L[cur]?.click(); if (e.key === 'Escape') shut(); e.stopPropagation(); };
 const shut = () => { hits.hidden = true; q.value = ''; q.blur(); $('view').focus({ preventScroll: true }); };
 hits.onclick = e => { const b = e.target.closest('button'); if (b) { shut(); card(places.get(b.dataset.id)); } };
 
+// ── menu and help ──
+function menu(on = $('menu').hidden, page) {
+  $('menu').hidden = !on; $('b-menu').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); const pick = (k, L, v) => `<div class="pick" data-k="${k}">${L.map(([a, b]) => `<button data-v="${a}" class="${a === v ? 'on' : ''}">${t(b)}</button>`).join('')}</div>`;
+  $('menu-in').innerHTML = page === 'help' ? `<h2>${t('How to get around')}</h2><dl>${help().map(h => `<dt>${h[0].split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</dt><dd>${h[1]}</dd>`).join('')}</dl><button class="pri" data-go="play">${t('Keep walking')}</button>`
+    : `<h2>${t('Settings')}</h2><label>${t('Sound')}<input type="range" min="0" max="1" step=".05" value="${sound.volume()}" data-r="vol"></label><label>${t('Look speed')}<input type="range" min=".4" max="2.2" step=".1" value="${cfg.sens}" data-r="sens"></label><label>${t('People')}</label>${pick('crowd', [['none', 'None'], ['few', 'Few'], ['many', 'Many']], cfg.crowd)}<label>${t('Picture')}</label>${pick('q', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], cfg.q)}
+    <div class="row"><button data-go="help">${t('Help')}</button><button data-go="who">${t('Change person')}</button><button data-go="lang">${zh() ? 'English' : '中文'}</button><a href="index.html">${t('2D map')}</a></div><button class="pri" data-go="play">${t('Keep walking')}</button>`;
+}
+$('menu').onclick = e => { if (e.target === $('menu')) return menu(false); const g = e.target.closest('[data-go]')?.dataset.go, v = e.target.closest('[data-v]'); if (g === 'play') menu(false); if (g === 'help') menu(true, 'help'); if (g === 'who') { menu(false); toGate(); } if (g === 'lang') { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); menu(true); } if (v) { const k = v.parentNode.dataset.k, x = v.dataset.v; cfg[k] = x; keep(k, x); if (k === 'crowd') crowd.count = CROWD[x]; else if (k === 'q') { location.reload(); return; } menu(true); } };
+$('menu').oninput = e => { const r = e.target.dataset.r; if (r === 'vol') { sound.start(); sound.volume(+e.target.value); } if (r === 'sens') { cfg.sens = +e.target.value; keep('sens', cfg.sens); } };
+$('b-menu').onclick = () => menu();
+function toGate() { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); endFrisbee(); closeTalk(); closeCard(); st.playing = false; body.classList.remove('linked'); body.classList.add('gate'); $('gate').classList.remove('off'); }
+
 // ── input ──
-const view = $('view'); let drag = null, stickId = null, lookId = null, stick0;
+const view = $('view'); let drag = null, stickId = null, lookId = null, stick0, lastW = 0;
 addEventListener('keydown', e => {
-  if (!st.playing || e.target === q || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!st.playing || e.target === q || e.ctrlKey || e.metaKey || e.altKey) return; const D = /^Digit([1-9])$/.exec(e.code);
+  if (e.code === 'Escape') { e.preventDefault(); if (st.photo) photoMode(false); else if (!$('map').hidden) showMap(false); else if (!$('menu').hidden) menu(false); else if (talk) closeTalk(); else if (!$('wheel').hidden) wheel(false); else if (!$('card').hidden || !$('sky').hidden) { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); } else menu(true); return; }
+  if (!$('menu').hidden) return; if (!$('map').hidden) { if (e.code === 'KeyM') showMap(false); return; }
+  if (D && !$('talk').hidden) { $('talk').opts[D[1] - 1]?.[1](); return; } if (D && !$('wheel').hidden) { doMove(D[1] - 1); return; }
   if (e.target !== view && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter')) return;
   st.keys.add(e.code); if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
-  if (body.classList.contains('photo') && ['Escape', 'KeyP'].includes(e.code)) { body.classList.remove('photo'); return; }
-  ({ KeyE: () => $('card').hidden ? card(seen) : closeCard(), KeyF: toggleFly, KeyT: () => $('b-sky').click(), KeyP: snap, Escape: () => { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); }, KeyG: endRoute, Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
+  if (st.photo) { ({ KeyP: () => photoMode(false), Space: snap, Enter: snap, KeyQ: poseNext }[e.code] || (() => {}))(); return; }
+  if (e.code === 'KeyW') { const n = performance.now(); if (st.on) st.on = false; else if (n - lastW < 320) { st.on = true; toast(t('Keep walking forward: press S to stop')); } lastW = n; } if (talk && /Key[WASD]/.test(e.code)) closeTalk();
+  ({ KeyE: () => { if (!$('card').hidden) closeCard(); else if (act) act[1](); else card(seen); }, KeyF: toggleFly, KeyV: () => view3(), KeyM: () => showMap(true), KeyT: () => $('b-sky').click(), KeyP: () => photoMode(true), KeyQ: () => wheel(), KeyH: () => menu(true, 'help'), KeyG: () => { if (fr) endFrisbee(); else endRoute(); }, KeyB: () => st.mode === 'bike' && sound.play.bell(), Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
 });
-addEventListener('keyup', e => st.keys.delete(e.code)); addEventListener('blur', () => st.keys.clear());
-const turn = (dx, dy, k) => { st.yaw -= dx * k; st.pitch = Math.min(1.35, Math.max(-1.45, st.pitch - dy * k)); };
+addEventListener('keyup', e => st.keys.delete(e.code)); addEventListener('blur', () => st.keys.clear()); addEventListener('pointerdown', () => { if (st.playing) sound.start(); }, { passive: true });
+const turn = (dx, dy, k) => { k *= cfg.sens; st.lastTurn = 0; st.yaw -= dx * k; st.pitch = Math.min(1.35, Math.max(-1.45, st.pitch - dy * k)); };
 view.addEventListener('pointerdown', e => {
-  view.focus({ preventScroll: true }); if (body.classList.contains('photo')) body.classList.remove('photo'); hits.hidden = true;
-  view.setPointerCapture(e.pointerId);
+  view.focus({ preventScroll: true }); hits.hidden = true; wheel(false); if (!st.playing) return;
+  try { view.setPointerCapture(e.pointerId); } catch { /* pointer lock is on */ }
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stickId === null) { stickId = e.pointerId; stick0 = [e.clientX, e.clientY]; const s = $('stick'); s.style.display = 'block'; s.style.left = `${e.clientX - 55}px`; s.style.top = `${e.clientY - 55}px`; s.firstElementChild.style.transform = ''; return; }
   if (lookId === null) { lookId = e.pointerId; drag = { x: e.clientX, y: e.clientY, m: 0 }; view.classList.add('held'); }
 });
@@ -243,30 +372,51 @@ view.addEventListener('pointermove', e => {
   else if (document.pointerLockElement === view) turn(e.movementX, e.movementY, .0022);
   else if (e.pointerId === lookId) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.m += Math.abs(dx) + Math.abs(dy); turn(dx, dy, e.pointerType === 'mouse' ? .0032 : .0052); }
 });
-const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0, 0]; $('stick').style.display = 'none'; } if (e.pointerId === lookId) { if (e.type === 'pointerup' && drag.m < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== view) view.requestPointerLock?.()?.catch?.(() => {}); lookId = null; drag = null; view.classList.remove('held'); } };
+const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0, 0]; $('stick').style.display = 'none'; } if (e.pointerId === lookId) { if (e.type === 'pointerup' && drag.m < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== view && !st.photo) view.requestPointerLock?.()?.catch?.(() => {}); lookId = null; drag = null; view.classList.remove('held'); } };
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-view.addEventListener('wheel', e => { if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * (1 + e.deltaY * .0008))); }, { passive: true });
+view.addEventListener('wheel', e => { const k = Math.exp(e.deltaY * .0011); if (st.photo) { st.photo.fov = Math.min(95, Math.max(12, st.photo.fov * k)); $('ph-zoom').value = 107 - st.photo.fov; } else if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * k)); else { st.zoom = Math.min(11, Math.max(1.4, st.zoom * k)); if (!st.third && e.deltaY > 0) view3(true); else if (st.third && st.zoom < 1.45 && e.deltaY < 0) { view3(false); st.zoom = 2.2; } } }, { passive: true });
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
-$('b-fly').onclick = toggleFly;
+$('b-fly').onclick = toggleFly; $('b-view').onclick = () => view3(); $('b-moves').onclick = () => wheel(); $('b-run').onclick = () => { st.sprint = !st.sprint; $('b-run').setAttribute('aria-pressed', st.sprint); }; $('b-jump').onclick = () => { st.keys.add('Space'); setTimeout(() => st.keys.delete('Space'), 120); };
 $('b-sky').onclick = () => { const h = $('sky').hidden = !$('sky').hidden; $('b-sky').setAttribute('aria-pressed', !h); };
 $('hour').oninput = e => setTime(+e.target.value); $('now').onclick = () => setTime(central());
-document.querySelector('.wx').onclick = e => { const w = e.target.dataset.w; if (w) { sky.weather = w; setTime(sky.hour); } };
-let shot = false; const snap = () => { shot = true; };
-$('b-photo').onclick = snap;
-function save() { shot = false; view.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Photo saved to your downloads'); }, 'image/jpeg', .93); }
+$('sky').addEventListener('click', e => { const b = e.target.closest('.wx button'); if (!b) return; if (b.dataset.w) { sky.weather = b.dataset.w; setTime(sky.hour); } else season(+b.dataset.s); });
+
+// ── photo mode ──
+let shot = false; const snap = () => { shot = true; sound.play.shutter(); body.classList.add('flash'); setTimeout(() => body.classList.remove('flash'), 160); };
+let poseI = 0; const poseNext = () => { const m = MOVES[poseI++ % 5]; me.do(m[0], 999); };
+function photoMode(on) { closeCard(); wheel(false); closeTalk(); if (on && !st.photo) { st.photo = { p: cam.position.clone(), fov: cam.fov, was: st.third }; if (!st.third && st.mode !== 'bus') { st.photo.p.add(new THREE.Vector3(Math.sin(st.yaw) * 3, .3, Math.cos(st.yaw) * 3)); } document.exitPointerLock?.(); $('ph-zoom').value = 107 - cam.fov; } else if (!on && st.photo) { st.photo = null; me.act = null; fit(); } body.classList.toggle('photo', !!st.photo); $('photo-bar').hidden = !st.photo; }
+$('b-photo').onclick = () => photoMode(true); $('ph-shot').onclick = snap; $('ph-pose').onclick = poseNext; $('ph-x').onclick = () => photoMode(false); $('ph-zoom').oninput = e => { if (st.photo) st.photo.fov = 107 - e.target.value; };
+function photoMove(dt) { const c = st.photo, v = (K('ShiftLeft') ? 12 : 3.2) * dt, f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + st.stick[0], u = K('KeyR', 'KeyE') - K('KeyC', 'KeyF'), h = Math.cos(st.pitch); c.p.x += (-Math.sin(st.yaw) * f * h + Math.cos(st.yaw) * s) * v; c.p.z += (-Math.cos(st.yaw) * f * h - Math.sin(st.yaw) * s) * v; c.p.y += (u + Math.sin(st.pitch) * f) * v; c.p.y = Math.max(W.height(c.p.x, c.p.z) + .25, c.p.y); cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > .01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
+function save() { shot = false; view.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('Photo saved to your downloads')); }, 'image/jpeg', .93); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 
-// ── frame ──
-let last = 0, tick = 0;
-function frame(t) {
-  t /= 1000; const real = last ? t - last : .016, dt = Math.min(.05, real); last = t; tick++;
-  if (st.playing) { move(dt); pace(real); } else st.yaw = st.gateYaw + Math.sin(t * .12) * .16;
-  const gy = W.height(st.p.x, st.p.z), y = st.fly ? gy + st.alt : gy + EYE + Math.sin(st.bob * 3.6) * .018;
-  st.y = st.y === undefined || Math.abs(st.y - y) < .3 && !st.fly ? y : st.y + (y - st.y) * Math.min(1, dt * 5);
-  cam.position.set(st.p.x, st.y, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); cam.updateMatrixWorld();
-  W.placeTrees(st.p.x, st.p.z); sky.update(t, cam.position);
-  R.render(scene, cam); if (shot) save();
-  if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
+// ── camera ──
+const head = new THREE.Vector3();
+function camera(dt, time) {
+  if (!st.playing) {                 // start page: the chosen person, beside the panel
+    const a = st.yaw + Math.sin(time * .25) * .14, wide = innerWidth > 820, d = wide ? 3.9 : 4.6; cam.position.set(st.p.x + Math.sin(a) * d, st.p.y + 1.35, st.p.z + Math.cos(a) * d); const hf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); cam.rotation.set(wide ? -.07 : -.30, a + (wide ? Math.atan(Math.tan(hf) * .44) : 0), 0); st.face = a; return;
+  }
+  if (st.photo) { photoMove(dt); cam.rotation.set(st.pitch, st.yaw, 0); return; }
+  if (st.fly) { const y = W.height(st.p.x, st.p.z) + st.alt; st.fy = st.fy === undefined ? y : st.fy + (y - st.fy) * Math.min(1, dt * 5); cam.position.set(st.p.x, st.fy, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); return; } st.fy = undefined;
+  const bus = st.mode === 'bus', h = bus ? st.third ? 2.4 : 2.0 : st.mode === 'sit' ? me.pose === 'lawn' ? .72 : 1.2 : st.mode === 'bike' ? 1.62 : EYE; st.h = st.h === undefined ? h : st.h + (h - st.h) * Math.min(1, dt * 6); head.set(st.p.x, st.p.y + st.h, st.p.z); if (bus && !st.third) { const a = st.face; head.x += Math.sin(a) * 3.1; head.z += Math.cos(a) * 3.1; }
+  const want = st.third ? bus ? Math.max(11, st.zoom * 2.4) : st.zoom : 0; let d = want; const cp = Math.cos(st.pitch), sx = Math.sin(st.yaw) * cp, sy = -Math.sin(st.pitch), sz = Math.cos(st.yaw) * cp, side = st.third && !bus ? Math.min(.42, want * .11) : 0, ox = Math.cos(st.yaw) * side, oz = -Math.sin(st.yaw) * side;
+  if (d > 0) for (let s = .3; s <= want + .25; s += .15) { const x = head.x + ox + sx * s, y = head.y + sy * s, z = head.z + oz + sz * s, b = W.at(x, z, .12); if ((b && !b.open && y < b.g + b.top + .4) || y < W.height(x, z) + .22) { d = Math.max(0, s - .25); break; } }
+  st.dist += (d - st.dist) * Math.min(1, d < st.dist ? 1 : dt * 5); const s = st.dist; cam.position.set(head.x + ox * Math.min(1, s) + sx * s, head.y + sy * s + (st.third ? .04 : Math.sin(st.bob * 4.4) * .014), head.z + oz * Math.min(1, s) + sz * s); cam.rotation.set(st.pitch, st.yaw, 0);
 }
-if (Q.has('debug')) window.dbg = { st, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, goTo, setTime, places, frame };
+
+// ── frame ──
+let last = 0, tick = 0, dbgV = null;
+function frame(ms) {
+  const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
+  const stop = !$('menu').hidden || !$('map').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
+  me.pos.copy(st.p); me.yaw = st.face; me.speed = st.mode === 'foot' && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = st.air ? 'jump' : null; me.lookAt = talk ? talk.p.pos : null; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw') me.act = null; if (st.mode !== 'bus') me.update(dt);
+  camera(dt, time); me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
+  if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.height(x, -y), -y); cam.position.set(x, W.height(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
+  cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
+  W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
+  sky.update(time, cam.position, dt, far => sound.play.thunder(far)); const rd = Math.min(1, traffic.cars.reduce((s, c) => s + c.v / (60 + (c.x - st.p.x) ** 2 + (c.z - st.p.z) ** 2), 0) * 1.6); sound.update(time, dt, { weather: sky.weather, night: W.u.night.value, season: W.u.season.value, speed: st.v, mode: st.mode, fly: st.fly, moved: st.moved, grass: W.grassAt(st.p.x, st.p.z), road: rd, trees: 1 });
+  if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
+  if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
+}
+if (Q.has('debug')) window.dbg = { st, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; for (let i = 0; i < s / d; i++) frame(x += d * 1000); }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

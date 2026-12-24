@@ -22,16 +22,19 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 
 ## 3D 校园 `walk.html`(2026-12-23 起)
 
-在浏览器里第一人称走 Lamar 校园。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
+在浏览器里走 Lamar 校园,第三人称(看着自己的角色)和第一人称随时切换。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
 
-- 操作:WASD 走,Shift 跑,拖动或点一下画面转视角;E 看楼的信息,N 显示楼名,F 飞到空中,T 时间和天气,P 存照片,G 结束路线。手机:左拇指走,右拇指看。
+- 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;H 操作说明;Esc 菜单。手机:左拇指走,右拇指看。
+- 能做的事:选 12 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车(站牌处可以叫车);在 Quad 玩飞盘;四条推荐路线;晴、多云、雨、雷雨、雾、雪和四季。界面中英文切换。
 - 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
-- 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|cloudy|rain|fog`。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
+- 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|cloudy|rain|storm|fog|snow&season=spring|summer|autumn|winter`。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
 - 画质:触屏设备自动用轻量版;`?low` / `?high` 强制;`?debug` 在控制台给 `dbg`。
 
 **哪些是测量的:** 地形、楼高、屋顶坡度、树的位置/高度/冠幅来自 USGS 激光雷达(TX Statewide D24;校园最北约 440 m 新版没覆盖,用 2016 年 Neches);地面颜色来自 2024-10-17 NAIP 航拍;楼的轮廓来自 OSM。Cardinal Village III–V 的内院 OSM 画成实心,按激光雷达挖开。92 个 OSM 没有的建筑体由激光雷达补出(多数在校外,没有名字)。其中 Science & Technology(20 号)靠校园地图标签命名,标签和楼中心差约 23 m。
 
-**哪些不是:** 墙的颜色、窗户、树种和叶子是示意;没有门、路灯、长椅、人。14 个轮廓没有激光雷达高度,用的是默认值(其中有名字的是 Custodial Services 和 Human Resources Annex)。Keating Engineering(79)在激光雷达里没找到对应的楼。MLK 上的天桥没有做。
+停车场范围、停着的车(2,339 辆)的位置和颜色来自同一张航拍,车位线按航拍里车的排列推算。
+
+**哪些不是:** 外墙是对着照片用眼睛做的,不是测量;Gray Library(按翻新后的玻璃外墙)、Setzer、Cherry、Montagne、Reaud、Science & Technology 单独做过,其余按类型套。长椅、路灯、应急电话、车架、行人、行驶的车、校车和它的路线都是虚构的示意。MLK 两座天桥的走向来自 OSM,高度和坡道是估的。14 个轮廓没有激光雷达高度,用的是默认值(其中有名字的是 Custodial Services 和 Human Resources Annex)。Keating Engineering(79)在激光雷达里没找到对应的楼。
 
 重新生成(原始数据约 330 MB,不进仓库):
 
@@ -41,9 +44,13 @@ python tools/fetch_lidar.py <文件夹>
 python tools/fetch_naip.py https://naipeuwest.blob.core.windows.net/naip/v002/tx/2024/tx_060cm_2024/30094/m_3009464_sw_15_060_20241017.tif naip.tif
 python tools/clip_lidar.py <文件夹>/a945225.laz a945225.npz      (四个文件各跑一次)
 python tools/build_walk.py ../../04_data/osm_raw_2026-12-22.json naip.tif a945225.npz a960225.npz a960240.npz b3963240.npz
+python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif      (约 3 分钟:路面、停车场、标线、车)
 ```
 
-文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、sky 天空)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 4.4 MB)。
+注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。
+
+
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、sky 天空、buildings 和 looks 外墙、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音、post 画面处理、i18n 中英文)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 10 MB)。
 
 ## 文件
 

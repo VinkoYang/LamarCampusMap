@@ -1,0 +1,252 @@
+"""Build data/walk/streets.* : paving, kerbs, painted lines, parked cars. Also repaints ground.webp and surface.webp to match.
+
+usage: python tools/build_streets.py OSM_RAW.json NAIP.tif [debug.png]     (run after build_walk.py)
+
+Streets: OpenStreetMap centre lines, width from class and lanes. Parking lots: paved areas in the 2024 aerial photo that
+the official parking map or OSM names as lots. Row direction and spacing are fitted to the photo, and a car stands
+where the photo shows one, in about its colour. Stall lines themselves are drawn, not measured.
+"""
+import json, sys, pathlib
+import numpy as np, rasterio, shapely
+from scipy import ndimage as ndi
+from pyproj import Transformer
+from rasterio import features
+from rasterio.transform import from_origin
+from rasterio.warp import reproject, Resampling
+from shapely.geometry import LineString, Point, Polygon, box, shape
+from shapely.ops import unary_union
+from PIL import Image, ImageDraw
+ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / 'data/walk'
+LON0, LAT0, H, P = -94.0745, 30.0405, 1000, 4000
+LOCAL = f'+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +units=m'
+ll = Transformer.from_crs('EPSG:4326', LOCAL, always_xy=True).transform
+raw = json.load(open(sys.argv[1], encoding='utf-8'))['elements']
+nodes = {e['id']: ll(e['lon'], e['lat']) for e in raw if e['type'] == 'node'}
+T = from_origin(-H, H, .5, .5); area = box(-990, -990, 990, 990)
+with rasterio.open(sys.argv[2]) as s:
+    a = np.zeros((4, P, P), 'u1'); reproject(rasterio.band(s, [1, 2, 3, 4]), a, dst_transform=T, dst_crs=LOCAL, resampling=Resampling.cubic)
+rgb = a[:3].astype('f4'); nir = a[3].astype('f4'); lum = rgb.mean(0); ndvi = (nir - rgb[0]) / (nir + rgb[0] + 1)
+G = lambda m, q: ndi.gaussian_filter(m.astype('f4'), q)
+ras = lambda g: features.rasterize([x for x in getattr(g, 'geoms', [g]) if not x.is_empty], (P, P), transform=T).astype(bool) if not g.is_empty else np.zeros((P, P), bool)
+def polys(m, tol=.5, amin=20):
+    return [q for q in (shape(s).simplify(tol).buffer(0) for s, v in features.shapes(m.astype('u1'), m, transform=T) if v) if q.area > amin]
+world = json.load(open(OUT / 'world.json', encoding='utf-8'))
+bld = unary_union([Polygon(np.array(b['ring']).reshape(-1, 2), [np.array(h).reshape(-1, 2) for h in b['holes']]).buffer(0) for b in world['buildings'] if not b.get('open')])
+
+# ── street lines ──
+WID = {'motorway': 11, 'motorway_link': 7, 'primary': 10, 'primary_link': 6.5, 'secondary': 9.5, 'secondary_link': 6, 'tertiary': 8.5, 'tertiary_link': 6, 'residential': 7, 'unclassified': 7, 'service': 5.5}
+road, walk, cross, aisle, lots0, cls = [], [], [], [], [], []
+for e in raw:
+    t = e.get('tags', {}); hw = t.get('highway')
+    if e['type'] != 'way': continue
+    pts = [nodes[n] for n in e['nodes'] if n in nodes]
+    if t.get('amenity') == 'parking' and len(pts) > 3: lots0.append(Polygon(pts).buffer(0))
+    if not hw or len(pts) < 2: continue
+    L = LineString(pts)
+    if not L.intersects(area): continue
+    if hw in WID:
+        if t.get('service') == 'parking_aisle': aisle.append(L)
+        n = int(t['lanes']) if t.get('lanes', '').isdigit() else 0
+        w = max(WID[hw], n * 3.5 + .8) if hw != 'service' else 5.5
+        road.append((L, w, hw, n, t.get('oneway') == 'yes', t.get('bridge') == 'yes'))
+    elif hw == 'steps' or (t.get('bridge') and hw == 'footway'): continue
+    else:
+        (cross if t.get('footway') == 'crossing' else walk).append(L)
+for f in json.load(open(ROOT / 'data/paths.geojson', encoding='utf-8'))['features']:       # paths drawn in the 2D map's own editor
+    g = f['geometry']
+    for c in ([g['coordinates']] if g['type'] == 'LineString' else g['coordinates'] if g['type'] == 'MultiLineString' else []):
+        if len(c) > 1: walk.append(LineString([ll(*p[:2]) for p in c]))
+# On this campus roads and walks are equally pale in the photo, so place decides: service ways inside the Quad are cart paths.
+CAMPUS = box(-480, -720, 330, 680); QUAD = Polygon([(-70, 300), (-20, 325), (10, 380), (60, 372), (135, 300), (130, 262), (20, 262), (-70, 268)]); pale = []
+for k in list(road):
+    if k[2] == 'service' and k[0].intersection(QUAD).length > .5 * k[0].length: pale.append(k); road.remove(k)
+print('pale service ways', len(pale), 'of', sum(k[2] == 'service' for k in road) + len(pale)); walk += [k[0] for k in pale]
+roads = unary_union([L.buffer(w / 2, cap_style=2, join_style=1) for L, w, *_ in road] + [Point(p).buffer(w / 2) for L, w, *_ in road for p in (L.coords[0], L.coords[-1])]).intersection(area)
+
+# lines for the cars and the shuttle: class 0 service, 1 residential, 2 larger; one way; lanes; points in 0.1 m
+drive = [[0 if hw == 'service' else 1 if hw in ('residential', 'unclassified') else 2, int(one), n, np.round(np.array(L.coords) * 10).astype(int).ravel().tolist()] for L, w, hw, n, one, br in road if L.within(area) and not any(L.equals(a) for a in aisle)]
+# ── parking lots ──
+green = G(ndvi, 1.4) > .085
+sat = rgb.max(0) - rgb.min(0)
+hard = ~green & ~ras(bld.buffer(1.0)); mroad = ras(roads)
+painted = G(sat, 2) > 34                                 # tennis, track, turf
+cand = ndi.binary_opening(hard & ~painted & ~ras(unary_union([L.buffer(1.2) for L in walk])), iterations=9)
+cand = ndi.binary_closing(cand, iterations=5) & ~ras(bld.buffer(1.0))
+major = unary_union([L.buffer(w / 2 + .5) for L, w, hw, *_ in road if hw != 'service'])
+cand &= ~ras(major)
+# the tank farm and plant yards beyond the railway, the rail yard and the school in the west are paved but are not campus parking
+yards = unary_union([Polygon([(-75, 1000), (-60, 950), (220, 670), (400, 470), (580, 260), (800, 90), (890, 10), (1000, -20), (1000, 1000)]), box(-150, 690, 300, 1000), box(-1000, 100, -600, 520)])
+cand &= ~ras(yards)
+pj = json.load(open(ROOT / 'data/parking.json', encoding='utf-8'))
+seed = [Point(ll(*p[:2])) for l in pj['lots'] for p in l['points']]
+hp = np.abs(lum - ndi.median_filter(lum, 15)); hp[painted] = 0; carness = G(np.minimum(hp, 60), 1.0)
+lots = []
+for q in polys(ndi.binary_opening(cand, iterations=5), .8, 420):
+    q = q.buffer(5).buffer(-5).difference(bld.buffer(1)).difference(major).buffer(-5).buffer(5).simplify(1.2)
+    q = max(getattr(q, 'geoms', [q]), key=lambda g: g.area) if not q.is_empty else q
+    if q.area < 420: continue
+    named = any(q.distance(s) < 22 for s in seed) or any(q.intersection(l).area > 100 for l in lots0) or sum(L.intersection(q).length for L in aisle) > 25
+    m = ras(q); c = float(carness[m].mean())
+    if named and c > 5 or (c > 13 and q.area > 900 and box(-480, -600, 330, 680).contains(q)): lots.append(q)
+lotsU = unary_union(lots) if lots else Polygon()
+print('lots', len(lots), 'ha', round(lotsU.area / 1e4, 1))
+
+# ── rows and stalls ──
+def sample(img, x, y): return ndi.map_coordinates(img, [(H - np.asarray(y)) * 2 - .5, (np.asarray(x) + H) * 2 - .5], order=1, mode='nearest')
+stall, cars, ybar = [], [], []
+for q in lots:
+    r = np.array(q.minimum_rotated_rectangle.exterior.coords); e = np.diff(r, axis=0); A0 = np.arctan2(e[0][1], e[0][0]); best = None
+    x0, y0, x1, y1 = q.bounds; cx, cy = q.centroid.x, q.centroid.y; R = max(x1 - x0, y1 - y0) * .75
+    for A in (A0, A0 + np.pi / 2):
+        u, v = np.array([np.cos(A), np.sin(A)]), np.array([-np.sin(A), np.cos(A)])
+        s, t = np.meshgrid(np.arange(-R, R, .8), np.arange(-R, R, .5)); X = cx + s * u[0] + t * v[0]; Y = cy + s * u[1] + t * v[1]
+        ins = shapely.contains_xy(q, X, Y); c = np.where(ins, sample(carness, X, Y), 0); n = ins.sum(1); pr = np.where(n > 6, c.sum(1) / np.maximum(n, 1), np.nan); ts = t[:, 0]
+        for per in np.arange(16.5, 20.6, .4):
+            for ph in np.arange(0, per, .5):
+                d = np.abs((ts - ph + per / 2) % per - per / 2); st = d < 5.0; ok = ~np.isnan(pr)       # stalls nose to nose, then an aisle
+                if (st & ok).sum() < 4 or (~st & ok).sum() < 2: continue
+                w = np.where(ok, n, 0); sc = (pr[st & ok] * w[st & ok]).sum() / w[st & ok].sum() - (pr[~st & ok] * w[~st & ok]).sum() / w[~st & ok].sum()
+                if best is None or sc > best[0]: best = (sc, A, per, ph)
+    if best is None: continue
+    sc, A, per, ph = best; u, v = np.array([np.cos(A), np.sin(A)]), np.array([-np.sin(A), np.cos(A)])
+    inner = q.difference(roads.buffer(.3)).buffer(-.35); shapely.prepare(inner)
+    for k in range(int(-R / per) - 2, int(R / per) + 3):
+        t0 = ph + k * per; run = {}
+        for side in (-1, 1):
+            for i in range(int(-R / 2.7), int(R / 2.7)):
+                s0 = i * 2.7; c = [(cx + s * u[0] + (t0 + side * t) * v[0], cy + s * u[1] + (t0 + side * t) * v[1]) for s, t in ((s0, .1), (s0 + 2.7, .1), (s0 + 2.7, 5.2), (s0, 5.2))]
+                if not inner.contains(Polygon(c)): continue
+                stall.append((c[0], c[3])); stall.append((c[1], c[2])); run.setdefault(i, 0); run[i] += 1
+                m = np.array(c).mean(0); g = np.linspace(-1.8, 1.8, 7); dx, dy = m[0] + g * v[0], m[1] + g * v[1]
+                if sample(carness, dx, dy).mean() > 11.5: 
+                    col = np.array([np.median(sample(rgb[b], dx, dy)) for b in range(3)]); cars.append((m[0], m[1], np.arctan2(v[1], v[0]) + (np.pi if (len(cars) * 7) % 3 == 0 else 0), *col))
+        for i, n in run.items():
+            if n == 2: ybar.append(((cx + i * 2.7 * u[0] + t0 * v[0], cy + i * 2.7 * u[1] + t0 * v[1]), (cx + (i + 1) * 2.7 * u[0] + t0 * v[0], cy + (i + 1) * 2.7 * u[1] + t0 * v[1])))
+uniq = {}
+for p, q in stall + ybar: uniq[tuple(np.round((*p, *q), 1))] = (p, q)
+stall = list(uniq.values()); print('stall lines', len(stall), 'parked cars', len(cars))
+
+# ── surfaces ──
+asphalt = unary_union([roads, lotsU.buffer(.6)]).buffer(.8).buffer(-.8).difference(bld.buffer(.2)).simplify(.12)
+wk = unary_union([L.buffer(1.35, cap_style=1) for L in walk] + [k[0].buffer(2.2) for k in pale])
+rest = hard & ~painted & ~ras(asphalt.buffer(1.0)) & (sat < 40) & (G(lum, 1.2) > 118)          # tree shade is dark, not paved
+rest = ndi.binary_opening(rest, iterations=2); plazas = unary_union([q.buffer(.7).buffer(-.7) for q in polys(rest, .5, 45)])
+plazas = plazas.intersection(box(-480, -720, 330, 680))          # campus only: yards outside stay as photographed
+conc = unary_union([wk, plazas]).difference(asphalt).difference(bld).buffer(-.25).buffer(.25).simplify(.12)
+conc = unary_union([g for g in getattr(conc, 'geoms', [conc]) if g.area > 6]).intersection(area); asphalt = asphalt.intersection(area)
+print('asphalt ha', round(asphalt.area / 1e4, 1), 'concrete ha', round(conc.area / 1e4, 1))
+
+# ── cut along the ground mesh triangles so paving lies exactly on it ──
+S = 8
+def drape(geom):
+    V, I, seen = [], [], {}
+    x = np.arange(-H, H, S); gx, gy = np.meshgrid(x, x); gx, gy = gx.ravel(), gy.ravel()
+    a, b, c, d = (gx, gy + S), (gx, gy), (gx + S, gy), (gx + S, gy + S)      # a nw, b sw, c se, d ne: mesh diagonal b-d
+    tri = np.concatenate([shapely.polygons(np.stack([np.stack(p, -1) for p in (a, b, d)], 1)), shapely.polygons(np.stack([np.stack(p, -1) for p in (b, c, d)], 1))])
+    parts = [q for q in getattr(geom, 'geoms', [geom])]; cut = []
+    for q in parts:
+        X0, Y0, X1, Y1 = q.bounds
+        for i in np.arange(np.floor(X0 / 80), np.ceil(X1 / 80)):
+            for j in np.arange(np.floor(Y0 / 80), np.ceil(Y1 / 80)):
+                g = q.intersection(box(i * 80, j * 80, i * 80 + 80, j * 80 + 80))
+                cut += [h for h in getattr(g, 'geoms', [g]) if h.geom_type == 'Polygon' and h.area > .01]
+    tree = shapely.STRtree(tri); qi, ti = tree.query(cut, predicate='intersects')
+    pc = shapely.intersection(np.array(cut, object)[qi], tri[ti])
+    for g in pc:
+        for h in getattr(g, 'geoms', [g]):
+            if h.geom_type != 'Polygon' or h.area < .02: continue
+            for t in shapely.constrained_delaunay_triangles(h).geoms:
+                k = []
+                for p in t.exterior.coords[:3]:
+                    q = (round(p[0] * 25), round(p[1] * 25))
+                    if q not in seen: seen[q] = len(V); V.append(q)
+                    k.append(seen[q])
+                if len(set(k)) == 3:
+                    (x0, y0), (x1, y1), (x2, y2) = (V[z] for z in k)
+                    if (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) < 0: k.reverse()
+                    I += k
+    return np.array(V, '<i2'), np.array(I, '<u4')
+A, C = drape(asphalt), drape(conc)
+print('mesh', len(A[0]), len(A[1]) // 3, len(C[0]), len(C[1]) // 3)
+
+# ── kerbs: edge of the asphalt, open where a walk crosses ──
+gap = unary_union([L.buffer(1.9) for L in cross + walk]); K = []
+edge = asphalt.simplify(.25).boundary.difference(gap).intersection(box(-985, -985, 985, 985)).difference(bld.buffer(1))
+for L in getattr(edge, 'geoms', [edge]):
+    if L.length < 2: continue
+    c = np.array(shapely.segmentize(L, 6).coords); K.append(np.round(c * 25).astype(int).ravel().tolist())
+# ── painted lines: x0,y0,x1,y1,width,colour(0 white 1 yellow) ──
+M = [(*p, *q, .1, 0) for p, q in stall]
+def dashes(L, on, off, w, c):
+    s = 0
+    while s < L.length:
+        e = min(L.length, s + on); g = shapely.segmentize(LineString([L.interpolate(s), L.interpolate((s + e) / 2), L.interpolate(e)]), 5); k = list(g.coords)
+        for p, q in zip(k, k[1:]): M.append((*p, *q, w, c))
+        s = e + off
+nodeuse = {}
+for L, *_ in road:
+    for p in L.coords: nodeuse[p] = nodeuse.get(p, 0) + 1
+jn = unary_union([Point(p).buffer(8) for p, n in nodeuse.items() if n > 1 and sum(p == L.coords[0] or p == L.coords[-1] for L, *_ in road) < n + 1 and
+                  sum(1 for L, w, hw, *_ in road if hw != 'service' and Point(p).distance(L) < .1) > 2])
+cw = unary_union([L.buffer(3.4) for L in cross]) if cross else Polygon()
+for L, w, hw, n, one, br in road:
+    if hw in ('service', 'residential', 'unclassified') or br: continue
+    base = L.difference(unary_union([jn, cw])).intersection(area)
+    for l in getattr(base, 'geoms', [base]):
+        if l.length < 6: continue
+        n2 = n or (2 if not one else 2)
+        off = lambda d: l.parallel_offset(abs(d), 'left' if d > 0 else 'right')
+        lw = (w - .8) / n2
+        for i in range(1, n2):
+            o = off(-(w - .8) / 2 + i * lw) if abs(-(w - .8) / 2 + i * lw) > .05 else l
+            for g in getattr(o, 'geoms', [o]):
+                if g.length < 3: continue
+                if not one and i == n2 // 2:
+                    for d in (.12, -.12):
+                        h = g.parallel_offset(abs(d), 'left' if d > 0 else 'right')
+                        for z in getattr(h, 'geoms', [h]): dashes(z, 5, 0, .11, 1)
+                else: dashes(g, 3, 9, .12, 0)
+for L in cross:
+    Lx = L.intersection(roads)
+    for g in getattr(Lx, 'geoms', [Lx]):
+        if g.geom_type != 'LineString' or g.length < 3: continue
+        p, q = np.array(g.coords[0]), np.array(g.coords[-1]); d = (q - p) / np.linalg.norm(q - p); nrm = np.array([-d[1], d[0]])
+        for s in np.arange(.5, np.linalg.norm(q - p) - .3, 1.1): c = p + d * s; M.append((*(c - nrm * 1.4), *(c + nrm * 1.4), .5, 0))
+print('kerb lines', len(K), 'paint', len(M))
+
+# ── repaint photo and surface classes from the same shapes ──
+ma, mc = ras(asphalt), ras(conc); g0 = np.asarray(Image.open(OUT / 'ground.webp').convert('RGB')).astype('f4').transpose(2, 0, 1)
+clean = lambda m, q: np.stack([G(np.where(m, c, 0), q) for c in rgb]) / np.maximum(G(m, q), 1e-3)
+fa = clean(ma & (carness < 9) & (ndvi < .06), 14); fa = .45 * fa + .55 * np.array([116, 114, 112])[:, None, None]
+mlot = G(ras(lotsU), 1); w = G(ma, .7); g0 = g0 * (1 - w) + (fa * (.80 + .04 * mlot)) * w
+w = G(mc, .7) * .75; g0 = g0 * (1 - w) + np.clip(clean(mc, 5), 150, 205) * w
+Image.fromarray(np.clip(g0, 0, 255).astype('u1').transpose(1, 2, 0)).save(OUT / 'ground.webp', quality=76, method=5)
+other = hard & ~ma & ~mc; oncampus = ras(CAMPUS); sf = np.stack([G(~(ma | mc | other), .7), G(ma | (other & ~painted & ~oncampus), .7), G(mc | (other & (painted | oncampus)), .7)])
+Image.fromarray((sf * 255).clip(0, 255).astype('u1').transpose(1, 2, 0)).save(OUT / 'surface.webp', quality=74, method=5)
+
+# ── write ──
+blob, head = b'', {}
+def put(k, a): 
+    global blob
+    blob += b'\0' * (-len(blob) % 4); head[k] = [len(blob), len(a.ravel()), a.dtype.str]; blob += a.tobytes()
+put('av', A[0]); put('ai', A[1]); put('cv', C[0]); put('ci', C[1])
+kf = np.concatenate([np.array(k, '<i2') for k in K]); put('kv', kf); put('kn', np.array([len(k) // 2 for k in K], '<u2'))
+m = np.array(M); put('mp', np.round(m[:, :4] * 25).astype('<i2')); put('mw', np.c_[np.round(m[:, 4] * 100), m[:, 5]].astype('u1'))
+c = np.array(cars); put('cp', np.c_[np.round(c[:, :2] * 25), np.round(np.angle(np.exp(1j * c[:, 2])) * 10000)].astype('<i2')); put('cc', np.clip(c[:, 3:], 0, 255).astype('u1'))
+open(OUT / 'streets.bin', 'wb').write(blob)
+json.dump(dict(head=head, unit=25, drive=drive, lots=[np.round(np.array(q.exterior.coords)).astype(int).ravel().tolist() for q in lots]), open(OUT / 'streets.json', 'w'), separators=(',', ':'))
+print('streets.bin', len(blob))
+if len(sys.argv) > 3:
+    im = Image.fromarray(np.moveaxis(a[:3], 0, 2).copy()); d = ImageDraw.Draw(im, 'RGBA'); X = lambda p: ((p[0] + H) * 2, (H - p[1]) * 2)
+    for q in getattr(asphalt, 'geoms', [asphalt]): d.polygon([X(p) for p in q.exterior.coords], fill=(60, 60, 255, 50))
+    for q in getattr(conc, 'geoms', [conc]): d.polygon([X(p) for p in q.exterior.coords], fill=(255, 140, 0, 90))
+    for q in lots: d.line([X(p) for p in q.exterior.coords], fill=(0, 255, 255, 255), width=2)
+    for x in M: d.line([X(x[:2]), X(x[2:4])], fill=(255, 255, 0, 255) if x[5] else (255, 255, 255, 255))
+    for x in cars: p = X(x); d.ellipse((p[0] - 2, p[1] - 2, p[0] + 2, p[1] + 2), fill=(255, 0, 0, 255))
+    im.save(sys.argv[3])
+
+# ── lidar shapes that are really road bridges: they would stand across the street as solid blocks ──
+wj = json.load(open(OUT / 'world.json', encoding='utf-8')); key = 'buildings' if 'buildings' in wj else 'b'; big = unary_union([L.buffer(4) for L, w, hw, *_ in road if hw not in ('service', 'residential', 'unclassified')])
+span = [b for b in wj[key] if b.get('found') and (lambda p: p.intersection(big).area > .3 * p.area)(Polygon(np.array(b['ring']).reshape(-1, 2)).buffer(0))]
+if span: wj[key] = [b for b in wj[key] if b not in span]; json.dump(wj, open(OUT / 'world.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+print('road bridges dropped from the buildings', len(span))

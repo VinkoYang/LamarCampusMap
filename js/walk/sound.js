@@ -1,0 +1,20 @@
+// All sound is made in the browser: no recordings.
+let A, out, noise, L = {}, vol = +(localStorage.getItem('walk-vol') ?? .6), birdT = 2, stepS = 0;
+export const volume = v => { if (v !== undefined) { vol = v; localStorage.setItem('walk-vol', v); if (out) out.gain.setTargetAtTime(v, A.currentTime, .1); } return vol; };
+export function start() {
+  if (A) { A.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; A = new X(); out = A.createGain(); out.gain.value = vol; out.connect(A.destination);
+  noise = A.createBuffer(1, A.sampleRate * 3, A.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const bed = (type, f, q) => { const s = A.createBufferSource(); s.buffer = noise; s.loop = true; s.playbackRate.value = .8 + Math.random() * .3; const b = A.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = A.createGain(); g.gain.value = 0; s.connect(b).connect(g).connect(out); s.start(); return { g, b }; };
+  L = { wind: bed('lowpass', 320, .4), leaves: bed('bandpass', 2600, .5), rain: bed('highpass', 1500, .3), road: bed('lowpass', 190, .7), bug: bed('bandpass', 4700, 26), wheel: bed('bandpass', 900, 1.2) };
+}
+const set = (k, v) => L[k].g.gain.setTargetAtTime(v, A.currentTime, .35);
+function hit(f, dur, g, type = 'lowpass', q = .8) { const t = A.currentTime, s = A.createBufferSource(); s.buffer = noise; const b = A.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const v = A.createGain(); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + .006); v.gain.exponentialRampToValueAtTime(.0004, t + dur); s.connect(b).connect(v).connect(out); s.start(t, Math.random() * 2, dur + .05); }
+function tone(f0, f1, dur, g, at = 0, type = 'sine') { const t = A.currentTime + at, o = A.createOscillator(), v = A.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + dur * .2); v.gain.exponentialRampToValueAtTime(.0004, t + dur); o.connect(v).connect(out); o.start(t); o.stop(t + dur + .03); }
+export const play = { step: g => A && hit(g ? 700 : 1500, g ? .11 : .07, g ? .09 : .11), bell: () => A && [0, .16].forEach(a => { tone(2350, 2340, .5, .10, a); tone(3920, 3900, .3, .04, a); }), catch: () => A && hit(500, .12, .3), throw: () => A && hit(900, .25, .12, 'bandpass'), shutter: () => A && [0, 70].forEach(m => setTimeout(() => hit(3200, .04, .25, 'highpass'), m)), door: () => A && hit(260, .5, .3), click: () => A && tone(620, 720, .06, .05),
+  thunder: far => A && [0, 200, 520].forEach((m, i) => setTimeout(() => hit(170 - i * 40, 2.6 + i, (.9 - far * .5) * (1 - i * .22)), far * 2200 + m)), land: () => A && hit(300, .14, .18) };
+export function update(t, dt, s) {     // s: weather, night, season, speed, mode, moved, grass, road, trees
+  if (!A || A.state !== 'running') return; const wet = s.weather === 'rain' || s.weather === 'storm', gust = .6 + .4 * Math.sin(t * .35) * Math.sin(t * .13 + 2);
+  set('wind', (.10 + (s.weather === 'storm' ? .22 : 0) + (s.fly ? .15 : 0)) * gust + Math.min(.12, s.speed * .008)); set('leaves', .018 * gust * s.trees + (s.weather === 'storm' ? .03 : 0)); set('rain', wet ? (s.weather === 'storm' ? .16 : .09) : 0); set('road', .22 * s.road); set('bug', s.night > .5 && !wet && s.season < 3 ? .11 * (.6 + .4 * Math.sin(t * 23)) : 0); set('wheel', s.mode === 'bike' ? Math.min(.05, s.speed * .008) : s.mode === 'bus' ? .06 : 0);
+  if ((birdT -= dt) < 0) { birdT = 1.5 + Math.random() * 5; if (s.night < .4 && !wet && s.weather !== 'snow') { const f = 2300 + Math.random() * 2200, g = .012 + Math.random() * .03, n = 1 + Math.random() * 5 | 0; for (let i = 0; i < n; i++) tone(f * (1 + .12 * Math.random()), f * (.75 + .5 * Math.random()), .07 + Math.random() * .07, g, i * .13); } }
+  if (s.mode === 'foot' && s.speed > .4) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; play.step(s.grass); } }
+}

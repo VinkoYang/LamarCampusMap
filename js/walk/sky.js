@@ -50,26 +50,35 @@ export class Sky {
         q = mod(q - eye, vec3(50., 24., 50.)) + eye - vec3(25., 10., 25.); q.y += e * .55; q.x -= e * .05; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }`,
       fragmentShader: 'uniform float b; void main(){ gl_FragColor = vec4(vec3(.75, .8, .85) * b, .28); }' }));
     this.rain.frustumCulled = false; this.rain.visible = false; scene.add(this.rain);
+    const f = new THREE.BufferGeometry(), F = low ? 2500 : 7000, fp = new Float32Array(F * 3); for (let i = 0; i < F; i++) fp.set([Math.random() * 44, Math.random() * 22, Math.random() * 44], 3 * i); f.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+    this.snow = new THREE.Points(f, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: this.u.time, eye: this.rain.material.uniforms.eye, b: this.rain.material.uniforms.b, px: { value: 1 } },
+      vertexShader: `uniform float time, px; uniform vec3 eye; varying float a; void main(){ vec3 q = position; float s = fract(position.x * 7.31); q.y -= time * (.9 + .6 * s); q.x += sin(time * .7 + s * 40.) * .5 + time * .3; q.z += cos(time * .6 + s * 30.) * .5;
+        q = mod(q - eye, vec3(44., 22., 44.)) + eye - vec3(22., 9., 22.); vec4 v = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * v; gl_PointSize = px * (18. + 22. * s) / max(1., -v.z); a = smoothstep(22., 10., -v.z); }`,
+      fragmentShader: 'uniform float b; varying float a; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.95, .97, 1.) * b, smoothstep(.5, .15, d) * .85 * a); }' }));
+    this.snow.frustumCulled = false; this.snow.visible = false; scene.add(this.snow); this.flash = 0; this.nextBolt = 4; this.season = 1; this.cover = 0;
   }
   set(hour, weather = this.weather) {
     this.hour = hour; this.weather = weather;
     const s = sunDir(this.date, hour, this.w.lat0, this.w.lng0), a = s.y, day = ss(-.13, .13, a), gold = ss(-.12, .04, a) * (1 - ss(.08, .42, a));
-    const cover = { clear: .28, cloudy: .74, rain: .97, fog: .9 }[weather], grey = { clear: 0, cloudy: .5, rain: .9, fog: .95 }[weather];
+    const cover = { clear: .17, cloudy: .74, rain: .97, storm: 1, fog: .9, snow: .95 }[weather], grey = { clear: 0, cloudy: .5, rain: .9, storm: .97, fog: .95, snow: .88 }[weather], wet = weather === 'rain' || weather === 'storm';
     let top = mix(C('#0a1226'), C('#2a63b0'), day), low = mix(C('#252b38'), C('#c6d3db'), day);
     low = mix(low, C('#f0a468'), gold * .75 * (1 - grey)); top = mix(top, C('#43548a'), gold * .5);
-    const dull = mix(C('#20242b'), C(weather === 'rain' ? '#8b9399' : '#c3c8ca'), day);
+    const dull = mix(C('#20242b'), C(weather === 'storm' ? '#5c656d' : weather === 'rain' ? '#8b9399' : '#c3c8ca'), day);
     low = mix(low, dull, grey); top = mix(top, dull.clone().multiplyScalar(.85), grey);
     const sunC = mix(mix(C('#ff9348'), C('#fff1dc'), ss(.02, .4, a)), C('#cfd6dc'), grey * .6);
     this.dir = s; this.moon = a < -.05; const L = this.moon ? new THREE.Vector3(.4, .8, .3).normalize() : s; this.L = L;
-    this.sun.color.copy(this.moon ? C('#9db4e0') : sunC); this.sun.intensity = this.moon ? .6 * (1 - grey * .7) : 4.1 * ss(-.04, .22, a) * (1 - .93 * grey);
-    this.hemi.color.copy(mix(low, top, .22)); this.hemi.groundColor.copy(mix(C('#10110f'), C('#99907a'), day)); this.hemi.color.lerp(C('#8d93b0'), 1 - day); this.hemi.groundColor.lerp(C('#4a443c'), 1 - day); this.hemi.intensity = 1.0 + 1.5 * day + .9 * grey * day;
-    this.scene.fog.color.copy(low); this.scene.fog.density = { clear: .0008, cloudy: .0011, rain: .0022, fog: .0105 }[weather];
+    this.sun.color.copy(this.moon ? C('#9db4e0') : sunC); this.sun.intensity = this.moon ? 1.0 * (1 - grey * .7) : 4.1 * ss(-.04, .22, a) * (1 - .93 * grey);
+    this.hemi.color.copy(mix(low, top, .22)); this.hemi.groundColor.copy(mix(C('#10110f'), C('#99907a'), day)); this.hemi.color.lerp(C('#8d93b0'), 1 - day); this.hemi.groundColor.lerp(C('#4a443c'), 1 - day); this.hemi.intensity = 1.9 + 1.4 * day + .5 * grey * day;
+    this.scene.fog.color.copy(low); this.scene.fog.density = { clear: .0008, cloudy: .0011, rain: .0022, storm: .0030, fog: .0105, snow: .0048 }[weather];
     this.u.top.value.copy(top); this.u.low.value.copy(low); this.u.sun.value.copy(s); this.u.glow.value.copy(sunC).multiplyScalar(ss(-.12, .02, a) * (1 - grey)); this.u.cover.value = cover;
-    this.u.night.value = 1 - ss(-.14, .02, a); this.u.lit.value = .07 + .97 * day;
-    this.rain.visible = weather === 'rain'; this.rain.material.uniforms.b.value = .4 + .6 * day;
-    const W = this.w.u; W.night.value = Math.max(1 - ss(-.08, .10, a), weather === 'rain' ? .25 : 0); W.wet.value = weather === 'rain' ? 1 : 0; W.skyTop.value.copy(top); W.skyLow.value.copy(low); W.back.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * .035);   // light through leaves
+    this.u.night.value = 1 - ss(-.14, .02, a); this.u.lit.value = this.lit0 = (.07 + .97 * day) * (weather === 'storm' ? .42 : 1);
+    this.rain.visible = wet; this.snow.visible = weather === 'snow'; this.hemiBase = this.hemi.intensity; this.rain.material.uniforms.b.value = .4 + .6 * day;
+    const W = this.w.u; W.night.value = Math.max(1 - ss(-.08, .10, a), weather === 'storm' ? .6 : wet ? .25 : 0); W.wet.value = wet ? 1 : 0; this.lying = weather === 'snow' ? 1 : 0; W.skyTop.value.copy(top); W.skyLow.value.copy(low); W.back.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * .05);   // light through leaves
   }
-  update(t, eye) {
+  update(t, eye, dt = .016, bolt) {
+    const W = this.w.u; W.snow.value += (this.lying - W.snow.value) * Math.min(1, dt * .5); if (W.snow.value < .004) W.snow.value = 0;
+    if (this.weather === 'storm' && (this.nextBolt -= dt) < 0) { this.nextBolt = 5 + Math.random() * 11; this.flash = 1; bolt?.(Math.random()); }
+    this.flash = Math.max(0, this.flash - dt * 2.6); this.hemi.intensity = this.hemiBase + (this.flash > .72 || (this.flash > .2 && this.flash < .5) ? 7 * this.flash : 0); this.u.lit.value = this.lit0 + this.flash * 1.4;
     this.u.time.value = t; this.w.u.time.value = t; this.rain.material.uniforms.eye.value.copy(eye);
     // move the shadow window in whole texels so edges do not crawl
     const tx = 2 * this.ext / this.sun.shadow.mapSize.x * 8, gx = Math.round(eye.x / tx) * tx, gz = Math.round(eye.z / tx) * tx, gy = this.w.height(gx, gz);

@@ -1,0 +1,101 @@
+// People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
+import * as THREE from 'three';
+
+const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
+let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null;
+
+export async function loadPeople(url, world) {
+  base = url; meta = await (await fetch(url + 'people.json')).json(); const buf = await (await fetch(url + 'anim.bin')).arrayBuffer();
+  parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
+  for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
+  mats = world; return meta.people.map(p => p.id);
+}
+export const roster = () => meta.people.map(p => p.id);
+function asset(id) {
+  if (!assets.has(id)) assets.set(id, (async () => {
+    const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => L.loadAsync(`${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+    const [b, body, head, op] = await Promise.all([fetch(`${base}${id}.bin`).then(r => r.arrayBuffer()), tex('body'), tex('head'), tex('opacity')]);
+    const n = m.n, ps = new Int16Array(b, 0, 4 * n), P = new Float32Array(3 * n); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[3 * i + k] = ps[4 * i + k] / 32767 * m.s + m.lo[k];
+    let o = 8 * n; const g = new THREE.BufferGeometry(), at = (name, T, c, norm) => { const a = new T(b, o, c * n); o += a.byteLength; g.setAttribute(name, new THREE.BufferAttribute(a, c, norm)); };
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); at('normal4', Int8Array, 4, true); at('uv', Uint16Array, 2, true); at('skinIndex', Uint8Array, 4, false); at('skinWeight', Uint8Array, 4, true);
+    const N4 = g.attributes.normal4, N = new Float32Array(3 * n); for (let i = 0; i < n; i++) { N[3 * i] = N4.getX(i); N[3 * i + 1] = N4.getY(i); N[3 * i + 2] = N4.getZ(i); } g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.deleteAttribute('normal4');
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o, m.tri[0] + m.tri[1] + m.tri[2]), 1)); let s = 0; m.tri.forEach((c, i) => { if (c) g.addGroup(s, c, i); s += c; });
+    const mk = (map, x) => new THREE.MeshStandardMaterial({ map, roughness: .82, ...x });
+    // bind pose: world position and rotation of each joint, and the offsets between joints
+    const bq = [], bp = [], off = [], inv = [];
+    for (let i = 0; i < NJ; i++) { const a = m.bind.slice(7 * i, 7 * i + 7); bp.push(V().set(a[0], a[1], a[2])); bq.push(QN().set(a[3], a[4], a[5], a[6])); inv.push(new THREE.Matrix4().compose(bp[i], bq[i], V().set(1, 1, 1)).invert());
+      const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
+    return { id, m, g, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id[0] === 'F' ? 'f' : 'm' };
+  })());
+  return assets.get(id);
+}
+
+const Qa = QN(), Qb = QN(), Qc = QN(), A = V(), B = V(), AX = V();
+export class Person {
+  static async make(id, scene) { return new Person(await asset(id), scene); }
+  constructor(a, scene) {
+    this.a = a; this.id = a.id; this.sex = a.sex; const bones = []; for (let i = 0; i < NJ; i++) bones.push(new THREE.Bone());
+    this.skel = new THREE.Skeleton(bones, a.inv); this.mesh = new THREE.SkinnedMesh(a.g, a.mat); this.root = new THREE.Group(); this.root.add(this.mesh); this.mesh.bindMode = 'detached'; this.mesh.bind(this.skel, new THREE.Matrix4());
+    for (const b of bones) { b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; } this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true; scene.add(this.root);
+    this.q = Array.from({ length: NJ }, QN); this.w = Array.from({ length: NJ }, QN); this.p = Array.from({ length: NJ }, V); this.hip = V(); this.t = Math.random() * 9; this.layers = {}; this.phase = Math.random(); this.kh = a.off[0].y / clips[a.sex + '_idle_breathe_01'].hip;
+    this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0;
+  }
+  dispose() { this.root.removeFromParent(); this.skel.dispose(); }
+  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9 }[act] || 2; }
+  sample(name, phase, w) {
+    const c = clips[name]; let f = ((phase % 1) + 1) % 1 * (c.frames - 1); const i = f | 0, k = (i + 1) % c.frames; f -= i; const Q = c.Q, a = i * NJ * 4, b = k * NJ * 4, first = this.acc === 0; this.acc += w; const m = w / this.acc;
+    for (let j = 0; j < NJ; j++) {
+      let bx = Q[b + 4 * j], by = Q[b + 4 * j + 1], bz = Q[b + 4 * j + 2], bw = Q[b + 4 * j + 3]; const ax = Q[a + 4 * j], ay = Q[a + 4 * j + 1], az = Q[a + 4 * j + 2], aw = Q[a + 4 * j + 3]; if (ax * bx + ay * by + az * bz + aw * bw < 0) { bx = -bx; by = -by; bz = -bz; bw = -bw; }
+      Qa.set(ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f, aw + (bw - aw) * f).normalize(); if (first) this.q[j].copy(Qa); else this.q[j].slerp(Qa, m);
+    }
+    const P = c.P, h = k => (P[3 * i + k] + (P[3 * ((i + 1) % c.frames) + k] - P[3 * i + k]) * f) * this.kh; if (first) this.hip.set(h(0), h(1), h(2)); else this.hip.lerp(A.set(h(0), h(1), h(2)), m);
+  }
+  fk(from = 0) { for (let i = from; i < NJ; i++) { const p = parents[i]; if (p < 0) { this.w[i].copy(this.q[i]); this.p[i].copy(this.hip); } else { this.w[i].multiplyQuaternions(this.w[p], this.q[i]); this.p[i].copy(this.a.off[i]).applyQuaternion(this.w[p]).add(this.p[p]); } } }
+  // turn joint j so the bone toward child c points along (x, y, z) in the body frame; x = left, y = up, z = ahead
+  aim(j, c, x, y, z, k = 1) { j = J[j]; c = J[c]; B.set(x, y, z).normalize(); A.copy(this.a.off[c]).applyQuaternion(this.w[j]).normalize(); Qb.setFromUnitVectors(A, B); if (k < 1) Qb.slerp(Qc.identity(), 1 - k); this.w[j].premultiply(Qb); this.q[j].copy(this.w[parents[j]]).invert().multiply(this.w[j]); this.fk(j + 1); }
+  twist(j, x, y, z, a) { j = J[j]; Qb.setFromAxisAngle(AX.set(x, y, z), a); this.w[j].premultiply(Qb); this.q[j].copy(parents[j] < 0 ? Qc.identity() : Qc.copy(this.w[parents[j]]).invert()).multiply(this.w[j]); this.fk(j + 1); }
+  update(dt) {
+    this.t += dt; const s = this.sex + '_', v = this.speed, L = this.layers, W = clips[s + 'walk_neutral'], R = clips[s + 'run_neutral'], want = { idle: 0, walk: 0, run: 0, talk: 0, text: 0, look: 0 };
+    if (v > .15) { const r = Math.min(1, Math.max(0, (v - 2.3) / 1.1)); want.run = r; want.walk = 1 - r; const cyc = (W.speed * W.frames / W.fps) * (1 - r) * Math.min(1.25, .72 + .22 * v) + (R.speed * R.frames / R.fps) * r * Math.min(1.9, .55 + .16 * v); this.phase += v / cyc * dt; } else want[this.idle || 'idle'] = 1;
+    let sum = 0; for (const k in want) { L[k] = (L[k] || 0) + (want[k] - (L[k] || 0)) * Math.min(1, dt * 7); if (L[k] < .01) L[k] = 0; sum += L[k]; }
+    this.acc = 0; const T = this.t, loop = n => T / (clips[n].frames / clips[n].fps), names = { idle: s + 'idle_breathe_01', walk: s + 'walk_neutral', run: s + 'run_neutral', talk: s + 'gestic_talk_neutral_01', text: 'f_cell_phone_textmessage', look: 'f_idle_look_around_01' };
+    for (const k in L) if (L[k] > 0) this.sample(names[k], k === 'walk' || k === 'run' ? this.phase : loop(names[k]), L[k] / (sum || 1));
+    this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.poseK > .01) this.body(this.last, this.poseK);
+    if (this.act) { this.actT += dt; const u = this.actT, D = this.actD, k = Math.min(1, u * 4, (D - u) * 4); if (u >= D) this.act = null; else if (k > 0) this.gesture(this.act, u, k); }
+    if (this.lookAt) this.gaze(dt); else this.gz = (this.gz || 0) * (1 - Math.min(1, dt * 4));
+    if (Math.abs(this.gz || 0) > .02) this.twist('Neck', 0, 1, 0, this.gz * .5), this.twist('Head', 0, 1, 0, this.gz * .5);
+    const r = this.root; r.rotation.y = this.yaw; r.updateMatrixWorld(); const b = this.skel.bones; for (let i = 0; i < NJ; i++) { b[i].matrixWorld.compose(this.p[i], this.w[i], ONE); }
+  }
+  gaze(dt) { const a = Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z) - this.yaw, d = Math.atan2(Math.sin(a), Math.cos(a)); this.gz = (this.gz || 0) + (Math.max(-1.1, Math.min(1.1, d)) * (Math.abs(d) < 2 ? 1 : 0) - (this.gz || 0)) * Math.min(1, dt * 5); }
+  legs(f) { for (const [s, m] of [['L ', 1], ['R ', -1]]) f(s, m); }
+  body(pose, k) {
+    const T = this.t;
+    if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
+    if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }
+    if (pose === 'bike') { const c = this.crank || 0; this.hip.y += (.93 - this.hip.y) * k; this.hip.z -= .16 * k; this.fk(); this.twist('Spine', 1, 0, 0, .38 * k); this.twist('Neck', 1, 0, 0, -.26 * k);
+      this.legs((s, m) => { const a = c + (m > 0 ? 0 : Math.PI), h = this.p[J[s + 'Thigh']], fx = .10 * m, fy = .36 + Math.sin(a) * .165, fz = .10 + Math.cos(a) * .165; this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', fx, fy + .07, fz - .06, 0, .3, 1, k); this.aim(s + 'Foot', s + 'Toe0', .05 * m, -.35, 1, k); this.ik(s + 'UpperArm', s + 'Forearm', s + 'Hand', .24 * m, 1.02, .50, .8 * m, -.7, -.1, k); }); }
+    if (pose === 'jump') { this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .08 * m, -1, m > 0 ? .55 : .1, k); this.aim(s + 'Calf', s + 'Foot', 0, -1, -.55, k); this.aim(s + 'UpperArm', s + 'Forearm', .7 * m, -.7, .2, k * .8); }); }
+    if (pose === 'stand') { this.legs((s, m) => { if (m > 0) return; this.aim(s + 'UpperArm', s + 'Forearm', -.25, .9, .15, k); this.aim(s + 'Forearm', s + 'Hand', .1, 1, .1, k); }); }
+    if (pose === 'phone' ) this.twist('Head', 1, 0, 0, .2 * k + 0 * T);
+  }
+  // two-bone reach: root joint a, middle b, end c to a point in the body frame, bending toward (px, py, pz)
+  ik(a, b, c, x, y, z, px, py, pz, k) {
+    const pa = this.p[J[a]], l1 = this.a.off[J[b]].length(), l2 = this.a.off[J[c]].length(), t = V().set(x, y, z).sub(pa), d = Math.min(t.length(), (l1 + l2) * .995); t.normalize();
+    const u = (l1 * l1 + d * d - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - u * u)), n = V().set(px, py, pz); n.addScaledVector(t, -n.dot(t)).normalize(); const m = V().copy(t).multiplyScalar(u).addScaledVector(n, h), e = V().copy(t).multiplyScalar(d).sub(m);
+    this.aim(a, b, m.x, m.y, m.z, k); this.aim(b, c, e.x, e.y, e.z, k);
+  }
+  gesture(g, u, k) {
+    const R = 'R ', L = 'L ', arm = (s, x, y, z, x2, y2, z2) => { this.aim(s + 'UpperArm', s + 'Forearm', x, y, z, k); this.aim(s + 'Forearm', s + 'Hand', x2, y2, z2, k); };
+    const open = s => { const h = s + 'Hand'; for (const f of ['1', '2', '3', '4']) { const d = V().copy(this.p[J[h]]).sub(this.p[J[s + 'Forearm']]).normalize(); this.aim(s + 'Finger' + f, s + 'Finger' + f + '1', d.x, d.y, d.z, k); this.aim(s + 'Finger' + f + '1', s + 'Finger' + f + '2', d.x, d.y, d.z, k); } };
+    if (g === 'wave') { const w = Math.sin(u * 11) * .42; arm(R, -.85, .28, .35, -.12 + w, 1, .22); open(R); }
+    if (g === 'cheer') { const w = Math.sin(u * 13) * .12; arm(R, -.45, .85 + w, .2, -.1, 1, .05); arm(L, .45, .85 + w, .2, .1, 1, .05); }
+    if (g === 'clap') { const w = Math.abs(Math.sin(u * 10)) * .22; this.ik(R + 'UpperArm', R + 'Forearm', R + 'Hand', -.05 - w, 1.22, .36, -1, -.6, 0, k); this.ik(L + 'UpperArm', L + 'Forearm', L + 'Hand', .05 + w, 1.22, .36, 1, -.6, 0, k); open(R); open(L); }
+    if (g === 'point') { arm(R, -.18, .02, 1, -.05, .05, 1); const d = [-.05, .05, 1]; this.aim(R + 'Finger1', R + 'Finger11', ...d, k); this.aim(R + 'Finger11', R + 'Finger12', ...d, k); }
+    if (g === 'selfie') { arm(R, -.42, .28, .85, -.05, .5, .85); this.twist('Head', 0, 1, 0, -.25 * k); arm(L, .5, -.8, .2, .1, .9, .5); }
+    if (g === 'throw') { const a = Math.min(1, u / .45); arm(R, .5 - 1.4 * a, -.1, .9 - .3 * a, .9 - 1.7 * a, .05, .4 + .5 * a); this.twist('Spine1', 0, 1, 0, (.5 - 1 * a) * k); }
+    if (g === 'reach') arm(R, -.3, .1, 1, 0, .3, 1);
+    if (g === 'nod') this.twist('Head', 1, 0, 0, Math.sin(u * 9) * .16 * k);
+  }
+  handAt(out, left) { return out.copy(this.p[J[(left ? 'L' : 'R') + ' Hand']]).applyMatrix4(this.root.matrixWorld); }
+}
+const ONE = V().set(1, 1, 1);

@@ -20,47 +20,75 @@
 <header id="bar">
   <a id="to-map" class="mark" href="index.html" aria-label="Back to the 2D map"><span>LU</span></a>
   <div class="find">
-    <input id="q" type="search" placeholder="Go to a building…" autocomplete="off" spellcheck="false" aria-label="Go to a building">
+    <input id="q" type="search" placeholder="Go to a building…" data-tp="Go to a building…" autocomplete="off" spellcheck="false" aria-label="Go to a building">
     <div id="hits" role="listbox" hidden></div>
   </div>
 </header>
+<canvas id="mini" width="360" height="360" role="button" tabindex="0" aria-label="Small map. Opens the campus map"></canvas>
 <div id="compass" aria-hidden="true"><canvas width="560" height="56"></canvas></div>
 
 <aside id="tools" aria-label="View controls">
-  <button id="b-names" aria-pressed="false"><kbd>N</kbd><span>Names</span></button>
-  <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span>Fly</span></button>
-  <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span>Time</span></button>
-  <button id="b-photo"><kbd>P</kbd><span>Photo</span></button>
+  <button id="b-map" aria-pressed="false"><kbd>M</kbd><span data-t>Map</span></button>
+  <button id="b-view"><kbd>V</kbd><span data-t>View</span></button>
+  <button id="b-moves" aria-pressed="false"><kbd>Q</kbd><span data-t>Moves</span></button>
+  <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span data-t>Time</span></button>
+  <button id="b-photo"><kbd>P</kbd><span data-t>Photo</span></button>
+  <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span data-t>Fly</span></button>
+  <button id="b-names" aria-pressed="false"><kbd>N</kbd><span data-t>Names</span></button>
+  <button id="b-menu" aria-pressed="false"><kbd>Esc</kbd><span data-t>Menu</span></button>
 </aside>
-<section id="sky" hidden aria-label="Time and weather">
-  <div class="row"><output id="clock">2:00 PM</output><button id="now">Now in Beaumont</button></div>
+<section id="sky" hidden aria-label="Time, season and weather">
+  <div class="row"><output id="clock">2:00 PM</output><button id="now" data-t>Now in Beaumont</button></div>
   <input id="hour" type="range" min="0" max="24" step="0.05" value="14" aria-label="Time of day">
   <div class="wx" role="group" aria-label="Weather">
-    <button data-w="clear">Clear</button><button data-w="cloudy">Cloudy</button><button data-w="rain">Rain</button><button data-w="fog">Fog</button>
+    <button data-w="clear" data-t>Clear</button><button data-w="cloudy" data-t>Cloudy</button><button data-w="rain" data-t>Rain</button><button data-w="storm" data-t>Storm</button><button data-w="fog" data-t>Fog</button><button data-w="snow" data-t>Snow</button>
+  </div>
+  <div class="wx four" role="group" aria-label="Season">
+    <button data-s="0" data-t>Spring</button><button data-s="1" data-t>Summer</button><button data-s="2" data-t>Autumn</button><button data-s="3" data-t>Winter</button>
   </div>
 </section>
 
 <section id="trip" hidden aria-live="polite">
   <div><b id="trip-left"></b><span id="trip-turn"></span></div>
-  <button id="trip-auto">Walk for me</button><button id="trip-end" aria-label="End route">End</button>
+  <button id="trip-auto" data-t>Walk for me</button><button id="trip-end" data-t>End</button>
 </section>
 
-<button id="look" hidden><span id="look-name"></span><i>About</i></button>
+<div id="prompt">
+  <button id="act" hidden></button>
+  <button id="look" hidden><span id="look-name"></span><i data-t>About</i></button>
+  <button id="b-look" hidden aria-label="About the building in view">i</button>
+</div>
+<button id="b-end" hidden><b>0</b><span data-t>Stop playing</span></button>
+<section id="talk" hidden aria-live="polite"></section>
+<div id="wheel" hidden role="group" aria-label="Moves"></div>
 <section id="card" hidden aria-label="Building"></section>
-<canvas id="mini" width="320" height="320" role="img" aria-label="Small map"></canvas>
 <div id="stick" aria-hidden="true"><i></i></div>
+<div id="pads"><button id="b-run" aria-pressed="false" data-t>run</button><button id="b-jump" aria-label="Jump">↑</button></div>
+<div id="photo-bar" hidden><button id="ph-shot" class="pri" data-t>Take photo</button><button id="ph-pose" data-t>Pose</button><label><span data-t>Zoom</span><input id="ph-zoom" type="range" min="12" max="95" value="47"></label><button id="ph-x" data-t>Leave photo mode</button></div>
 <div id="toast" role="status"></div>
+
+<section id="map" hidden aria-label="Campus map">
+  <canvas id="map-c"></canvas>
+  <div class="side"><h2 data-t>Campus map</h2><p data-t>Click a building to see it. Drag to move, scroll to zoom.</p><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p></div>
+  <div class="zoom"><button id="map-in" aria-label="Zoom in">+</button><button id="map-out" aria-label="Zoom out">−</button></div>
+  <button id="map-x" aria-label="Close">×</button>
+</section>
+<section id="menu" hidden aria-label="Menu"><div id="menu-in"></div></section>
 
 <section id="gate">
   <div class="plate">
-    <p class="where">Beaumont, Texas</p>
-    <h1>Lamar campus<br>in 3D</h1>
-    <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run, drag or click to look, <kbd>E</kbd> about a building</p>
-    <p class="keys touch">Left thumb walks, right thumb looks around</p>
-    <div id="starts"></div>
-    <div class="load"><i id="load-bar"></i></div><p id="load-text">Loading the campus…</p>
-    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour: USDA aerial photo, October 2024. Outlines and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Wall colours and windows are illustrative.</p>
+    <div class="top"><p class="where" data-t>Beaumont, Texas</p><button class="lang" lang="zh">中文 / English</button></div>
+    <h1><span data-t>Lamar campus</span><br><span data-t>in 3D</span></h1>
+    <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-t>walk</span> <kbd>Shift</kbd> <span data-t>run</span> <kbd>V</kbd> <span data-t>change view</span> <kbd>E</kbd> <span data-t>use</span></p>
+    <p class="keys touch" data-t>Left thumb walks, right thumb looks around</p>
+    <div class="ready">
+      <h3 data-t>Start from</h3><div id="starts"></div>
+      <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
+    </div>
+    <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p>
+    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Walls are modelled by eye from photographs. People, traffic, the shuttle, benches and lamps are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence.</p>
   </div>
+  <div class="pick-who"><span data-t>Choose who you walk as</span><div><button id="who-prev" data-ta="Previous person" aria-label="Previous person">‹</button><output id="who"></output><button id="who-next" data-ta="Next person" aria-label="Next person">›</button></div></div>
 </section>
 <noscript>This page needs JavaScript. The 2D map is at index.html.</noscript>
 <script type="module" src="js/walk/main.js"></script>
