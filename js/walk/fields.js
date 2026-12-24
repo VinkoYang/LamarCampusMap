@@ -1,7 +1,7 @@
 // Sports grounds: football stadium, practice field, tennis courts, running track, baseball, softball and soccer.
 // Outlines are traced from the October 2024 aerial photo and OpenStreetMap; the practice field was built later and its size is estimated.
 import * as THREE from 'three';
-import { Kit, kitMaterial } from './kit.js';
+import { Kit, kitMaterial } from './kit.js'; import { FENCE } from './plant.js';
 
 const RED = '#c8102e', LINE = '#f4f5f0', YD = .9144;
 const slab = '900 {s}px "Rockwell Extra Bold", "Roboto Slab", Rockwell, Georgia, serif';
@@ -72,12 +72,14 @@ export class Fields {
     this.goals([244.2, -755.4], Math.atan2(-105, 21.8), 52.5); this.fence([[189.6, -704.6], [273.4, -686.9], [298.8, -806.6], [214.7, -824.1], [189.6, -704.6]], 1.8, { mesh: '#16181a', gates: [[196, -735, 4], [204, -790, 4], [286, -746, 3]] }); for (const [x, y] of [[193, -722], [207, -791], [279, -712], [293, -779]]) this.masts.push([x, y, 21, 244, -755]);
     this.bleacher([203.6, -748], [209.4, -774], 6, .42);
 
-    this.stadium(); this.lights(); const m = this.mat = kitMaterial(world, { roughness: .7 }), M = new THREE.Mesh(this.k.geometry(), m); M.castShadow = M.receiveShadow = true; G.add(M); this.mesh();
+    this.fence(FENCE, 2.3, { mesh: '#7d8488' });      // around the plant
+    this.stadium(); this.lights(); const m = this.mat = kitMaterial(world, { roughness: .7 }), M = new THREE.Mesh(this.k.geometry(), m); M.castShadow = M.receiveShadow = true; G.add(M); this.set = true; this.mesh();
   }
   y(x, y) { return this.w.height(x, -y); }
   box(x, y, r) { this.w.solid.round(x, -y, r * .55, -1e3, this.y(x, y) + 1); }
   // a painted surface laid on the ground
   pad([cx, cy], a, L, W, draw, o = {}) {
+    if (!this.set) (this.w.grounds ||= []).push([cx, cy, Math.cos(a), Math.sin(a), L / 2, W / 2]);      // sports grounds: nothing else may stand on them
     const w = this.w, px = Math.min(o.px, 4096 / L) * (this.low ? .55 : 1), c = document.createElement('canvas'), S = v => Math.round(v * px); c.width = S(L); c.height = S(W); const g = c.getContext('2d'); g.scale(px, px); g.translate(L / 2, W / 2); draw(g);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const nu = Math.ceil(L / 2), nv = Math.ceil(W / 2), P = [], U = [], I = [], C = Math.cos(a), s = Math.sin(a);
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = (i / nu - .5) * L, v = (j / nv - .5) * W, x = cx + C * u + s * v, y = cy + s * u - C * v; P.push(x, w.height(x, -y) + (o.lift || .045), -y); U.push(i / nu, 1 - j / nv); if (i && j) { const q = j * (nu + 1) + i; I.push(q - nu - 2, q - 1, q - nu - 1, q - nu - 1, q - 1, q); } }

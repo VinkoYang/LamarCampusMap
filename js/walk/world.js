@@ -142,6 +142,8 @@ ${LAWN_GLSL}
   pave(f, len) { const n = this.lawnN; if (!this.lawn) return; for (let u = 0; u <= len; u += .5) { const [[x, y], h] = f(u); for (let a = -h; a <= h; a += .5) for (let b = -h; b <= h; b += .5) { const i = (x + a + this.half) | 0, j = n - 1 - ((-y + b + this.half) | 0); if (i >= 0 && j >= 0 && i < n && j < n) this.lawn[j * n + i] = 0; } } }      // no grass here
   roadAt(x, z) { const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return !!this.tar && i >= 0 && j >= 0 && i < n && j < n && this.tar[j * n + i] > 110; }
   grassAt(x, z) { if (!this.lawn) return false; const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return i >= 0 && j >= 0 && i < n && j < n && this.lawn[j * n + i] > 170; }     // the bitmap is stored bottom row first
+  onField(x, z, r = 0) { return (this.grounds || []).some(([cx, cy, c, s, l, w]) => { const a = x - cx, b = -z - cy; return Math.abs(a * c + b * s) < l + r && Math.abs(b * c - a * s) < w + r; }); }
+  lawnAt(x, z, r = .5) { return !this.onField(x, z, 1) && this.grassAt(x, z) && this.grassAt(x + r, z) && this.grassAt(x - r, z) && this.grassAt(x, z + r) && this.grassAt(x, z - r); }     // room for a post beside a path, not on it
   edge(b, x, z) { return ringDist(b.ring, x, -z); }
   // y = height of the feet; me = the vehicle that is asking, if any
   blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }

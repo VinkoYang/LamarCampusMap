@@ -48,6 +48,7 @@ export function buildStreets(world, head, buf) {
   mm.onBeforeCompile = s => { s.uniforms.uSnow = world.u.snow;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uSnow;' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = (.62 + .38 * smoothstep(.25, .6, vn(vW.xz * 2.3) * .6 + vn(vW.xz * 14.) * .4)) * (1. - .85 * uSnow);'); };
+  world.paint = mm; world.zebra = []; for (let k = 0; k < n; k++) if (mw[2 * k] === 50) world.zebra.push([(mp[4 * k] + mp[4 * k + 2]) / 2 / U, -(mp[4 * k + 1] + mp[4 * k + 3]) / 2 / U]);
   const paint = new THREE.Mesh(mg, mm); paint.receiveShadow = true; paint.renderOrder = 1; world.group.add(paint);
 
   // parked cars

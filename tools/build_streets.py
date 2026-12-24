@@ -1,6 +1,7 @@
 """Build data/walk/streets.* : paving, kerbs, painted lines, parked cars. Also repaints ground.webp and surface.webp to match.
 
 usage: python tools/build_streets.py OSM_RAW.json NAIP.tif [debug.png]     (run after build_walk.py)
+       python tools/build_streets.py OSM_RAW.json NAIP.tif --paint         (only the painted lines and arrows; every other file and block stays)
 
 Streets: OpenStreetMap centre lines, width from class and lanes. Parking lots: tools/lots.py, traced by eye on the
 2024 aerial photo, only those the official parking map names. A car stands where the photo shows one, in about its
@@ -190,9 +191,30 @@ for L, *_ in road:
 jn = unary_union([Point(p).buffer(8) for p, n in nodeuse.items() if n > 1 and sum(p == L.coords[0] or p == L.coords[-1] for L, *_ in road) < n + 1 and
                   sum(1 for L, w, hw, *_ in road if hw != 'service' and Point(p).distance(L) < .1) > 2])
 cw = unary_union([L.buffer(3.4) for L in cross]) if cross else Polygon()
+# where two streets cross: no lines and no arrows inside
+def head(L):
+    c = np.array(L.coords); d = c[-1] - c[0]; return d / max(np.linalg.norm(d), 1e-6)
+big = [(L, w, head(L)) for L, w, hw, n, one, br in road if hw != 'service' and not br]; box_ = []
+for i, (L, w, u) in enumerate(big):
+    for K2, w2, u2 in big[i + 1:]:
+        if L.distance(K2) > .1 or abs(u @ u2) > .82: continue
+        for g in getattr(L.intersection(K2.buffer(.1)), 'geoms', [L.intersection(K2.buffer(.1))]):
+            if g.is_empty: continue
+            z = g.centroid.buffer(22); q = L.buffer(w / 2 + .5).intersection(z).intersection(K2.buffer(w2 / 2 + .5)); box_.append(q)
+ramp = unary_union([Point(p).buffer(16.3) for L, w, hw, n, one, br in road if br for p in (L.coords[0], L.coords[-1])])      # js/walk/bridges.js paints its own approaches
+box_ = unary_union(box_); keep = unary_union([box_, cw])
 for L, w, hw, n, one, br in road:
     if hw in ('service', 'residential', 'unclassified') or br: continue
-    base = L.difference(unary_union([jn, cw])).intersection(area)
+    base = L.difference(unary_union([jn, cw, box_, ramp])).intersection(area)
+    if hw.startswith('motorway') and one:                  # edge lines: yellow on the left of the travel direction, white on the right
+        rest = unary_union([K2.buffer(w2 / 2 - .4, cap_style=2) for K2, w2, h2, *_ in road if K2 is not L and h2 != 'service' and K2.distance(L) < 12])
+        for side, col in (('left', 1), ('right', 0)):
+            q = L.difference(ramp).intersection(area)
+            for l in getattr(q, 'geoms', [q]):
+                if l.length < 6: continue
+                q2 = l.parallel_offset(w / 2 - (1.85 if hw == 'motorway' else .6), side).difference(rest)
+                for z in getattr(q2, 'geoms', [q2]):
+                    if z.length > 2: dashes(z, 5, 0, .14, col)
     for l in getattr(base, 'geoms', [base]):
         if l.length < 6: continue
         n2 = n or (2 if not one else 2)
@@ -217,8 +239,11 @@ for L in cross:
     Lx = L.intersection(roads)
     for g in getattr(Lx, 'geoms', [Lx]):
         if g.geom_type != 'LineString' or g.length < 3: continue
-        p, q = np.array(g.coords[0]), np.array(g.coords[-1]); d = (q - p) / np.linalg.norm(q - p); nrm = np.array([-d[1], d[0]])
-        for s in np.arange(.5, np.linalg.norm(q - p) - .3, 1.1): c = p + d * s; M.append((*(c - nrm * 1.4), *(c + nrm * 1.4), .5, 0))
+        g = g.simplify(.6)                                 # one crossing can go round a junction: each leg is painted by itself
+        for p, q in zip(np.array(g.coords), np.array(g.coords)[1:]):
+            if np.linalg.norm(q - p) < 3: continue
+            d = (q - p) / np.linalg.norm(q - p); nrm = np.array([-d[1], d[0]])
+            for s in np.arange(.5, np.linalg.norm(q - p) - .3, 1.1): c = p + d * s; M.append((*(c - nrm * 1.4), *(c + nrm * 1.4), .5, 0))
 # arrows: way's last metres, one per lane as mapped; lanes left blank beside a turning lane get the arrow straight on
 AR = []; BIT = {'left': 1, 'slight_left': 1, 'sharp_left': 1, 'through': 2, 'right': 4, 'slight_right': 4, 'sharp_right': 4, 'reverse': 8, 'merge_to_right': 16, 'merge_to_left': 32}
 for L, w, hw, n, one, br in road:
@@ -228,9 +253,12 @@ for L, w, hw, n, one, br in road:
     for q, back in ((tu['f'], 0), (tu['b'], 1)):
         if not q: continue
         l = LineString(L.coords[::-1]) if back else L
-        ends = [l.length - 7] + ([l.length - 32] if l.length > 45 else []) + ([l.length - 57] if l.length > 70 else [])
+        def clear(s):                                      # the whole width of the approach, 2.5 m before and behind, is outside junction and crossing
+            a, b = np.array(l.interpolate(max(0, s - 2.5)).coords[0]), np.array(l.interpolate(min(l.length, s + 2.5)).coords[0]); return not LineString([a, b]).buffer(w / 2 - .4, cap_style=2).intersects(keep)
+        s0 = next((s for s in np.arange(l.length - 3, 2.4, -1) if clear(s)), None)
+        if s0 is None: continue
+        ends = [s0] + [s0 - k for k in (25, 50) if s0 - k > 10 and clear(s0 - k)]
         for s in ends:
-            if s < 2: s = l.length / 2
             a, b = np.array(l.interpolate(max(0, s - 1)).coords[0]), np.array(l.interpolate(s + 1).coords[0]); u = (b - a) / max(np.linalg.norm(b - a), 1e-6); right = np.array([u[1], -u[0]])
             for j, k in enumerate(q):
                 m = sum(BIT.get(z, 0) for z in k.split(';')) or 2
@@ -243,8 +271,15 @@ for L, w, hw, n, one, br in road:
             a, b = np.array(L.interpolate(s - 1).coords[0]), np.array(L.interpolate(s + 1).coords[0]); u = (b - a) / np.linalg.norm(b - a)
             for q, k in ((u, 1), (-u, 1)):
                 p = (a + b) / 2 - q * 5
-                if Point(p).within(area): AR.append((*(p * 25), np.arctan2(q[1], q[0]) * 1e4, k))
+                if Point(p).within(area) and not Point(p).buffer(2.4).intersects(keep): AR.append((*(p * 25), np.arctan2(q[1], q[0]) * 1e4, k))
 print('arrows', len(AR)); print('kerb lines', len(K), 'paint', len(M))
+
+if '--paint' in sys.argv:
+    J = json.load(open(OUT / 'streets.json', encoding='utf-8')); old = (OUT / 'streets.bin').read_bytes(); m = np.array(M)
+    new = dict(mp=np.round(m[:, :4] * 25).astype('<i2'), mw=np.c_[np.round(m[:, 4] * 100), m[:, 5]].astype('u1'), ar=np.round(np.array(AR)).astype('<i2')); blob = b''
+    for k, (at, n, dt) in J['head'].items():
+        b = new[k].tobytes() if k in new else old[at:at + n * np.dtype(dt).itemsize]; blob += b'\0' * (-len(blob) % 4); J['head'][k] = [len(blob), len(b) // np.dtype(dt).itemsize, dt]; blob += b
+    (OUT / 'streets.bin').write_bytes(blob); json.dump(J, open(OUT / 'streets.json', 'w'), separators=(',', ':')); print('paint only', len(old), '->', len(blob)); sys.exit()
 
 # ── repaint photo and surface classes from the same shapes ──
 ma, mc = ras(asphalt), ras(conc); g0 = np.asarray(Image.open(OUT / 'ground.webp').convert('RGB')).astype('f4').transpose(2, 0, 1)

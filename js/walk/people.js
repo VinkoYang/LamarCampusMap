@@ -66,7 +66,7 @@ export class Person {
     let sum = 0; for (const k in want) { L[k] = (L[k] || 0) + (want[k] - (L[k] || 0)) * Math.min(1, dt * 7); if (L[k] < .01) L[k] = 0; sum += L[k]; }
     this.acc = 0; const T = this.t, loop = n => T / (clips[n].frames / clips[n].fps), names = this.a.names ||= Object.fromEntries(Object.entries(CLIP).map(([k, n]) => [k, clips[s + n] ? s + n : clips['f_' + n] ? 'f_' + n : 'm_' + n]));
     for (const k in L) if (L[k] > 0) this.sample(names[k], k === 'walk' || k === 'run' ? this.phase : loop(names[k]), L[k] / (sum || 1));
-    this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.poseK > .01) this.body(this.last, this.poseK);
+    if (this.sitK !== undefined) this.poseK = this.sitK; else this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.poseK > .01) this.body(this.last, this.poseK);
     if (this.act === 'dance') { this.actT += dt; this.idle = this.actT < this.actD ? 'dance' : 'idle'; this.jig = true; if (this.actT >= this.actD) this.act = null; } else if (this.act) { this.actT += dt; const u = this.actT, D = this.actD, k = Math.min(1, u * 4, (D - u) * 4); if (u >= D) this.act = null; else if (k > 0) this.gesture(this.act, u, k); }
     if (this.jig && this.act !== 'dance') { this.jig = false; this.idle = 'idle'; } if (this.lookAt) this.gaze(dt); else this.gz = (this.gz || 0) * (1 - Math.min(1, dt * 4));
     if (Math.abs(this.gz || 0) > .02) this.twist('Neck', 0, 1, 0, this.gz * .5), this.twist('Head', 0, 1, 0, this.gz * .5);
@@ -76,8 +76,9 @@ export class Person {
   legs(f) { for (const [s, m] of [['L ', 1], ['R ', -1]]) f(s, m); }
   body(pose, k) {
     const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
+    if (pose === 'sit' && this.sitK !== undefined && k < .999) { this.settle(k); return; }
     if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
-    if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }
+    if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k + (this.sitK === undefined ? 0 : .55 * Math.sin(Math.PI * k))); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }
     if (pose === 'bike') { const c = this.crank || 0, bar = this.bar || HOLD; this.hip.y += (.93 - this.hip.y) * k; this.hip.z -= .16 * k; this.fk(); this.twist('Spine', 1, 0, 0, .38 * k); this.twist('Neck', 1, 0, 0, -.26 * k);
       this.legs((s, m) => { const a = c + (m > 0 ? 0 : Math.PI), h = this.p[J[s + 'Thigh']], fx = .10 * m, fy = .36 + Math.sin(a) * .165, fz = .10 + Math.cos(a) * .165; this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', fx, fy + .07, fz - .06, 0, .3, 1, k); this.aim(s + 'Foot', s + 'Toe0', .05 * m, -.35, 1, k); this.ik(s + 'UpperArm', s + 'Forearm', s + 'Hand', bar[0] * m, bar[1], bar[2], .8 * m, -.7, -.1, k); this.aim(s + 'Hand', s + 'Finger2', -.05 * m, -.12, 1, k); }); }
     if (pose === 'jump') { this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .08 * m, -1, m > 0 ? .55 : .1, k); this.aim(s + 'Calf', s + 'Foot', 0, -1, -.55, k); this.aim(s + 'UpperArm', s + 'Forearm', .7 * m, -.7, .2, k * .8); }); }
@@ -85,6 +86,14 @@ export class Person {
     if (pose === 'disc') { this.aim('R UpperArm', 'R Forearm', -.24, -1, .10, k); this.aim('R Forearm', 'R Hand', .10, -.12, 1, k); this.grip(k); }
     if (pose === 'read') { const sit = this.hip.y < .7, y = sit ? .80 : 1.12, z = sit ? .40 : .36; this.ik('R UpperArm', 'R Forearm', 'R Hand', -.115, y, z, -1, -.8, -.1, k); this.ik('L UpperArm', 'L Forearm', 'L Hand', .115, y, z, 1, -.8, -.1, k); for (const [s, m] of [['L ', 1], ['R ', -1]]) this.aim(s + 'Hand', s + 'Finger2', -.35 * m, .55, .75, k); this.twist('Neck', 1, 0, 0, .16 * k); this.twist('Head', 1, 0, 0, .30 * k); }
     if (pose === 'phone' ) this.twist('Head', 1, 0, 0, .2 * k + 0 * T);
+  }
+  // on the way down to a seat or up from it: feet planted, knees ahead, the upper body leaning over them. sitOff = how far the body still is in front of the seat
+  settle(k) {
+    const on = {}, a = Math.sin(Math.PI * k); this.legs(s => { on[s] = this.p[J[s + 'Foot']].clone(); }); this.hip.y += (.56 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, .55 * a); this.twist('Neck', 1, 0, 0, -.28 * a); const w = Math.min(1, k * 5), n = w * w * (3 - 2 * w);
+    this.legs((s, m) => {
+      const h = this.p[J[s + 'Thigh']], f = V().set(.13 * m, -.10, 1).normalize().multiplyScalar(this.a.off[J[s + 'Calf']].length()).add(V().set(.02 * m, -1, .06).normalize().multiplyScalar(this.a.off[J[s + 'Foot']].length())).add(h); f.y += .56 - this.hip.y; f.z -= this.sitOff || 0;
+      f.lerpVectors(on[s], f, n); this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', f.x, f.y, f.z, .13 * m, .1, 1, 1); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, Math.max(n, .01)); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28 + .3 * a, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k);
+    });
   }
   // two-bone reach: root joint a, middle b, end c to a point in the body frame, bending toward (px, py, pz)
   ik(a, b, c, x, y, z, px, py, pz, k) {

@@ -2,6 +2,7 @@
 // a backpack, headphones, glasses, a book, a phone or a cup. Nobody here is a real person.
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
+import { STYLES, specs, lensMat } from './specs.js';
 
 const TOPS = ['#a5131f', '#c8102e', '#e9e6df', '#20242a', '#1f355e', '#2e5a3c', '#c79a2e', '#7fa9c9', '#8d9297', '#6b1f33', '#2f7d7b', '#8a7bb0', '#c96a2b', '#d8a9b0', '#4d6b8a', '#59633a'], LEGS = ['#2b3d5c', '#3f5878', '#17191d', '#a58d68', '#5e6266', '#4a4a35', '#6d86a3', '#3a2c26'], PACKS = ['#1d2126', '#7a1520', '#23395d', '#47553a', '#6a6d72', '#b0752c'];
 const rng = s => { let a = s * 2654435761 >>> 0 || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; };
@@ -30,7 +31,7 @@ function dyed(a, top, legs) {
   m.customProgramCacheKey = () => 'dye'; return m;
 }
 // ── things ──
-let mat; const G = {}, M4 = () => new THREE.Matrix4(), geo = (k, f) => G[k] ||= f().geometry();
+let mat, glass; const G = {}, M4 = () => new THREE.Matrix4(), geo = (k, f) => G[k] ||= f().geometry();
 const things = {
   book: c => geo('book' + c, () => new Kit().box(-.085, 0, 0, .17, .24, .012, c, 0).box(.085, 0, 0, .17, .24, .012, c, 0).box(-.08, 0, .010, .155, .225, .012, '#f3efe4', .05).box(.08, 0, .010, .155, .225, .012, '#f3efe4', .05)),
   phone: () => geo('phone', () => new Kit().box(0, 0, 0, .072, .148, .009, '#15181b', 0).box(0, 0, .006, .064, .136, .002, '#9fc4e8', .55)),
@@ -59,7 +60,8 @@ export function dress(p, seed, W, joints, who = {}) {
   const u = r(), cap = who.cap ?? (a.bald && u < .34 ? any(['#a5131f', '#1f2328', '#e8e4da', '#23395d']) : null);
   if (cap) wear(p, H, 'cap', geo('cap' + cap, () => new Kit().add(crown(), M4(), cap, 0).add(new THREE.CylinderGeometry(.86, .92, .07, 20, 1, false, -1.05, 2.1), M4().makeRotationX(.14).setPosition(0, .02, .62), cap, 0).ball(0, 1, 0, .06, cap, 0)), local(a, H, T(c.x, B.max.y - s.y * .43, c.z - .002, s.x * .54, s.y * .47, s.z * .54)));
   else if (who.music || r() < .16) wear(p, H, 'phones', geo('phones', () => { const q = new Kit(), col = '#1d2024'; q.add(new THREE.TorusGeometry(1, .075, 6, 22, Math.PI), M4(), col, 0); for (const e of [-1, 1]) q.add(new THREE.CylinderGeometry(.34, .34, .24, 14), M4().makeRotationZ(Math.PI / 2).setPosition(e, -.05, 0), col, 0).add(new THREE.CylinderGeometry(.25, .25, .02, 14), M4().makeRotationZ(Math.PI / 2).setPosition(e * 1.13, -.05, 0), '#c8102e', 0); return q; }), local(a, H, T(c.x, B.min.y + s.y * .52, c.z - .005, s.x * .54, s.y * .54, .10)));
-  if (who.specs || (!who.nospecs && r() < .26)) { const dark = r() < .4 ? 1 : 0, y = a.eye.y, z = a.eye.z; wear(p, H, 'specs', geo('specs' + dark, () => { const q = new Kit(); for (const e of [-1, 1]) { if (dark) q.box(e * .033, 0, 0, .048, .034, .004, '#111317', 0); q.add(new THREE.TorusGeometry(.0235, .0028, 5, 16), M4().makeScale(1.08, .78, 1).setPosition(e * .033, 0, .002), '#1a1c20', 0).box(e * .068, .004, -.045, .004, .005, .10, '#1a1c20', 0); } q.box(0, .004, .002, .022, .004, .004, '#1a1c20', 0); return q; }), local(a, H, T(a.eye.x, y, z)), false); }
+  if (who.specs || (!who.nospecs && r() < .26)) {
+    const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] ||= (({ frame, lens }) => ({ frame: frame.geometry(), lens }))(specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); wear(p, H, 'lens', g.lens, at, false).material = glass ||= lensMat(); }
   if (who.pack ?? r() < .42) { const col = any(PACKS); wear(p, S, 'pack', geo('pack' + col, () => { const q = new Kit(); q.add(new THREE.CapsuleGeometry(.13, .16, 4, 12), M4().makeScale(1.12, 1.22, .62), col, 0).box(0, -.075, -.085, .20, .17, .05, col, 0).box(0, -.005, -.112, .14, .008, .006, '#c9c9c4', 0); return q; }), local(a, S, T(0, a.hip + .30, a.back - .062)));
     wear(p, S, 'straps', geo('st' + a.id + col, () => straps(a, col)), local(a, S, M4())); }
   return p;

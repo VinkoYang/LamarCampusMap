@@ -1,4 +1,4 @@
-// All sound is made in the browser: no recordings. Loops of shaped noise and small synthesized events, on three buses:
+// All sound but the voices is made in the browser. Loops of shaped noise and small synthesized events, on three buses:
 // weather (rain, wind, thunder), campus (birds, insects, traffic) and what you do yourself (steps, bicycle).
 let A, out, wx, amb, own, shelter, hush, B = {}, L = {}, off = false;
 const get = (k, d) => +(localStorage.getItem('walk-' + k) ?? d), V = { vol: get('vol', .6), wx: get('vol-wx', .8), amb: get('vol-amb', .8) };
@@ -70,7 +70,6 @@ const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highp
 export function ui(k, v) { if (!A || (!off && A.state !== 'running')) return; const n = performance.now(); if ((k === 'tick' || k === 'hover' || k === 'drag') && n - uiT < 38) return; uiT = n; UI[k]?.(v); }
 export const play = { bell: () => A && [0, .16].forEach(a => { tone(2350, 2340, .5, .10, a); tone(3920, 3900, .3, .04, a); }), catch: () => A && hit(500, .12, .3), throw: () => A && hit(900, .25, .12, 'bandpass'), shutter: () => A && [0, .07].forEach(m => hit(3200, .04, .25, 'highpass', .8, own, m)), door: () => A && hit(260, .5, .3), click: () => A && tone(620, 720, .06, .05), thunder: m => A && (off || A.state === 'running') && thunder(m), land: () => A && hit(300, .14, .18),
   job: () => A && [523, 659, 784].forEach((f, i) => tone(f, f, .22, .07, i * .09)), step: () => A && [784, 1047].forEach((f, i) => tone(f, f, .2, .07, i * .10)), win: () => A && [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .42, .08, i * .11)), lose: () => A && [392, 330, 262].forEach((f, i) => tone(f, f * .97, .34, .07, i * .16)), bird: () => A && [[2100, 3100], [2900, 2200], [2300, 3300]].forEach(([a, b], i) => tone(a, b, .13, .07, i * .12)),
-  babble: (dur, f0, g) => { if (!A) return; for (let t = 0; t < dur; t += .13 + Math.random() * .1) if (Math.random() < .85) tone(f0 * (.9 + Math.random() * .35), f0 * (.85 + Math.random() * .3), .11, .05 * g, t, 'triangle'); },
   beat: (g, k, pan = 0) => { if (!A) return; const n = [220, 0, 262, 0, 330, 262, 0, 196][k % 8]; if (k % 2 === 0) tone(110, 48, .14, .20 * g, 0, 'sine', own, pan, .01); if (k % 4 === 2) hit(1900, .09, .10 * g, 'bandpass', .8, own, 0, pan); hit(7600, .03, .05 * g, 'highpass', .7, own, 0, pan); if (n) tone(n, n, .15, .05 * g, 0, 'triangle', own, pan, .02); },
   gush: () => { if (A) for (let i = 0; i < 44; i++) hit(rnd(500, 1100), 1.3, .10 * Math.min(1, i / 5, (44 - i) / 9), 'bandpass', .5, own, i * .5, rnd(-.2, .2)); },
   wings: g => { if (A && g > .02) for (let i = 0; i < 9; i++) hit(rnd(500, 900), .05, .12 * g * (1 - i / 12), 'bandpass', .9, hush, i * .055 + rnd(0, .02), rnd(-.6, .6)); } };
@@ -115,3 +114,15 @@ export function planes(prop, jet) {
 }
 export const live = () => !!A && A.state === 'running';
 export const state = () => ({ on: !!A, run: A?.state, siren: !!siren, motors: voices.filter(v => v.id !== null).map(v => [v.id, +v.g.gain.value.toFixed(3), +v.o.frequency.value.toFixed(0)]), plane: air.g ? +air.g.gain.value.toFixed(3) : 0, levels: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, +v.g.gain.value.toFixed(3)])) });
+
+// Recorded voices. clip(url): the sound once it has arrived, null while it is on its way, undefined if there is none.
+const clips = new Map(); let said = null;
+export function clip(url) {
+  if (!A || off || A.state !== 'running') return undefined; if (clips.has(url)) return clips.get(url); clips.set(url, null); if (clips.size > 60) clips.delete(clips.keys().next().value);
+  fetch(url).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => A.decodeAudioData(b)).then(b => clips.set(url, b)).catch(() => clips.set(url, undefined)); return null;
+}
+export function speak(buf) {
+  if (said) { const q = said; said = null; q.g.gain.setTargetAtTime(0, A.currentTime, .04); q.s.stop(A.currentTime + .25); } if (!buf || !A) return;
+  const s = A.createBufferSource(), g = node.gain(0), p = node.pan(0); s.buffer = buf; wire(s, g, p, out); const q = said = { s, g, p }; s.onended = () => { if (said === q) said = null; }; s.start();
+}
+export function heard(g, pan) { if (!said) return; const t = A.currentTime; said.g.gain.setTargetAtTime(g * 1.5, t, .03); said.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, .06); }

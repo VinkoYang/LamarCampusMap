@@ -122,13 +122,13 @@ function town(kind, low) {
 
 export class Rooms {
   constructor(world, ids, low) { Object.assign(this, { w: world, ids, low, made: {}, now: null, doors: [] }); }
-  door(id, x, z, r, name, make) { this.doors.push({ id, x, z, r, name, make }); }
+  door(id, x, z, r, name, make, more) { this.doors.push({ id, x, z, r, name, make, ...more }); }
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
   open(d, me) {
-    const R = this.made[d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.cast(this.ids, me).catch(() => {}); } this.now = R;
+    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.cast(this.ids, me).catch(() => {}); } this.now = R;
     // while inside, the world answers for this room
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }
   close() { const W = this.w; for (const k of ['at', 'height', 'stand', 'floor', 'blocked', 'under', 'grassAt', 'roadAt', 'mover', 'placeTrees']) delete W[k]; W.solid = this.solid; this.now = null; }
 }
-export const HALLS = { setzer, store: l => town('store', l), saloon: l => town('saloon', l), post: l => town('post', l), press: l => town('press', l) }; export { TOWN };
+export { Room }; export const HALLS = { setzer, store: l => town('store', l), saloon: l => town('saloon', l), post: l => town('post', l), press: l => town('press', l) }; export { TOWN };

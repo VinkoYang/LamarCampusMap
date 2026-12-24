@@ -1,4 +1,5 @@
-// Overheard talk. Stand near a group and you hear what they say: a bubble over whoever speaks, and a voice if the browser has one.
+// Overheard talk. Stand near a group and you hear what they say: a bubble over whoever speaks, and a voice.
+// The voices are recordings in data/voice/, made by tools/build_voices.py: <set><talk>-<line>-<f or m>.mp3. Change a line here, then record it again.
 // The people and what they say about themselves are made up; what they say about the campus is from guide.js.
 import { zh } from './i18n.js';
 const L = s => s.trim().split('\n').map(l => { const [w, en, cn] = l.split('|').map(x => x.trim()); return [+w, en, cn]; });
@@ -77,23 +78,23 @@ export const HALL = [`
 1|I have two exams.|我有两场考试。
 0|So, both.|那就都要。`].map(L);
 
+for (const [k, S] of [['t', TALK], ['s', SHOW], ['d', DANCE], ['h', HALL]]) S.forEach((T, i) => { T.id = k + i; });
 const any = L => L[Math.random() * L.length | 0];
 export class Hear {
   constructor(el, sound) { this.el = el; this.sound = sound; this.u = null; this.used = []; this.on = true; this.n = 0; }
-  say(line, c, d) {
-    const t = line[zh() ? 2 : 1]; this.text = t; this.c = c; this.t = zh() ? 1.1 + t.length * .19 : 1.2 + t.length * .058; this.el.textContent = t; this.el.classList.add('on'); this.n++;
-    const v = this.sound.volume(), g = Math.max(0, 1 - d / 10) * v; if (!this.on || g < .04 || !this.sound.live()) return; const S = window.speechSynthesis, V = S?.getVoices().filter(q => q.lang.startsWith(zh() ? 'zh' : 'en') && q.localService);
-    if (V?.length) { const s = new SpeechSynthesisUtterance(t), h = [...c.p.id].reduce((a, q) => a * 3 + q.charCodeAt(0), 0), f = c.p.sex === 'f', W = V.filter(q => f ? /zira|aria|jenny|huihui|yaoyao|samantha|female/i.test(q.name) : /david|mark|guy|kangkang|alex|daniel|\bmale/i.test(q.name)), P = W.length ? W : V; s.voice = P[h % P.length]; s.lang = s.voice.lang; s.pitch = (f ? 1.12 : .88) + (h % 7) * .04; s.rate = 1.06; s.volume = Math.min(1, g * 1.1); if (S.speaking) S.cancel(); S.speak(s); }
-    else this.sound.play.babble?.(this.t - .5, c.p.sex === 'f' ? 210 : 125, g);
+  file(k, c) { return `data/voice/en/${this.s.id}-${k}-${c.p.sex === 'f' ? 'f' : 'm'}.mp3`; }
+  say(line, c) {
+    const t = line[zh() ? 2 : 1], b = this.on && this.sound.clip(this.file(this.k, c)); this.text = t; this.c = c; this.t = b ? b.duration + .5 : zh() ? 1.1 + t.length * .19 : 1.2 + t.length * .058; this.el.textContent = t; this.el.classList.add('on'); this.n++; if (b) this.sound.speak(b);
   }
-  stop() { if (!this.u) return; this.u.heard = false; this.u = null; this.el.classList.remove('on'); if (window.speechSynthesis?.speaking) speechSynthesis.cancel(); }
+  stop() { if (!this.u) return; this.u.heard = false; this.u = null; this.el.classList.remove('on'); this.sound.speak(null); }
   // groups: { M: [{p}], kind, role }; the talk moves the group's own speaker mark so that lips and hands agree
   update(dt, P, groups, cam, w, h, quiet) {
     const near = u => { let d = 99; for (const c of u.M) d = Math.min(d, Math.hypot(c.p.pos.x - P.x, c.p.pos.z - P.z)); return d; };
     if (this.u && (quiet || !groups.includes(this.u) || near(this.u) > 10 || this.u.M.length < 2 || this.u.M.some(c => c.talk))) this.stop(); this.rest = (this.rest || 0) - dt;
-    if (!this.u && !quiet && this.rest < 0) { this.rest = .3; let b = null, D = 7; for (const u of groups) if (u.M.length > 1 && !u.M.some(c => c.talk) && (u.told || 0) < 2) { const d = near(u); if (d < D) { D = d; b = u; } } if (b) { const S = b.kind === 'show' ? SHOW : b.kind === 'dance' ? DANCE : b.kind === 'hall' ? HALL : TALK, F = S.filter(s => !this.used.includes(s)); this.s = any(F.length ? F : S); this.used.push(this.s); if (this.used.length > 12) this.used.shift(); this.u = b; b.heard = true; b.told = (b.told || 0) + 1; this.k = -1; this.t = .4; } }
+    if (!this.u && !quiet && this.rest < 0) { this.rest = .3; let b = null, D = 7; for (const u of groups) if (u.M.length > 1 && !u.M.some(c => c.talk) && (u.told || 0) < 2) { const d = near(u); if (d < D) { D = d; b = u; } } if (b) { const S = b.kind === 'show' ? SHOW : b.kind === 'dance' ? DANCE : b.kind === 'hall' ? HALL : TALK, F = S.filter(s => !this.used.includes(s)); this.s = any(F.length ? F : S); this.used.push(this.s); if (this.used.length > 12) this.used.shift(); this.u = b; b.heard = true; b.told = (b.told || 0) + 1; this.k = -1; this.t = .4; this.wait = 2.5; if (this.on) this.s.forEach((l, k) => this.sound.clip(this.file(k, b.M[l[0] % b.M.length]))); } }
     const u = this.u; if (!u) return; this.t -= dt; if (this.t < .45 && this.k >= 0) this.el.classList.remove('on');
-    if (this.t <= 0) { this.k++; const l = this.s[this.k]; if (!l) { this.stop(); this.rest = 5; return; } const i = l[0] % u.M.length; u.who = i; u.quiet = false; this.say(l, u.M[i], near(u)); u.say = this.t; }
-    const c = this.c; if (this.k < 0 || !c) return; const v = this.v ||= cam.position.clone(); v.set(c.p.pos.x, c.p.pos.y + 1.98 * (c.p.size || 1) - (c.role === 'sit' ? .5 : 0), c.p.pos.z).project(cam); const ok = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.2, W = Math.min(280, w * .6) / 2 + 8; this.el.style.transform = `translate(${Math.max(W, Math.min(w - W, (v.x * .5 + .5) * w)).toFixed(1)}px, ${Math.max(90, Math.min(h - 150, (.5 - v.y * .5) * h)).toFixed(1)}px) translate(-50%, -100%)`; this.el.classList.toggle('off', !ok);
+    if (this.k < 0 && this.t <= 0 && this.on && (this.wait -= dt) > 0 && this.sound.clip(this.file(0, u.M[this.s[0][0] % u.M.length])) === null) return;   // the first recording is still on its way
+    if (this.t <= 0) { this.k++; const l = this.s[this.k]; if (!l) { this.stop(); this.rest = 5; return; } const i = l[0] % u.M.length; u.who = i; u.quiet = false; this.say(l, u.M[i]); u.say = this.t; }
+    const c = this.c; if (this.k < 0 || !c) return; { const dx = c.p.pos.x - P.x, dz = c.p.pos.z - P.z, d = Math.hypot(dx, dz), e = cam.matrixWorld.elements; this.sound.heard(Math.max(0, 1 - d / 10.5) ** 1.3, (dx * e[0] + dz * e[2]) / (d + 1.5) * .7); } const v = this.v ||= cam.position.clone(); v.set(c.p.pos.x, c.p.pos.y + 1.98 * (c.p.size || 1) - (c.role === 'sit' ? .5 : 0), c.p.pos.z).project(cam); const ok = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.2, W = Math.min(280, w * .6) / 2 + 8; this.el.style.transform = `translate(${Math.max(W, Math.min(w - W, (v.x * .5 + .5) * w)).toFixed(1)}px, ${Math.max(90, Math.min(h - 150, (.5 - v.y * .5) * h)).toFixed(1)}px) translate(-50%, -100%)`; this.el.classList.toggle('off', !ok);
   }
 }
