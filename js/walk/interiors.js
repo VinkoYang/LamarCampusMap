@@ -7,4 +7,6 @@
 //   list   data => [{ n, x, z, face }], the ways out in room metres; face is the yaw that looks into the room
 //   make   (Room, data, low) => R, see cherry.js: R.title, R.box, R.exits, R.glass, R.lit = { up }, R.names, R.marks, R.wallAt, R.floor, R.lid
 //   color  optional: walls of the short passage behind the outer door
-export const MORE = [];
+import science from './interiors/science-technology-building.js';
+
+export const MORE = [science];

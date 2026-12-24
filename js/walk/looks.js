@@ -104,13 +104,17 @@ export function landmarks(K, by) {
   }
   { // ── Science & Technology: brick bar, louvred west side, glass corner under a steel pergola ──
     const b = by['science-technology-building'], g = b.g, br = { wall: '#9f5842', trim: '#c9cbc8', type: 10, bay: 6.4, storey: 9.6, win: .7, cap: '#9ea2a4' };
-    // roof outlines and heights from the lidar: the upper floor reaches out over the walk on the west and carries the louvres
-    prism([-2.6, -189.6, -2.6, -151, -9.5, -151, -9.5, -142.3, -37.4, -142.3, -37.4, -189.6], g - .5, g + 8.3, { ...br, type: 3, edges: { 3: { type: 0, win: .36, bay: 4, storey: 4.15 }, 4: { type: 2, bay: 2, storey: 3.2, wall: '#4b4f52', trim: '#8a8f91' } } });
+    // roof outlines and heights from the lidar: the upper floor reaches out over the walk on the west and carries the louvres. What is glass on the
+    // ground floor, the porches and the slanted corner follow the floor plan (tools/build_science.py); the edges are named by their place
+    const clear = { type: 2, bay: 2, storey: 3.2, wall: '#4b4f52', trim: '#8a8f91' }, wide = { ...clear, bay: 4.6, storey: 4.15 }, plain = { type: 3 };
+    prism([-2.6, -189.6, -2.6, -151, -9.5, -151, -9.5, -142.3, -34.1, -142.3, -34.1, -142, -37.7, -142, -37.7, -189.6], g - .5, g + 8.3, { ...br, type: 3, edges: { 0: wide, 1: wide, 5: clear, 6: clear } });      // the glass stands .3 m in front of the room, which keeps what is right behind it in the picture
+    for (const [x0, x1] of [[-26.9, -22.7], [-21.5, -17.4]]) prism(box(x0, -142.35, x1, -142), g - .2, g + 3.9, { ...clear, bay: 1, storey: .8, cap: G });      // overhead doors of the pilot labs
     prism(box(-40.6, -189.6, -37.4, -142.3), g + 3.4, g + 8.3, { ...br, type: 3 }, 1); prism(box(-40.6, -214.4, -37.4, -189.6), g + 3.4, g + 10.4, { ...br, type: 3 }, 1);
-    prism([-37.4, -204, -37.4, -189.6, -13, -189.6, -13, -185.8, 62.5, -185.8, 62.5, -219.4, -14, -219.4, -14, -204].reverse().reduce((o, v, i, a) => (i % 2 ? o.push(v, a[i - 1]) : 0, o), []), g - .5, g + 10.4, br);
+    prism([62.5, -219.4, 62.5, -185.8, 9.6, -185.8, .5, -185.8, -13, -185.8, -13, -189.6, -37.7, -189.6, -37.7, -204, -24.2, -204, -24.2, -214.4, -17.7, -219.4, 17.25, -219.4, 22.75, -219.4], g - .5, g + 10.4, { ...br, edges: { 0: plain, 2: clear, 3: clear, 4: plain, 5: plain, 6: clear, 7: plain, 8: plain, 9: plain, 11: clear } });
+    prism(box(62.45, -208.7, 62.6, -203.8), g - .2, g + 9.6, { ...clear, bay: 1.2, cap: G });      // the end of the corridor
     prism(box(-12, -209.6, 58, -195.6), g + 10.4, g + 14.8, { wall: '#777d81', type: 4, bay: 1.2, storey: 4.4, smooth: 1, cap: '#b8bbbc' });
-    prism(box(-37.4, -214.4, -14, -204), g - .5, g + 10.4, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 2, storey: 2.55, win: .5, cap: '#9ea2a4' });
-    prism(box(-14, -219.8, -2, -219.2), g - .5, g + 9.6, { wall: '#cbb891', type: 4, bay: 1.3, storey: .8, smooth: 1, cap: '#cbb891' }); sign('SCIENCE + TECHNOLOGY', [-13.4, -219.95], [-3.4, -219.95], g + 7, .55, '#4a4438');
+    prism(box(-37.7, -214.7, -24.2, -204), g - .5, g + 10.4, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 2, storey: 2.55, win: .5, cap: '#9ea2a4' });
+    prism(box(-14, -219.8, -2, -219.2), g + 4.3, g + 9.6, { wall: '#cbb891', type: 4, bay: 1.3, storey: .8, smooth: 1, cap: '#cbb891' }, 1); sign('SCIENCE + TECHNOLOGY', [-13.4, -219.95], [-3.4, -219.95], g + 7, .55, '#4a4438');
     for (const [y0, y1, h] of [[-189.6, -142.3, 8.5], [-214.4, -189.6, 10.6]]) prism(box(-41, y0, -40.6, y1), g + 3.4, g + h, { wall: '#7d4a38', trim: '#4e2c21', type: 6, bay: 5, storey: .34, win: .5, smooth: 1, cap: '#7d4a38' }, 1);
     for (let y = -214; y <= -146; y += 6.8) prism(box(-41.1, y - .15, -40.7, y + .15), g - .5, g + 3.4, { wall: '#7b8083', type: 3, smooth: 1, cap: G });
     for (const x of [-40.6, -31, -21.5, -12]) col(x, -224.4, .26, g - .5, g + 10.8, '#868b8e', 10);
