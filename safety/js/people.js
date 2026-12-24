@@ -106,7 +106,8 @@ export class People {
       own.set(name, c); return c;
     };
     const person = {
-      info, root, mixer, speed: n => this.index.speeds?.[typeof MOVES[n] === 'object' ? MOVES[n][info.sex] : `${info.sex}_${MOVES[n]}`] || 0,
+      info, root, mixer, clip,                          // clip(name): this person's copy (pelvis travel scaled to the body)
+      speed: n => this.index.speeds?.[typeof MOVES[n] === 'object' ? MOVES[n][info.sex] : `${info.sex}_${MOVES[n]}`] || 0,
       current: null, action: null,
       play(name, fade = .3) {
         const c = clip(name); if (!c || this.current === name) return this.action;

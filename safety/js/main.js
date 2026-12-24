@@ -13,7 +13,7 @@ const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
 const low = Q.has('low') || (touch && !Q.has('high'));
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
-const EYE = 1.68, VIEW_KEY = 'lamarSafety.view';
+const EYE = 1.68, LOW_EYE = 1.0, VIEW_KEY = 'lamarSafety.view';
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
 let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${done / 10 * 100}%`; return v; });
@@ -26,7 +26,7 @@ async function photo(u, srgb, max) {
   t.anisotropy = max; t.needsUpdate = true; return t;
 }
 
-const st = { p: new THREE.Vector3(), yaw: 0, pitch: -.02, vy: 0, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, names: false, run: false, third: localStorage.getItem(VIEW_KEY) !== 'first', dist: 3.4 };
+const st = { p: new THREE.Vector3(), yaw: 0, pitch: -.02, vy: 0, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, names: false, run: false, third: localStorage.getItem(VIEW_KEY) !== 'first', dist: 3.4, low: false };
 let R, scene, cam, W, sky, graph, places = new Map(), content, me = null, crowd = null;
 
 async function boot() {
@@ -60,10 +60,10 @@ async function boot() {
 async function people() {
   try {
     const lib = await loadPeople('people/'), look = savedLook();
-    me = await Player.make(lib, look); scene.add(me.root); me.root.position.set(st.p.x, W.height(st.p.x, st.p.z), st.p.z); me.yaw = st.yaw + Math.PI;
+    me = await Player.make(lib, look, scene); me.low = st.low; scene.add(me.root); me.root.position.set(st.p.x, W.height(st.p.x, st.p.z), st.p.z); me.yaw = st.yaw + Math.PI;
     $('me-name').textContent = `You: ${me.p.info.label}${look.id ? '' : ' (not chosen yet)'}`;
     crowd = new Crowd(scene, W, graph, sky); crowd.px = st.p.x; crowd.pz = st.p.z;
-    await crowd.fill(lib, Q.has('crowd') ? +Q.get('crowd') : low ? 8 : 20, low ? 4 : 8, me.p.info.id);
+    await crowd.fill(lib, { walkers: Q.has('crowd') ? +Q.get('crowd') : low ? 8 : 18, groups: Q.has('groups') ? +Q.get('groups') : low ? 2 : 4, kinds: low ? 4 : 8, exclude: me.p.info.id });
   } catch (e) { console.error(e); toast('People did not load: the campus works without them'); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points
@@ -96,7 +96,9 @@ let pr = Math.min(devicePixelRatio, low ? 1.5 : 1.75), slow = 0, fast = 0; const
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 76 : 64; cam.updateProjectionMatrix(); }
 function pace(dt) {
   if (dt > .2) return; slow = dt > .037 ? slow + 1 : Math.max(0, slow - 2); fast = dt < .0175 ? fast + 1 : 0;
-  if (slow > 45 && pr > .8) { pr = Math.max(.8, pr * .85); slow = 0; fit(); } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
+  if (slow > 45 && pr > .8) { pr = Math.max(.8, pr * .85); slow = 0; fit(); }
+  else if (slow > 90 && crowd?.thin()) slow = 0;            // still slow at the lowest resolution: fewer people
+  else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
 }
 
 // ── moving ──
@@ -118,8 +120,12 @@ function goTo(id) {
   const p = places.get(id); if (!p) return; const s = standNear(p);
   st.p.set(s.x, W.height(s.x, s.z), s.z); st.yaw = s.yaw; st.pitch = .06; st.y = undefined; if (st.fly) toggleFly(); st.p.set(s.x, W.height(s.x, s.z), s.z); st.pitch = .06; W.placeTrees(s.x, s.z, true);
 }
-function toggleFly() { st.fly = !st.fly; syncView(); $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); } }
+function toggleFly() { st.fly = !st.fly; if (st.fly) setLow(false); syncView(); $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); } }
 function syncView() { $('b-view').setAttribute('aria-pressed', st.third); $('b-view').querySelector('span').textContent = (st.third ? '3rd' : '1st') + (innerWidth > 760 ? ' person' : ''); }
+// crouch (low under smoke) and raise a hand: st.low for scenario scripts; the person plays crouch / wave
+function setLow(on) { st.low = !!on && !st.fly; if (me) me.low = st.low; $('b-low').setAttribute('aria-pressed', st.low); }
+function toggleLow() { if (st.fly) return; setLow(!st.low); }
+function raiseHand() { if (st.fly) return; if (st.low) return toast('Stand up first (C) to raise a hand'); if (!me?.raise()) toast('Stop walking to raise a hand'); else if (!st.third || !me) toast('Hand raised'); }
 function toggleView() { st.third = !st.third; localStorage.setItem(VIEW_KEY, st.third ? 'third' : 'first'); syncView(); }
 function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = 2; r < 120; r += 2) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0;
@@ -128,7 +134,7 @@ function move(dt) {
   st.yaw += (K('ArrowLeft') - K('ArrowRight')) * 1.7 * dt;
   const mag = Math.hypot(f, s); if (mag > 1) { f /= mag; s /= mag; }
   if (mag > .1 && st.auto) { st.auto = false; syncTrip(); }
-  const run = st.run = !!(K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97);
+  const run = st.run = !st.low && !!(K('ShiftLeft', 'ShiftRight') || Math.hypot(...st.stick) > .97);
   if (st.auto && st.route) { autoWalk(dt); return; }
   const v = st.fly ? (run ? 110 : 45) : pace0(run), dx = (-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v * dt, dz = (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v * dt;
   if (st.fly) {
@@ -136,12 +142,14 @@ function move(dt) {
     const m = W.half - 60; st.p.x = Math.min(m, Math.max(-m, st.p.x + dx)); st.p.z = Math.min(m, Math.max(-m, st.p.z + dz));
   } else {
     const n = Math.ceil(Math.hypot(dx, dz) / .3) || 1;
-    for (let i = 0; i < n; i++) { if (!W.blocked(st.p.x + dx / n, st.p.z)) st.p.x += dx / n; if (!W.blocked(st.p.x, st.p.z + dz / n)) st.p.z += dz / n; }
+    // buildings, and (once loaded) people and tree trunks
+    const hit = (x, z) => W.blocked(x, z) || !!crowd?.solid(x, z, st.p.x, st.p.z);
+    for (let i = 0; i < n; i++) { if (!hit(st.p.x + dx / n, st.p.z)) st.p.x += dx / n; if (!hit(st.p.x, st.p.z + dz / n)) st.p.z += dz / n; }
     st.bob += Math.hypot(dx, dz);
   }
 }
 // walking speed is the speed the person's walk (or run) clip was made at, so the feet do not slide
-function pace0(run) { return run ? me?.run ?? 2.8 : me?.walk ?? 1.2; }
+function pace0(run) { if (st.low) return me?.crouch ?? .55; return run ? me?.run ?? 2.8 : me?.walk ?? 1.2; }
 function autoWalk(dt) {
   const r = st.route, v = pace0(st.run); r.s = Math.min(r.length, r.s + v * dt); st.bob += v * dt;
   const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 9)));
@@ -251,7 +259,7 @@ addEventListener('keydown', e => {
   if (e.target !== view && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter')) return;
   st.keys.add(e.code); if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
   if (body.classList.contains('photo') && ['Escape', 'KeyP'].includes(e.code)) { body.classList.remove('photo'); return; }
-  ({ KeyE: () => $('card').hidden ? card(seen) : closeCard(), KeyF: toggleFly, KeyV: toggleView, KeyT: () => $('b-sky').click(), KeyP: snap, Escape: () => { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); }, KeyG: endRoute, Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
+  ({ KeyE: () => $('card').hidden ? card(seen) : closeCard(), KeyF: toggleFly, KeyV: toggleView, KeyC: toggleLow, KeyH: raiseHand, KeyT: () => $('b-sky').click(), KeyP: snap, Escape: () => { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); }, KeyG: endRoute, Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
 });
 addEventListener('keyup', e => st.keys.delete(e.code)); addEventListener('blur', () => st.keys.clear());
 const turn = (dx, dy, k) => { st.yaw -= dx * k; st.pitch = Math.min(1.35, Math.max(-1.45, st.pitch - dy * k)); };
@@ -270,7 +278,7 @@ const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
 view.addEventListener('wheel', e => { const k = 1 + e.deltaY * .0008; if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * k)); else if (st.third) st.dist = Math.min(9, Math.max(1.6, st.dist * k)); }, { passive: true });
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
-$('b-fly').onclick = toggleFly; $('b-view').onclick = toggleView;
+$('b-fly').onclick = toggleFly; $('b-view').onclick = toggleView; $('b-low').onclick = toggleLow; $('b-hand').onclick = raiseHand;
 $('b-sky').onclick = () => { const h = $('sky').hidden = !$('sky').hidden; $('b-sky').setAttribute('aria-pressed', !h); };
 $('hour').oninput = e => setTime(+e.target.value); $('now').onclick = () => setTime(central());
 document.querySelector('.wx').onclick = e => { const w = e.target.closest('button')?.dataset.w; if (w) { sky.to(w, 6); wxSync(); } };
@@ -296,15 +304,15 @@ let last = 0, tick = 0;
 function frame(t) {
   t /= 1000; const real = last ? t - last : .016, dt = Math.min(.05, real); last = t; tick++;
   if (st.playing) { move(dt); pace(real); } else st.yaw = st.gateYaw + Math.sin(t * .12) * .16;
-  const gy = W.height(st.p.x, st.p.z), third = st.third && !st.fly && me, y = st.fly ? gy + st.alt : gy + EYE + (third ? 0 : Math.sin(st.bob * 3.6) * .018);
+  const gy = W.height(st.p.x, st.p.z), third = st.third && !st.fly && me, y = st.fly ? gy + st.alt : gy + (st.low ? LOW_EYE : EYE) + (third ? 0 : Math.sin(st.bob * 3.6) * .018);
   st.y = st.y === undefined || Math.abs(st.y - y) < .3 && !st.fly ? y : st.y + (y - st.y) * Math.min(1, dt * 5);
   if (third) chase(); else { cam.position.set(st.p.x, st.y, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); }
   cam.updateMatrixWorld();
-  if (me) { me.root.visible = !!third; me.update(dt, st.p.x, gy, st.p.z, st.run); }
+  if (me) { me.root.visible = !!third; me.update(dt, st.p.x, gy, st.p.z, st.run, sky.cur, sky.windV); }
   if (crowd) crowd.update(dt, st.p.x, st.p.z, -Math.sin(st.yaw), -Math.cos(st.yaw), cam);
   W.placeTrees(st.p.x, st.p.z); sky.update(t, cam.position, cam);
   R.render(scene, cam); if (shot) save();
   if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, get me() { return me; }, get crowd() { return crowd; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, goTo, setTime, places, frame };
+if (Q.has('debug')) window.dbg = { st, get me() { return me; }, get crowd() { return crowd; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, goTo, setTime, places, frame, setLow, raiseHand };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="../index.html" style="color:var(--red)">Open the 2D map</a>`; });
