@@ -1,0 +1,83 @@
+/* 3D campus — same sign system as the map: Lamar red, ink, warm paper. */
+:root { --red: #C8102E; --red-dk: #8E0B20; --ink: #1B1716; --paper: #FBF8F3; --line: #E7DFD4; --mute: #776C65;
+  --display: 'Big Shoulders Display', 'Arial Narrow', sans-serif; --body: 'Atkinson Hyperlegible', 'Segoe UI', sans-serif;
+  --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); --glass: rgba(27, 23, 22, .78); }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--ink); color: #fff; font: 400 15px/1.4 var(--body); }
+button, input { font: inherit; color: inherit; border: 0; background: none; }
+button { cursor: pointer; } [hidden] { display: none !important; }
+:focus-visible { outline: 3px solid #FFD54A; outline-offset: 2px; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; cursor: grab; }
+#view.held { cursor: grabbing; }
+kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius: 4px; padding: 1px 5px; opacity: .8; }
+
+#bar { position: fixed; z-index: 5; left: 12px; top: calc(12px + var(--t)); display: flex; width: min(330px, calc(100vw - 100px)); }
+.mark { flex: none; width: 48px; height: 48px; display: grid; place-items: center; background: var(--red); color: #fff; text-decoration: none; font: 800 23px var(--display); }
+.mark:hover { background: var(--red-dk); }
+.find { position: relative; flex: 1; }
+#q { width: 100%; height: 48px; padding: 0 14px; background: var(--paper); color: var(--ink); font-size: 16px; border-radius: 0; outline-offset: -3px; }
+#q::placeholder { color: var(--mute); }
+#hits { position: absolute; top: 52px; left: -48px; right: 0; max-height: 52vh; overflow: auto; background: var(--paper); color: var(--ink); }
+#hits button { display: flex; width: 100%; padding: 10px 14px; text-align: left; gap: 10px; border-bottom: 1px solid var(--line); }
+#hits button b { font: 700 15px var(--body); flex: 1; } #hits button span { color: var(--mute); white-space: nowrap; }
+#hits button:hover, #hits button.on { background: #F6E3E5; }
+#hits p { padding: 12px 14px; color: var(--mute); }
+
+#compass { position: fixed; z-index: 3; top: calc(14px + var(--t)); left: 50%; transform: translateX(-50%); pointer-events: none; }
+#compass canvas { width: 280px; height: 28px; display: block; }
+#tools { position: fixed; z-index: 4; right: 12px; top: calc(12px + var(--t)); display: grid; gap: 2px; }
+#tools button { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px; background: var(--glass); }
+#tools button:hover { background: var(--ink); } #tools button[aria-pressed=true] { background: var(--red); }
+#sky { position: fixed; z-index: 4; right: 118px; top: calc(12px + var(--t)); width: 280px; padding: 14px; background: var(--paper); color: var(--ink); }
+#sky .row { display: flex; justify-content: space-between; align-items: center; }
+#clock { font: 800 28px/1 var(--display); } #now { color: var(--red); text-decoration: underline; }
+#hour { width: 100%; margin: 12px 0; accent-color: var(--red); height: 24px; }
+.wx { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.wx button { padding: 9px 0; background: #EFE8DD; } .wx .on { background: var(--ink); color: #fff; }
+
+#names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#names div { position: absolute; left: 0; top: 0; white-space: nowrap; background: var(--paper); color: var(--ink); font: 700 13px var(--body); padding: 3px 8px; border-left: 4px solid var(--red); will-change: transform; }
+#names span { font-weight: 400; color: var(--mute); margin-left: 6px; }
+
+#look { position: fixed; z-index: 3; left: 50%; bottom: calc(26px + var(--b)); transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--glass); display: flex; align-items: stretch; }
+#look-name { padding: 10px 16px; font: 700 20px/1.15 var(--display); letter-spacing: .3px; text-align: left; }
+#look i { display: grid; place-items: center; padding: 0 14px; background: var(--red); font-style: normal; font-weight: 700; }
+#card { position: fixed; z-index: 6; right: 12px; bottom: calc(12px + var(--b)); width: min(360px, calc(100vw - 24px)); max-height: min(60vh, 520px); overflow: auto; background: var(--paper); color: var(--ink); border-top: 8px solid var(--red); padding: 16px 18px 18px; }
+#card h2 { font: 800 28px/1 var(--display); padding-right: 34px; } #card .no { color: var(--mute); margin: 6px 0 12px; }
+#card ul { list-style: none; margin-top: 10px; } #card li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+#card .go { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#card .go > * { padding: 12px 10px; text-align: center; font-weight: 700; background: #EFE8DD; color: var(--ink); text-decoration: none; }
+#card .go > .pri { background: var(--red); color: #fff; }
+#card .x { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; font-size: 26px; }
+
+#trip { position: fixed; z-index: 4; left: 50%; top: calc(56px + var(--t)); transform: translateX(-50%); display: flex; background: var(--red); max-width: calc(100vw - 24px); }
+#trip div { padding: 8px 16px; min-width: 190px; } #trip b { display: block; font: 800 24px/1.05 var(--display); } #trip span { font-size: 14px; }
+#trip button { padding: 0 14px; background: var(--red-dk); font-weight: 700; margin-left: 2px; }
+#mini { position: fixed; z-index: 3; left: 12px; bottom: calc(12px + var(--b)); width: 160px; height: 160px; border-radius: 50%; border: 3px solid var(--paper); background: #D9D6C3; cursor: pointer; }
+#stick { position: fixed; display: none; z-index: 3; width: 110px; height: 110px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); pointer-events: none; }
+#stick i { position: absolute; left: 31px; top: 31px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.7); }
+#toast { position: fixed; z-index: 9; left: 50%; bottom: 96px; transform: translate(-50%, 12px); background: var(--ink); padding: 10px 16px; opacity: 0; transition: .2s; pointer-events: none; max-width: 90vw; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+#gate { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; padding: clamp(12px, 5vw, 64px); transition: opacity .5s; overflow: auto; }
+#gate .plate { background: var(--paper); color: var(--ink); width: min(470px, 100%); border-top: 14px solid var(--red); padding: 22px 26px 20px; margin-top: auto; }
+.where { color: var(--red); font-weight: 700; } #gate h1 { font: 800 clamp(44px, 9vw, 66px)/.9 var(--display); margin: 6px 0 14px; }
+.keys { color: #3A3330; margin-bottom: 14px; } .keys kbd { margin-right: 2px; } .touch { display: none; }
+#starts { display: grid; gap: 2px; } .loading #starts { display: none; }
+#starts button { display: flex; justify-content: space-between; padding: 13px 14px; background: #EFE8DD; font-weight: 700; text-align: left; }
+#starts button:first-child { background: var(--red); color: #fff; } #starts button:hover { background: var(--ink); color: #fff; }
+.load { height: 6px; background: var(--line); } .load i { display: block; height: 100%; width: 0; background: var(--red); transition: width .25s; }
+body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load-text { margin-top: 8px; color: var(--mute); }
+.src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
+#gate.off { opacity: 0; pointer-events: none; }
+body.linked #gate { transition: none; } body.linked :is(#starts, .keys, .src) { display: none; }
+body.gate #bar, body.gate #tools, body.gate #mini, body.gate #compass, body.gate #look, body.photo > :not(#view):not(#toast) { visibility: hidden; }
+
+@media (pointer: coarse) { kbd, .desk { display: none; } .touch { display: block; } }
+@media (max-width: 760px) {
+  #compass { display: none; } #mini { width: 112px; height: 112px; }
+  #tools button { padding: 0 11px; } #sky { right: 12px; left: 12px; width: auto; top: calc(186px + var(--t)); }
+  #trip { top: calc(70px + var(--t)); left: 12px; right: 86px; transform: none; max-width: none; flex-wrap: wrap; } #trip div { min-width: 100%; } #trip button { padding: 9px 14px; flex: 1; margin: 0 1px 0 0; }
+  #look { left: 136px; right: 12px; transform: none; bottom: calc(40px + var(--b)); } #look-name { font-size: 17px; flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -112,6 +112,7 @@ body[data-mode="nav"] #fab { top: auto; bottom: calc(var(--sheet-h, 120px) + 12p
 .actions { display: flex; gap: 9px; margin: 14px 0 4px; }
 .btn { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 13px 14px; border-radius: 13px;
   font-weight: 700; font-size: 15.5px; background: #EFE8DE; color: var(--ink); min-height: 50px; }
+a.btn { color: inherit; text-decoration: none; white-space: nowrap; }
 .btn.pri { background: var(--red); color: #fff; box-shadow: 0 3px 0 var(--red-dk); }
 .btn.pri:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--red-dk); }
 .btn.go { background: var(--ink); color: #fff; }

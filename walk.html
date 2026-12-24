@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1B1716">
+  <meta name="description" content="Walk the Lamar University campus in 3D in your browser. Building heights, ground and trees come from a USGS lidar survey.">
+  <title>Lamar Campus in 3D</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/walk.css">
+  <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.js" } }</script>
+</head>
+<body class="loading">
+<canvas id="view" tabindex="0" aria-label="3D view of the campus"></canvas>
+<div id="names" aria-hidden="true"></div>
+
+<header id="bar">
+  <a id="to-map" class="mark" href="index.html" aria-label="Back to the 2D map"><span>LU</span></a>
+  <div class="find">
+    <input id="q" type="search" placeholder="Go to a building…" autocomplete="off" spellcheck="false" aria-label="Go to a building">
+    <div id="hits" role="listbox" hidden></div>
+  </div>
+</header>
+<div id="compass" aria-hidden="true"><canvas width="560" height="56"></canvas></div>
+
+<aside id="tools" aria-label="View controls">
+  <button id="b-names" aria-pressed="false"><kbd>N</kbd><span>Names</span></button>
+  <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span>Fly</span></button>
+  <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span>Time</span></button>
+  <button id="b-photo"><kbd>P</kbd><span>Photo</span></button>
+</aside>
+<section id="sky" hidden aria-label="Time and weather">
+  <div class="row"><output id="clock">2:00 PM</output><button id="now">Now in Beaumont</button></div>
+  <input id="hour" type="range" min="0" max="24" step="0.05" value="14" aria-label="Time of day">
+  <div class="wx" role="group" aria-label="Weather">
+    <button data-w="clear">Clear</button><button data-w="cloudy">Cloudy</button><button data-w="rain">Rain</button><button data-w="fog">Fog</button>
+  </div>
+</section>
+
+<section id="trip" hidden aria-live="polite">
+  <div><b id="trip-left"></b><span id="trip-turn"></span></div>
+  <button id="trip-auto">Walk for me</button><button id="trip-end" aria-label="End route">End</button>
+</section>
+
+<button id="look" hidden><span id="look-name"></span><i>About</i></button>
+<section id="card" hidden aria-label="Building"></section>
+<canvas id="mini" width="320" height="320" role="img" aria-label="Small map"></canvas>
+<div id="stick" aria-hidden="true"><i></i></div>
+<div id="toast" role="status"></div>
+
+<section id="gate">
+  <div class="plate">
+    <p class="where">Beaumont, Texas</p>
+    <h1>Lamar campus<br>in 3D</h1>
+    <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run, drag or click to look, <kbd>E</kbd> about a building</p>
+    <p class="keys touch">Left thumb walks, right thumb looks around</p>
+    <div id="starts"></div>
+    <div class="load"><i id="load-bar"></i></div><p id="load-text">Loading the campus…</p>
+    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour: USDA aerial photo, October 2024. Outlines and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Wall colours and windows are illustrative.</p>
+  </div>
+</section>
+<noscript>This page needs JavaScript. The 2D map is at index.html.</noscript>
+<script type="module" src="js/walk/main.js"></script>
+</body>
+</html>

@@ -499,6 +499,7 @@ function homeSheet() {
     <div class="actions">
       <button class="btn pri" data-act="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Where to?</button>
       <button class="btn" data-act="locate">Near me</button>
+      <a class="btn" href="walk.html">Campus in 3D</a>
     </div>
     <p class="fine more">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
       Walking paths last updated ${esc((S.graph?.osmTimestamp || '').slice(0, 10))}.</p>`);
@@ -534,6 +535,7 @@ function showPlace(id, { fly = true } = {}) {
     ${meta.length ? `<div class="meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
     <div class="actions">
       ${hasDirections ? `<button class="btn pri" data-act="directions"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M19 5h-8M19 5v8"/></svg>Directions</button>` : ''}
+      ${p.kind === 'building' && p.named ? `<a class="btn" href="walk.html#at=${encodeURIComponent(id)}">3D walk</a>` : ''}
       <button class="btn" data-act="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg>Share</button>
     </div>
     <div class="more">
@@ -781,6 +783,7 @@ function previewSheet() {
     <div class="actions">
       ${o.kind === 'me' ? `<button class="btn pri" data-act="start"><svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z"/></svg>Start</button>`
                         : `<button class="btn go" data-act="simulate"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>Preview walk</button>`}
+      ${walk3d()}
       <button class="btn sm" data-act="close-route">Close</button>
     </div>
     ${notes.map(n => `<div class="note">${n}</div>`).join('')}
@@ -792,6 +795,17 @@ function previewSheet() {
       <p class="fine">Routes follow mapped walkways and campus drives. Some shortcuts across lawns and between buildings are not mapped yet.</p>
     </div>`, { expanded: false });
   $('stepfree').onchange = e => { S.stepFree = e.target.checked; localStorage.setItem('stepFree', S.stepFree ? '1' : '0'); planRoute(); };
+}
+
+// the same route in the 3D campus; it knows buildings, so rooms and people use theirs
+function walk3d() {
+  const b = p => p && (p.building || p), to = b(S.dest), from = b(S.origin?.place);
+  if (to?.kind !== 'building' || !to.named) return '';
+  const h = new URLSearchParams({ to: to.id });
+  if (from?.kind === 'building') h.set('from', from.id);
+  const via = S.stops.map(b).filter(p => p.kind === 'building').map(p => p.id);
+  if (via.length) h.set('via', via.join(','));
+  return `<a class="btn" href="walk.html#${h}">3D walk</a>`;
 }
 
 function closeRoute() {

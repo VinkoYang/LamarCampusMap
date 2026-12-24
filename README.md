@@ -20,6 +20,31 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 - 画路模式 `?edit=1`:见下文。
 - 罗盘测试 `?compass=1`:箭头固定指向北,屏幕显示算出的朝向度数,和手机自带指南针 app 对照。不用在校园。
 
+## 3D 校园 `walk.html`(2026-12-23 起)
+
+在浏览器里第一人称走 Lamar 校园。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
+
+- 操作:WASD 走,Shift 跑,拖动或点一下画面转视角;E 看楼的信息,N 显示楼名,F 飞到空中,T 时间和天气,P 存照片,G 结束路线。手机:左拇指走,右拇指看。
+- 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
+- 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|cloudy|rain|fog`。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
+- 画质:触屏设备自动用轻量版;`?low` / `?high` 强制;`?debug` 在控制台给 `dbg`。
+
+**哪些是测量的:** 地形、楼高、屋顶坡度、树的位置/高度/冠幅来自 USGS 激光雷达(TX Statewide D24;校园最北约 440 m 新版没覆盖,用 2016 年 Neches);地面颜色来自 2024-10-17 NAIP 航拍;楼的轮廓来自 OSM。Cardinal Village III–V 的内院 OSM 画成实心,按激光雷达挖开。92 个 OSM 没有的建筑体由激光雷达补出(多数在校外,没有名字)。其中 Science & Technology(20 号)靠校园地图标签命名,标签和楼中心差约 23 m。
+
+**哪些不是:** 墙的颜色、窗户、树种和叶子是示意;没有门、路灯、长椅、人。14 个轮廓没有激光雷达高度,用的是默认值(其中有名字的是 Custodial Services 和 Human Resources Annex)。Keating Engineering(79)在激光雷达里没找到对应的楼。MLK 上的天桥没有做。
+
+重新生成(原始数据约 330 MB,不进仓库):
+
+```
+pip install laspy lazrs numpy scipy rasterio pyproj shapely pillow
+python tools/fetch_lidar.py <文件夹>
+python tools/fetch_naip.py https://naipeuwest.blob.core.windows.net/naip/v002/tx/2024/tx_060cm_2024/30094/m_3009464_sw_15_060_20241017.tif naip.tif
+python tools/clip_lidar.py <文件夹>/a945225.laz a945225.npz      (四个文件各跑一次)
+python tools/build_walk.py ../../04_data/osm_raw_2026-12-22.json naip.tif a945225.npz a960225.npz a960240.npz b3963240.npz
+```
+
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、sky 天空)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 4.4 MB)。
+
 ## 文件
 
 ```
