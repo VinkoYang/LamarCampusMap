@@ -2,7 +2,8 @@
 // Links: walk.html#at=<id> | #to=<id>&from=<id>&via=<id>,<id> | &time=17.5&weather=rain&season=autumn
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Sky, centralOffset } from './sky.js';
+import { Sky, centralOffset, sunTimes, known } from './weather.js';
+import { SkyPanel } from './skypanel.js';
 import { WalkGraph, joinLegs } from '../graph.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
 import { loadPeople, roster, Person } from './people.js';
@@ -44,7 +45,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, post, streets, nodesXZ;
+let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, post, streets, nodesXZ;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -64,10 +65,10 @@ async function boot() {
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
-  sky = new Sky(scene, W, low); nodesXZ = graph.coord.map(q => W.toXZ(q));
+  sky = new Sky(scene, W, low, R); sky.onThunder = m => sound.play.thunder(m); panel = new SkyPanel($('sky'), sky, W, { hour: h => { st.tween = null; setTime(h); }, weather: w => { sky.to(w, 7); setTime(sky.hour); }, season: v => season(v), scene: goScene, now: () => { st.tween = null; setTime(central()); panel.setFlow(1); } }); apply($('sky')); nodesXZ = graph.coord.map(q => W.toXZ(q));
   props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
   traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY);
-  nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps;
+  nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps; nature.onFlush = d => sound.play.wings(1 / (1 + (d / 9) ** 2));
   W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
@@ -98,7 +99,8 @@ document.querySelectorAll('.lang').forEach(b => { b.onclick = () => { setLang(zh
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.has('season')) { const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(h.get('season')); if (i >= 0) season(i); }
-  if (h.has('weather') || h.has('time')) { const w = h.get('weather'); if (['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(w)) sky.weather = w; const x = parseFloat(h.get('time')); setTime(Number.isFinite(x) ? Math.min(24, Math.max(0, x)) : sky.hour); }
+  if (h.has('weather') || h.has('time')) { const w = h.get('weather'); if (known(w)) sky.weather = w; const x = parseFloat(h.get('time')); setTime(Number.isFinite(x) ? Math.min(24, Math.max(0, x)) : sky.hour); }
+  if (SCENES[h.get('scene')]) goScene(h.get('scene'), true);
   if (h.has('xy')) { const [x, y, a] = h.get('xy').split(',').map(Number); if ([x, y].every(Number.isFinite)) { land(x, -y, Number.isFinite(a) ? -a * Math.PI / 180 : undefined); play(); return; } }
   const to = places.get(h.get('to')), at = places.get(h.get('at'));
   if (to) {
@@ -108,13 +110,25 @@ function readHash() {
 }
 function play() { $('gate').classList.add('off'); body.classList.remove('gate'); st.playing = true; me.act = null; st.dist = st.third ? 2 : 0; $('view').focus({ preventScroll: true }); if (navigator.userActivation?.hasBeenActive) sound.start(); if (!keep('seen')) { keep('seen', 1); toast(zh() ? '按 V 切换第一 / 第三人称，按 H 看操作' : 'V changes the view, H shows all keys'); } }
 function central() { const d = new Date(), u = d.getUTCHours() + d.getUTCMinutes() / 60 + centralOffset(d); return (u + 24) % 24; }
-function setTime(h) { W.hour = h; sky.set(h); $('hour').value = h; const m = Math.round(h * 60) % 1440, H = m / 60 | 0; $('clock').textContent = `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; document.querySelectorAll('.wx button').forEach(b => { const on = b.dataset.w ? b.dataset.w === sky.weather : +b.dataset.s === Math.round(st.year ?? 1) % 4; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function setTime(h) { W.hour = h; sky.set(h); panel.sync(st.year ?? 1); }
+// one-click scenes: hour from the real sunrise or sunset of the date, weather, sometimes a season; the view turns to the sun for a sunset
+const SCENES = { sunset: { w: 'high', h: s => s[1] - .24, sun: true }, mist: { w: 'fog', h: s => s[0] + .7 }, storm: { w: 'storm', h: () => 16.5 }, snow: { w: 'snow', h: s => s[1] + .15, year: 3 } };
+function goScene(k, now) {
+  const c = SCENES[k]; if (!c) return; if (c.year !== undefined) season(c.year, now); const h = c.h(sunTimes(sky.date, W.lat0, W.lng0)); panel.setFlow(0); st.scene = k;
+  if (now) { sky.weather = c.w; setTime(h); if (c.sun) faceSun(); return; } sky.to(c.w, 5); st.tween = { a: sky.hour, d: ((h - sky.hour + 36) % 24) - 12, t: 0, yaw: c.sun && st.mode === 'foot' && !st.fly ? st.yaw : null }; panel.sync(st.year);
+}
+function faceSun(k = 1, from = st.yaw) { const want = Math.atan2(-sky.dir.x, -sky.dir.z), d = Math.atan2(Math.sin(want - from), Math.cos(want - from)); st.yaw = from + d * k; if (st.v < .1) st.pitch += (.10 - st.pitch) * k; }
+function clockwork(dt) {               // moving time: a scene change, real time, or a day in 24 minutes
+  const w = st.tween; if (w) { w.t = Math.min(1, w.t + dt / 3.5); const e = w.t * w.t * (3 - 2 * w.t), h = (w.a + w.d * e + 24) % 24; sky.hour = W.hour = h; if (w.yaw !== null) faceSun(e, w.yaw); if (w.t >= 1) { st.tween = null; setTime(h); } else if (tick % 3 === 0) panel.sync(); }
+  else if (panel.flow && !panel.held) { sky.hour = W.hour = (sky.hour + dt * panel.flow / 3600) % 24; if (tick % 15 === 0) panel.sync(st.year); }
+  panel.tick(); $('drill').hidden = sky.cur.green < .15 || !st.playing;
+}
 function season(i, now) { st.year = i; if (now || !st.playing) W.u.season.value = i; sky.date = new Date(2026, 3, 15 + i * 91.31); setTime(sky.hour); }      // 0 spring … 3 winter, any value between; leaves and colours follow over a few seconds
 function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) - 2; if (Math.abs(d) < .002) u.value = st.year; else u.value = (u.value + Math.sign(d) * Math.min(Math.abs(d), dt * .45) + 4) % 4; }
 
 // ── size and picture quality: follows the measured frame time ──
 let pr = Math.min(devicePixelRatio, low ? 1.5 : 1.75), slow = 0, fast = 0; const prMax = pr;
-function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); if (sky) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
+function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); if (sky?.snow) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
 function pace(dt) {
   if (dt > .2 || st.test) return; slow = dt > .037 ? slow + 1 : Math.max(0, slow - 2); fast = dt < .0175 ? fast + 1 : 0;
   if (slow > 45) { slow = 0; if (pr > 1) pr = Math.max(1, pr * .85); else if (post) post = null; else if (pr > .75) pr = Math.max(.75, pr * .85); else if (crowd.want > 45) crowd.count = 45; else if (crowd.want > 16) crowd.count = 16; else return; fit(); } else if (fast > 900 && crowd.want < CROWD[cfg.crowd]) { crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); fast = 0; } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
@@ -219,7 +233,7 @@ $('wheel').onclick = e => { const b = e.target.closest('button'); if (b) doMove(
 // ── talking ──
 let talk = null;
 const dirWord = (x, z) => { const a = (Math.atan2(x, -z) * 180 / Math.PI + 360) % 360, i = Math.round(a / 45) % 8; return zh() ? ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][i] + '边' : ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][i]; };
-function openTalk(c) { talk = c; c.talk = true; c.aim = undefined; c.idle0 = c.p.idle; if (c.role !== 'sit') c.p.idle = 'idle'; c.p.do('wave', 1.6); st.v = 0; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); const h = sky.hour, L = sky.weather === 'snow' ? ['Snow in Beaumont! Take a photo.'] : W.u.wet.value ? ['Wet out here, watch the puddles.'] : h > 18 || h < 5 ? ['Good evening!'] : ['Hi! Need anything?', 'Hey, how is it going?', 'Nice day for a walk.']; say(t(L[Math.random() * L.length | 0]), main()); }
+function openTalk(c) { talk = c; c.talk = true; c.aim = undefined; c.idle0 = c.p.idle; if (c.role !== 'sit') c.p.idle = 'idle'; c.p.do('wave', 1.6); st.v = 0; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); const h = sky.hour, L = sky.name === 'snow' ? ['Snow in Beaumont! Take a photo.'] : W.u.wet.value > .3 ? ['Wet out here, watch the puddles.'] : h > 18 || h < 5 ? ['Good evening!'] : ['Hi! Need anything?', 'Hey, how is it going?', 'Nice day for a walk.']; say(t(L[Math.random() * L.length | 0]), main()); }
 const main = () => [['Ask the way', askWay], ['What is that building?', thatOne], ...(Math.hypot(st.p.x - QUAD[0], st.p.z - QUAD[1]) < 60 && !fr ? [['Play frisbee', () => { closeTalk(); frisbee(); }]] : []), ['Say goodbye', () => { talk.p.do('wave', 1.8); say(t('See you around!'), []); setTimeout(closeTalk, 1300); }]];
 function say(text, opts) { $('talk').hidden = false; $('talk').innerHTML = `<p><b>${t('Someone on campus')}</b>${esc(text)}</p><div>${opts.map((o, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd>${esc(o[2] ? o[0] : t(o[0]))}</button>`).join('')}</div>`; $('talk').opts = opts; }
 $('talk').onclick = e => { const b = e.target.closest('button'); if (b) $('talk').opts[+b.dataset.i]?.[1](); };
@@ -372,11 +386,11 @@ hits.onclick = e => { const b = e.target.closest('button'); if (b) { shut(); car
 function menu(on = $('menu').hidden, page) {
   $('menu').hidden = !on; $('b-menu').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); const pick = (k, L, v) => `<div class="pick" data-k="${k}">${L.map(([a, b]) => `<button data-v="${a}" class="${a === v ? 'on' : ''}">${t(b)}</button>`).join('')}</div>`;
   $('menu-in').innerHTML = page === 'help' ? `<h2>${t('How to get around')}</h2><dl>${help().map(h => `<dt>${h[0].split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</dt><dd>${h[1]}</dd>`).join('')}</dl><button class="pri" data-go="play">${t('Keep walking')}</button>`
-    : `<h2>${t('Settings')}</h2><label>${t('Sound')}<input type="range" min="0" max="1" step=".05" value="${sound.volume()}" data-r="vol"></label><label>${t('Look speed')}<input type="range" min=".4" max="2.2" step=".1" value="${cfg.sens}" data-r="sens"></label><label>${t('People')}</label>${pick('crowd', [['none', 'None'], ['few', 'Few'], ['many', 'Many']], cfg.crowd)}<label>${t('Tell me about buildings nearby')}</label>${pick('tips', [['on', 'On'], ['off', 'Off']], cfg.tips)}<label>${t('Picture')}</label>${pick('q', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], cfg.q)}
-    <div class="row"><button data-go="help">${t('Help')}</button><button data-go="who">${t('Change person')}</button><button data-go="lang">${zh() ? 'English' : '中文'}</button><a href="index.html">${t('2D map')}</a></div><button class="pri" data-go="play">${t('Keep walking')}</button>`;
+    : `<h2>${t('Settings')}</h2><label>${t('Sound')}<input type="range" min="0" max="1" step=".05" value="${sound.volume()}" data-r="vol"></label><label>${t('Weather sounds')}<input type="range" min="0" max="1" step=".05" value="${sound.volume(undefined, 'wx')}" data-r="wx"></label><label>${t('Campus sounds')}<input type="range" min="0" max="1" step=".05" value="${sound.volume(undefined, 'amb')}" data-r="amb"></label><label>${t('Look speed')}<input type="range" min=".4" max="2.2" step=".1" value="${cfg.sens}" data-r="sens"></label><label>${t('People')}</label>${pick('crowd', [['none', 'None'], ['few', 'Few'], ['many', 'Many']], cfg.crowd)}<label>${t('Tell me about buildings nearby')}</label>${pick('tips', [['on', 'On'], ['off', 'Off']], cfg.tips)}<label>${t('Picture')}</label>${pick('q', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], cfg.q)}
+    <div class="row"><button data-go="sunset">${t('See the sunset')}</button><button data-go="help">${t('Help')}</button><button data-go="who">${t('Change person')}</button><button data-go="lang">${zh() ? 'English' : '中文'}</button><a href="index.html">${t('2D map')}</a></div><button class="pri" data-go="play">${t('Keep walking')}</button>`;
 }
-$('menu').onclick = e => { if (e.target === $('menu')) return menu(false); const g = e.target.closest('[data-go]')?.dataset.go, v = e.target.closest('[data-v]'); if (g === 'play') menu(false); if (g === 'help') menu(true, 'help'); if (g === 'who') { menu(false); toGate(); } if (g === 'lang') { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); menu(true); } if (v) { const k = v.parentNode.dataset.k, x = v.dataset.v; cfg[k] = x; keep(k, x); if (k === 'crowd') crowd.count = CROWD[x]; else if (k === 'q') { location.reload(); return; } menu(true); } };
-$('menu').oninput = e => { const r = e.target.dataset.r; if (r === 'vol') { sound.start(); sound.volume(+e.target.value); } if (r === 'sens') { cfg.sens = +e.target.value; keep('sens', cfg.sens); } };
+$('menu').onclick = e => { if (e.target === $('menu')) return menu(false); const g = e.target.closest('[data-go]')?.dataset.go, v = e.target.closest('[data-v]'); if (g === 'play') menu(false); if (g === 'sunset') { menu(false); goScene('sunset'); } if (g === 'help') menu(true, 'help'); if (g === 'who') { menu(false); toGate(); } if (g === 'lang') { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); menu(true); } if (v) { const k = v.parentNode.dataset.k, x = v.dataset.v; cfg[k] = x; keep(k, x); if (k === 'crowd') crowd.count = CROWD[x]; else if (k === 'q') { location.reload(); return; } menu(true); } };
+$('menu').oninput = e => { const r = e.target.dataset.r; if (r === 'vol' || r === 'wx' || r === 'amb') { sound.start(); sound.volume(+e.target.value, r); } if (r === 'sens') { cfg.sens = +e.target.value; keep('sens', cfg.sens); } };
 $('b-menu').onclick = () => menu();
 function toGate() { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); endFrisbee(); closeTalk(); closeCard(); st.playing = false; body.classList.remove('linked'); body.classList.add('gate'); $('gate').classList.remove('off'); }
 
@@ -412,8 +426,6 @@ view.addEventListener('wheel', e => { const k = Math.exp(e.deltaY * .0011); if (
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
 $('b-fly').onclick = toggleFly; $('b-view').onclick = () => view3(); $('b-moves').onclick = () => wheel(); $('b-run').onclick = () => { st.sprint = !st.sprint; $('b-run').setAttribute('aria-pressed', st.sprint); }; $('b-jump').onclick = () => { st.keys.add('Space'); setTimeout(() => st.keys.delete('Space'), 120); };
 $('b-sky').onclick = () => { const h = $('sky').hidden = !$('sky').hidden; $('b-sky').setAttribute('aria-pressed', !h); };
-$('hour').oninput = e => setTime(+e.target.value); $('now').onclick = () => setTime(central());
-$('sky').addEventListener('click', e => { const b = e.target.closest('.wx button'); if (!b) return; if (b.dataset.w) { sky.weather = b.dataset.w; setTime(sky.hour); } else season(+b.dataset.s); });
 
 // ── photo mode ──
 let shot = false; const snap = () => { shot = true; sound.play.shutter(); body.classList.add('flash'); setTimeout(() => body.classList.remove('flash'), 160); };
@@ -440,6 +452,13 @@ function camera(dt, time) {
 
 // ── frame ──
 let last = 0, tick = 0, dbgV = null;
+let near = { trees: 0, flag: null, litter: 0 }, heard = -9;
+function hear(time, dt) {              // what the ears need to know about this spot
+  const p = st.p, y = W.u.season.value;
+  if (time - heard > .4) { heard = time; let n = 0; const T = W.trees; for (let i = 0; i < W.nt; i++) { const d = Math.hypot(T[5 * i] - p.x, T[5 * i + 2] - p.z); if (d < 26) n += 1 - d / 26; } near.trees = Math.min(1, n * .45) * (1 - .3 * Math.max(0, 1 - Math.abs(y - 3))); let f = null; for (const q of fixtures.poles) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < 60 && (!f || d < f[0])) f = [d, ((q.x - p.x) * Math.cos(st.yaw) - (q.z - p.z) * Math.sin(st.yaw)) / (d + 3)]; } near.flag = f; near.litter = W.grassAt(p.x, p.z) ? Math.min(1, n * .5) * Math.max(0, 1 - Math.abs(y - 2.6) / .9) : 0; }
+  const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - p.x) ** 2 + (c.z - p.z) ** 2), 0) * 1.6), S = sky.cur;
+  sound.update(time, dt, { rain: S.rain, hail: S.hail, snow: W.u.snow.value, wet: W.u.wet.value, wind: sky.speed || S.wind, gust: sky.gNow * S.gust, severe: S.green, under: !!W.under(p.x, p.z, p.y + 2), inside: st.mode === 'bus', grass: W.grassAt(p.x, p.z), litter: near.litter, trees: near.trees, hour: W.hour, night: W.u.night.value, season: y, act: nature.act ?? 0, road: rd, flag: near.flag, mode: st.mode, speed: st.v, moved: st.moved, fly: st.fly });
+}
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
   const stop = !$('menu').hidden || !$('map').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
@@ -447,10 +466,10 @@ function frame(ms) {
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
-  W.weather = sky.weather; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
-  sky.update(time, cam.position, dt, far => sound.play.thunder(far)); const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - st.p.x) ** 2 + (c.z - st.p.z) ** 2), 0) * 1.6); sound.update(time, dt, { weather: sky.weather, night: W.u.night.value, season: W.u.season.value, speed: st.v, mode: st.mode, fly: st.fly, moved: st.moved, grass: W.grassAt(st.p.x, st.p.z), road: rd, trees: 1 });
+  clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
+  sky.update(time, cam.position, cam); hear(time, dt);
   if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, scene: goScene, sound, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

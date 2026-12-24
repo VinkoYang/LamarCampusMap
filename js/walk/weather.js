@@ -1,0 +1,102 @@
+// Weather for the walk: the safety demo's system (safety/js/weather.js, used as it is) plus snow, light rain, high cloud,
+// a layered sunset, covered walks that keep the rain off, and one fog colour toward the sun and another away from it.
+import * as THREE from 'three';
+import { Weather, STATES, sunDir, centralOffset } from '../../safety/js/weather.js';
+export { STATES, centralOffset, sunDir };
+
+// rows this page adds. high: thin broken cloud far up, the kind that catches a sunset
+const plain = { hail: 0, strokes: 0, green: 0, funnel: 0, debris: 0 };
+Object.assign(STATES, {
+  high: { ...plain, cover: .56, dark: 0, base: 2700, fog: .0009, rain: 0, wind: 3, gust: .3, from: 170, expo: 1 },
+  drizzle: { ...plain, cover: 1, dark: .4, base: 800, fog: .0019, rain: .2, wind: 3.5, gust: .4, from: 150, expo: .93 },
+  snow: { ...plain, cover: .95, dark: .06, base: 900, fog: .0046, rain: 0, wind: 2.2, gust: .3, from: 350, expo: 1, snow: 1 },
+});
+for (const s of Object.values(STATES)) s.snow ??= 0;
+export const NAMES = ['clear', 'partly', 'high', 'overcast', 'fog', 'drizzle', 'rain', 'storm', 'snow', 'severe'];
+export const known = w => NAMES.includes(w) ? w : { cloudy: 'overcast', tornado: 'severe', sunset: 'high' }[w] || null;
+
+const R = Math.PI / 180, C = h => new THREE.Color(h), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const swap = (s, a, b) => { if (!s.includes(a)) { console.warn('weather: the sky shader changed, skipped', a.slice(0, 50)); return s; } return s.replace(a, b); };
+// Sunset bands by height, toward the sun, to its side and away from it. Balance of colours read from two CC0 sky photographs.
+const DUSK = `uniform vec3 moon; uniform float dusk, dayl;
+vec3 band(float y, float az){
+  float t = pow(az, 3.5), s = smoothstep(0., .55, az);
+  vec3 a = mix(mix(vec3(.30,.27,.38), vec3(.80,.42,.32), s), vec3(2.2,.60,.10), t), b = mix(mix(vec3(.60,.42,.50), vec3(.86,.55,.46), s), vec3(1.45,.62,.20), t),
+       c = mix(mix(vec3(.40,.39,.58), vec3(.56,.49,.62), s), vec3(.80,.50,.47), t), d = mix(vec3(.14,.21,.46), vec3(.21,.27,.52), t);
+  vec3 k = mix(a, b, smoothstep(.0, .11, y)); k = mix(k, c, smoothstep(.08, .32, y)); return mix(k, d, smoothstep(.25, .85, y)) * dayl; }
+void main(){`;
+
+export class Sky extends Weather {
+  constructor(scene, world, low, renderer) {
+    // the safety world's wind and rain values live beside the walk's own, so neither changes the other's meaning
+    const own = Object.create(world); own.u = { ...world.u, wind: { value: 0 }, gust: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) } };
+    super(scene, own, low, renderer); this.real = world; this.onThunder = null;
+    this.sound.on = false; this.sound = { set() {}, thunder: m => this.onThunder?.(m) };       // js/walk/sound.js does the sound here
+    const U = this.u, m = this.dome.material; Object.assign(U, { dusk: { value: 0 }, dayl: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) } });
+    let f = m.fragmentShader; f = swap(f, 'void main(){', DUSK);
+    f = swap(f, 'k += glow * (pow(c, 6.)', `float az = dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)) * .5 + .5; vec3 bd = band(y, az); k = mix(k, bd, dusk * .94);
+  k += glow * pow(c, 700.) * 1.6 * dusk; k += vec3(.80, .84, .95) * smoothstep(.99991, .99995, dot(v, moon)) * night * (1. - .9 * cover);
+  k += glow * (pow(c, 6.)`);
+    f = swap(f, 'night * smoothstep(.05, .3, v.y)', 'night * (1. - dusk) * smoothstep(.05, .3, v.y)');
+    f = swap(f, 'cl *= 1. - dark * .55', `if (dusk > .01) { float un = smoothstep(.30, .72, fbm(q * 1.9 + sun.xz * .5 + 7.)), nz = pow(az, 2.2);   // the low sun lights cloud from underneath
+      vec3 lt = mix(vec3(.95,.44,.42), vec3(2.3,.74,.22), nz), sh = mix(vec3(.30,.28,.40), vec3(.42,.22,.27), nz); cl = mix(cl, mix(sh, lt, un * (.35 + .65 * az)) * dayl, dusk * .93); }
+    cl *= 1. - dark * .55`);
+    f = swap(f, 'mix(cl, low, far * .75)', 'mix(cl, mix(low, bd, dusk), far * .75)'); m.fragmentShader = f; m.needsUpdate = true;
+    this.cover(world); this.makeSnow(low); this.fogA = new THREE.Color(); this.fogB = new THREE.Color(); this.phase = 0; this.soft = matchMedia('(prefers-reduced-motion: reduce)').matches ? .2 : 1;
+  }
+  get weather() { return this.name; }
+  set weather(w) { this.to(w, 0); }
+  to(w, secs = 6) { w = known(w); if (!w) return; super.to(w, secs); if (!secs) this.real.u.snow.value = this.cur.snow; }
+  get change() { return this.tt; }          // 0–1 while one weather turns into another
+
+  cover(world) {                     // canopies and covered walks also stop the rain
+    const t = this.roof, n = t.image.width, a = t.image.data, cell = 2 * world.half / n;
+    for (const r of world.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, ux = r.dx / l, uz = r.dz / l; for (let u = -r.e; u <= l + r.e; u += .8) for (let v = -r.h; v <= r.h; v += .8) { const i = ((r.x + ux * u - uz * v + world.half) / cell) | 0, j = ((r.z + uz * u + ux * v + world.half) / cell) | 0; if (i >= 0 && j >= 0 && i < n && j < n) a[j * n + i] = Math.max(a[j * n + i], r.top); } }
+    t.needsUpdate = true;
+  }
+  placeSplash(eye) { const k = this.sp.key; super.placeSplash(eye); if (k === this.sp.key) return; const a = this.sp.cells.array; for (let i = 0; i < a.length; i += 4) if (a[i + 3] && this.real.under(a[i], a[i + 2])) a[i + 3] = 0; }
+  makeSnow(low) {
+    const N = low ? 2500 : 8000, p = new Float32Array(N * 3); for (let i = 0; i < N; i++) p.set([Math.random() * 44, Math.random() * 22, Math.random() * 44], 3 * i);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    this.snow = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: this.u.time, eye: { value: new THREE.Vector3() }, go: { value: new THREE.Vector2() }, b: { value: 1 }, px: { value: 1 }, amt: { value: 0 }, roof: { value: this.roof }, half_: { value: this.w.half } },
+      vertexShader: `uniform float time, px, amt, half_; uniform vec3 eye; uniform vec2 go; uniform sampler2D roof; varying float a; void main(){ vec3 q = position; float s = fract(position.x * 7.31), k = fract(position.z * 5.77); q.y -= time * (.9 + .6 * s); q.x += sin(time * .7 + s * 40.) * .5 + go.x; q.z += cos(time * .6 + s * 30.) * .5 + go.y;
+        q = mod(q - eye, vec3(44., 22., 44.)) + eye - vec3(22., 9., 22.); vec4 v = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * v; gl_PointSize = px * (18. + 22. * s) / max(1., -v.z); a = smoothstep(22., 10., -v.z) * step(k, amt) * step(texture2D(roof, (q.xz + half_) / (2. * half_)).r, q.y); if (a < .01) gl_Position = vec4(0., 0., 2., 1.); }`,
+      fragmentShader: 'uniform float b; varying float a; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.95, .97, 1.) * b, smoothstep(.5, .15, d) * .85 * a); }' }));
+    this.snow.frustumCulled = false; this.snow.visible = false; this.snow.renderOrder = 20; this.scene.add(this.snow);
+  }
+
+  apply() {
+    super.apply(); if (!this.real) return;
+    const S = this.cur, a = this.dir.y, W = this.real.u, day = ss(-.13, .13, a), grey = clamp(ss(.4, 1, S.cover) * .75 + S.dark * .3 + ss(.003, .01, S.fog) * .5) * (this.name === 'high' || S.base > 2000 ? 1 - ss(1500, 2600, S.base) * .75 : 1);
+    this.grey = grey; const dusk = ss(-.17, -.02, a) * (1 - ss(.10, .34, a)) * (1 - grey) ** 1.5; this.dusk = dusk;
+    this.u.dusk.value = dusk; this.u.dayl.value = .16 + .84 * ss(-.15, .05, a); this.u.moon.value.set(.4, .8, .3).normalize();
+    // the walk's materials were tuned to a brighter fill light and a stronger low sun
+    this.sunI = this.moon ? 1.0 * (1 - grey * .8) : 4.1 * ss(-.035, .15, a) * (1 - grey) ** 1.6 * (1 - .4 * ss(.2, .7, S.cover) * (1 - grey)); this.sun.intensity = this.sunI;
+    this.hemiI = (1.9 + 1.4 * day + .6 * grey * day) * (1 - .38 * S.dark); this.hemiC.lerp(C('#b9a0b4'), dusk * .32); this.hemi.color.copy(this.hemiC);
+    this.u.glow.value.copy(this.sun.color).multiplyScalar(ss(-.12, .02, a) * (1 - grey));
+    const low = this.u.low.value; this.fogA.copy(low).lerp(C(0).setRGB(1.0, .52, .24).multiplyScalar(this.u.dayl.value), dusk * .75); this.fogB.copy(low).lerp(C(0).setRGB(.42, .34, .42).multiplyScalar(this.u.dayl.value), dusk * .85);
+    W.skyTop.value.copy(this.u.top.value); W.skyLow.value.copy(low); W.back.value.copy(this.sun.color).multiplyScalar(this.sunI * .05);
+    W.night.value = Math.max(1 - ss(-.08, .10, a), clamp(.46 * S.dark));
+    W.sun.value.copy(this.dir); W.glow.value.copy(this.u.glow.value).multiplyScalar(1 + 1.4 * dusk); if (this.R) this.R.toneMappingExposure = .86 * S.expo;
+  }
+
+  update(t, eye, cam) {
+    const dt = this.lastT ? clamp(t - this.lastT, 0, .1) : .016; super.update(t, eye, cam);
+    // flashes light the clouds and the ground but never white out the screen; softer still if the visitor asked for less motion
+    const f = Math.min(1, this.flash) * this.soft; this.u.flash.value = f * .5; this.hemi.intensity = this.hemiI + f * 1.5;
+    const S = this.cur, W = this.real.u, raining = S.rain > .04;
+    if (!raining && this.wet > 0) this.wet = Math.max(0, this.wet - dt / 240);                     // dries in about four minutes here, not ten
+    W.wet.value = this.wet; W.rain.value = S.rain;
+    const sn = W.snow; sn.value += clamp(S.snow - sn.value, -dt / 9, dt / 14); if (sn.value < .004 && !S.snow) sn.value = 0;
+    // wind: the shaders take a smooth strength and a running phase, so a gust speeds a flag up without making it jump
+    const k = clamp(.12 + this.speed / 17, 0, 1.3); W.wind.value += (k - W.wind.value) * Math.min(1, dt * 1.6); this.phase += dt * (3.5 + 7 * W.wind.value); W.flap.value = this.phase; W.windDir.value = Math.atan2(this.windV.z, this.windV.x);
+    const o = this.snow, u = o.material.uniforms; o.visible = S.snow > .02; if (o.visible) { u.amt.value = S.snow; u.eye.value.copy(eye); u.go.value.x = (u.go.value.x + this.windV.x * .28 * dt) % 44; u.go.value.y = (u.go.value.y + this.windV.z * .28 * dt) % 44; u.b.value = .16 + .84 * this.dayK; }
+    if (cam && this.dusk > .01) { const e = cam.matrixWorld.elements, h = Math.hypot(this.dir.x, this.dir.z) || 1, l = Math.hypot(e[8], e[10]) || 1, az = -(e[8] * this.dir.x + e[10] * this.dir.z) / (h * l) * .5 + .5; this.scene.fog.color.lerpColors(this.fogB, this.fogA, az * az); }
+  }
+}
+
+// sunrise and sunset on the campus, hours of local clock time
+export function sunTimes(date, lat, lng) {
+  const up = h => sunDir(date, h, lat, lng).y + .0145, find = (a, b) => { const s = up(a) > 0; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (up(m) > 0 === s) a = m; else b = m; } return (a + b) / 2; };
+  return [find(3, 12.4), find(13, 23)];
+}

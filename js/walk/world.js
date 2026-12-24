@@ -16,7 +16,7 @@ export class World {
     this.mx = 6378137 / Math.sqrt(s) * Math.cos(p) * RAD;
     this.my = 6378137 * (1 - 0.00669438) / s ** 1.5 * RAD;
     this.group = new THREE.Group(); this.solid = new Solids(); this.movers = [];
-    this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 }, wind: { value: .3 }, windDir: { value: .4 } };
+    this.u = { night: { value: 0 }, wet: { value: 0 }, skyTop: { value: new THREE.Color() }, skyLow: { value: new THREE.Color() }, time: { value: 0 }, back: { value: new THREE.Color() }, snow: { value: 0 }, season: { value: 1 }, wind: { value: .3 }, windDir: { value: .4 }, rain: { value: 0 }, flap: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color(0) } };
   }
   // any lit material can take a snow cover on faces that look up
   snowy(m) {
@@ -44,11 +44,11 @@ export class World {
     g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ map: photo, roughness: 1 });
     m.onBeforeCompile = s => {
-      if (this.turfTop) s.uniforms.uTurf = { value: this.turfTop }; s.uniforms.surf = { value: surface }; s.uniforms.uWet = this.u.wet; s.uniforms.uSnow = this.u.snow; s.uniforms.uSeason = this.u.season;
+      if (this.turfTop) s.uniforms.uTurf = { value: this.turfTop }; s.uniforms.surf = { value: surface }; Object.assign(s.uniforms, { uWet: this.u.wet, uSnow: this.u.snow, uSeason: this.u.season, uRain: this.u.rain, uTime: this.u.time, uTop: this.u.skyTop, uLow: this.u.skyLow });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; uniform sampler2D surf; uniform float uWet, uSnow, uSeason; float gAsph; ${this.turfTop ? 'uniform sampler2D uTurf;' : ''}
+        varying vec3 vW; uniform sampler2D surf; uniform float uWet, uSnow, uSeason, uRain, uTime; uniform vec3 uTop, uLow; float gAsph, gPud, gRip; ${this.turfTop ? 'uniform sampler2D uTurf;' : ''}
 ${LAWN_GLSL}
         float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`)
@@ -71,8 +71,21 @@ ${LAWN_GLSL}
         float keep = mix(.42, .85, smoothstep(.10, .22, sat) * (1. - k.r)) * (1. - k.r);   // painted courts, track and turf keep the photo's colour
         diffuseColor.rgb = mix(far, mix(nearC, far * (.75 + .5 * mix(grit, blades, k.r)), keep), nearF);
         diffuseColor.rgb *= 1. - .42 * uWet * (1. - .5 * k.r);
+        // standing water in low spots of the pavement, with rings from the drops
+        float pn = vn(q * .085) * .55 + vn(q * .33) * .3 + vn(q * 1.7) * .15;
+        gPud = uWet < .02 ? 0. : smoothstep(.71 - .13 * uWet, .75 - .13 * uWet, pn) * smoothstep(.3, .7, uWet) * (gAsph + .8 * k.b) * (1. - k.r) * (1. - uSnow);
+        diffuseColor.rgb *= 1. - .55 * gPud; gRip = 0.;
+        if (gPud > .01 && uRain > .01) for (int l = 0; l < 2; l++) {
+          float cs = .26 + .13 * float(l); vec2 c = q / cs + float(l) * 7.3, id = floor(c); float ph = uTime * (1.3 - .25 * float(l)) + h2(id + 3.1 * float(l)) * 11., t = fract(ph);
+          float on = step(h2(id + floor(ph) * 1.7), uRain * 1.1); vec2 o = vec2(h2(id + floor(ph) * 2.3), h2(id - floor(ph) * 1.3)) * .5 + .25;
+          float r = length(fract(c) - o) * cs, x = r - t * cs * .55; gRip += on * exp(-x * x * 9000.) * (1. - t) * (1. - t);
+        }
+        gRip *= fine;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .85, .90) * (.92 + .12 * vn(q * .8)), uSnow * smoothstep(.12, .42, vn(q * .6) * .5 + vn(q * 4.) * .3 + .2));`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .28, uWet * gAsph);');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(1., .28, uWet * gAsph), .04, gPud);')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uWet > .02) { vec3 vd = normalize(vViewPosition); float ct = clamp(dot(vd, normal), 0., 1.), fr = .03 + .97 * pow(1. - ct, 5.); vec3 sk = mix(uLow, uTop, smoothstep(.15, .9, ct));   // the sky in the puddles
+          totalEmissiveRadiance += sk * (gPud * (fr * .9 + .04) * (1. + gRip * 3.) + uWet * gAsph * fr * .2) * .25; }`);
     };
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.group.add(mesh);
     // land beyond the surveyed square, seen through haze

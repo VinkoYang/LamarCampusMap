@@ -16,7 +16,7 @@ export const LAWN_GLSL = SEASON_GLSL + `
 export const seasonOf = d => ((((d - new Date(d.getFullYear(), 3, 15)) / 864e5 / 365.25 * 4) % 4) + 4) % 4;
 // how busy the animals are: made up, highest just after sunrise and before sunset
 const ACT = [[0, .02], [5.2, .05], [6.6, .9], [8.5, 1], [11, .55], [14, .45], [16.5, .85], [18.2, .9], [19.6, .25], [21, .03], [24, .02]];
-export const lively = (h, weather) => curve(ACT, h) * ({ rain: .22, storm: 0, severe: 0, snow: .3, fog: .7 }[weather] ?? 1);
+export const lively = (h, weather) => curve(ACT, h) * ({ drizzle: .5, rain: .22, storm: 0, severe: 0, snow: .3, fog: .7 }[weather] ?? 1);
 
 export async function loadNature(base) {
   const [m, b] = await Promise.all([fetch(base + 'nature.json').then(r => r.json()), fetch(base + 'nature.bin').then(r => r.arrayBuffer())]), T = new THREE.TextureLoader(), tex = n => T.loadAsync(base + n).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }), out = {};
@@ -93,7 +93,7 @@ export class Nature {
         M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.pit || 0, b.yaw, 0, 'YXZ')), S.setScalar(f.dark ? 1.15 : 1.25)); this.flock.setMatrixAt(n, M); this.flock.setColorAt(n, C.setRGB(...b.c)); this.pose.setXY(n++, b.f, b.ph); }
     } E.order = 'XYZ'; S.set(1, 1, 1); this.flock.count = n; this.flock.instanceMatrix.needsUpdate = true; this.pose.needsUpdate = true; if (n) this.flock.instanceColor.needsUpdate = true;
   }
-  scare(f, p) { const s = this.landing(p, 24, 58) || [f.x + 40, f.z + 20]; Object.assign(f, { on: false, up: 0, x0: f.x, z0: f.z, x1: s[0], z1: s[1], h1: rnd(7, 13), side: rnd(-14, 14) }); f.T = 3 + Math.hypot(s[0] - f.x, s[1] - f.z) / 8; if (Math.hypot(f.x - p.x, f.z - p.z) < 25) this.onFlush?.(); }
+  scare(f, p) { const s = this.landing(p, 24, 58) || [f.x + 40, f.z + 20]; Object.assign(f, { on: false, up: 0, x0: f.x, z0: f.z, x1: s[0], z1: s[1], h1: rnd(7, 13), side: rnd(-14, 14) }); f.T = 3 + Math.hypot(s[0] - f.x, s[1] - f.z) / 8; if (Math.hypot(f.x - p.x, f.z - p.z) < 25) this.onFlush?.(Math.hypot(f.x - p.x, f.z - p.z)); }
   // ── squirrels ──
   squirrels() {
     const k = new Kit(), c = '#5a4632', d = '#47362a'; k.ball(0, .095, -.01, .052, c, 0, 1, 1.75).ball(0, .10, -.07, .056, c, 0, 1.05, 1.1).ball(0, .155, .10, .033, c, 0, 1, 1.35).ball(0, .145, .145, .014, '#4a382a'); for (let i = 0; i < 20; i++) { const a = i / 19; k.ball(0, .085 + Math.sin(a * 1.75) * .20 - Math.max(0, a - .8) * .06, -.125 - Math.sin(a * 2.7) * .085 - a * .015, .016 + Math.sin(.35 + a * 2.5) * .017, '#66523d', 0, 1.15); } for (const x of [.018, -.018]) k.ball(x, .19, .09, .010, d, 0, 1.7).ball(x * 1.45, .163, .125, .005, '#0a0a0a'); for (const [x, z] of [[.028, .075], [-.028, .075], [.036, -.06], [-.036, -.06]]) k.cyl(x, 0, z, .010, .014, .075, c, 0, 5).ball(x, .008, z + .015, .012, d, 0, .6, 1.8);

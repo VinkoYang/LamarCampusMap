@@ -1,5 +1,8 @@
 // English text is the key; Chinese beside it. Building names stay in English, as on the signs.
 const ZH = {
+  'Stand still': '静止', 'Real time': '实时', '1 min = 1 hour': '1 分钟 = 1 小时', 'Sunset': '晚霞', 'Morning fog': '晨雾', 'Snowy evening': '雪夜', 'See the sunset': '看晚霞', 'Weather': '天气', 'Season': '季节', 'Time of day': '一天中的时间',
+  'Partly cloudy': '少云', 'High cloud': '高云', 'Overcast': '阴', 'Light rain': '小雨', 'Thunderstorm': '雷暴', 'Tornado drill': '龙卷风演示', 'Simulation': '模拟演示', 'This is not a real warning': '不是真实警报', 'Weather sounds': '天气声', 'Campus sounds': '环境声',
+  'Night': '夜晚', 'Dawn': '黎明', 'Dusk': '黄昏', 'Sunrise light': '朝霞时分', 'Sunset light': '晚霞时分', 'Morning': '上午', 'Midday': '正午', 'Afternoon': '下午',
   'Explore freely': '自由探索', 'No route, go anywhere': '不带路线，随便走', 'Pick a spot on the map': '在地图上选', 'All buildings': '全部建筑', 'Go to this spot': '到这里', 'Click anywhere to start there. Drag to move, scroll to zoom.': '点任意位置，从那里开始。拖动移动，滚轮缩放。', 'Tell me about buildings nearby': '走近时自动介绍建筑', 'On': '开', 'Off': '关',
   'Lamar campus': 'Lamar 校园', 'in 3D': '3D 漫步', 'Beaumont, Texas': '德州博蒙特', 'Go to a building…': '去哪栋楼…', 'Names': '楼名', 'Fly': '飞行', 'Time': '时间', 'Photo': '拍照', 'Map': '地图', 'View': '视角', 'Moves': '动作', 'Menu': '菜单',
   'Start here': '从这里出发', 'Choose who you walk as': '选择你的角色', 'Previous person': '上一个', 'Next person': '下一个', 'Start walking': '开始漫步', 'Start from': '出发地点', 'Suggested walks': '推荐路线', 'Loading the campus…': '正在载入校园…',

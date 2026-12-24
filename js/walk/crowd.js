@@ -6,7 +6,7 @@ import { curve } from './traffic.js';
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 // share of the full crowd by hour: made up, there is no count of people behind it
 export const DAY = [[0, .03], [5, .02], [6.5, .10], [7.6, .42], [8.6, .74], [10, .95], [12.2, 1], [13.6, .92], [15, .82], [16.6, .66], [18, .48], [20, .30], [22, .14], [24, .03]];
-export function level(h, weekend, weather) { let k = curve(DAY, h) * (weekend ? .32 : 1); const m = (h % 1) * 60; if (!weekend && h > 7.7 && h < 17.2 && (m > 50 || m < 6)) k = Math.min(1.1, k * 1.3); return k * ({ rain: .5, storm: .16, snow: .6, fog: .85, severe: .03 }[weather] || 1); }      // a wave between classes, just before and after the hour
+export function level(h, weekend, weather) { let k = curve(DAY, h) * (weekend ? .32 : 1); const m = (h % 1) * 60; if (!weekend && h > 7.7 && h < 17.2 && (m > 50 || m < 6)) k = Math.min(1.1, k * 1.3); return k * ({ drizzle: .75, rain: .5, storm: .16, snow: .6, fog: .85, severe: .03 }[weather] || 1); }      // a wave between classes, just before and after the hour
 const SLOT = { 1: [[0, 0]], 2: [[-.42, 0], [.42, .12]], 3: [[-.8, .10], [0, 0], [.8, .16]], 4: [[-.44, 0], [.42, .10], [-.40, 1.30], [.44, 1.36]], 5: [[-.8, .10], [0, 0], [.8, .12], [-.44, 1.42], [.42, 1.36]] };
 
 export class Crowd {
