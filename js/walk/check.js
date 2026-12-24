@@ -1,0 +1,15 @@
+// walk.html?test: finds out on this very device what holds the picture back. Turns on the spot for a few seconds in each of four
+// settings and compares: fewer pixels help when the graphics chip is the limit, a long script time means too much to hand over.
+const wait = s => new Promise(r => setTimeout(r, s * 1000)), mid = L => { const a = [...L].sort((x, y) => x - y); return a[a.length >> 1] || 0; }, high = L => { const a = [...L].sort((x, y) => x - y); return a[a.length * .95 | 0] || 0; };
+export async function check({ R, frame, st, scale, top, size }) {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99;background:#faf8f3;color:#17191c;font:14px/1.45 system-ui;padding:12px;border-top:6px solid #c8202f;white-space:pre-wrap;user-select:text;-webkit-user-select:text;max-height:80vh;overflow:auto'; document.body.append(box);
+  box.textContent = 'Test: press Explore freely, then leave the phone alone for half a minute.'; while (!st.playing) await wait(.3);
+  let gaps = null, work = null, last = 0, calls = 0, tris = 0; st.test = true; R.setAnimationLoop(ms => { const t = performance.now(); if (gaps) st.yaw += .006; frame(ms); const e = performance.now(); if (gaps) { if (last) gaps.push(ms - last); work.push(e - t); calls = Math.max(calls, R.info.render.calls); tris = Math.max(tris, R.info.render.triangles); } last = ms; });
+  const base = top, run = async (name, pr, shadows = true) => { box.textContent = `Testing: ${name}…`; scale(pr); R.shadowMap.enabled = shadows; await wait(1.5); gaps = []; work = []; last = 0; calls = tris = 0; await wait(5); const o = { name, gap: mid(gaps), slow: high(gaps), work: mid(work), calls, tris }; gaps = null; return o; };
+  box.textContent = 'Settling…'; await wait(5); const L = [await run('normal', base), await run('half the size', base / 2), await run('no new shadows', base, false), await run('normal again', base)]; scale(base); R.shadowMap.enabled = true; st.test = false;
+  if (L.some(q => !q.gap)) { box.textContent = 'The page was in the background, so nothing was measured. Keep it in front and reload.'; return L; }
+  const n = (L[0].gap + L[3].gap) / 2, h = L[1].gap, w = L[0].work, x = R.getContext().getExtension('WEBGL_debug_renderer_info'), gpu = x ? R.getContext().getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown';
+  const why = n < 18 ? 'Smooth: 55 frames a second or more.' : h < n * .8 ? 'Limit: the graphics chip. Fewer pixels help.' : w > n * .55 ? 'Limit: the processor. Too much to hand over each frame.' : 'Mixed: neither one alone.';
+  box.textContent = `${why}\n\n${L.map(q => `${q.name}: ${(1000 / q.gap).toFixed(0)} fps, slow frames ${(1000 / q.slow).toFixed(0)} fps, script ${q.work.toFixed(1)} ms, ${q.calls} draws, ${(q.tris / 1e6).toFixed(2)} M triangles`).join('\n')}\n\n${gpu}\nscreen ${innerWidth} x ${innerHeight}, scale ${base.toFixed(2)} (device ${devicePixelRatio})\n${size}\n\nPlease send a screenshot of this box.`;
+  return L;
+}

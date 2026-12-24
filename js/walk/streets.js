@@ -58,16 +58,18 @@ export function buildStreets(world, head, buf) {
     const v = [cc[3 * k], cc[3 * k + 1], cc[3 * k + 2]], L = (v[0] + v[1] + v[2]) / 3, G = TONES[L > cut[1] ? 'light' : L > cut[0] ? 'mid' : 'dark'], fixed = type === 'police' || type === 'taxi';
     cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
   }
-  world.carMeshes = world.fleet.set(world.q.low ? 260 : 1200, false, !world.q.low);
+  world.carMeshes = world.fleet.set(world.q.low ? 420 : 1200, false, !world.q.low);
   world.carHash = new Map(); for (const q of cars) { const k = Math.floor(q.x / 6) * 4096 + Math.floor(q.z / 6); (world.carHash.get(k) || world.carHash.set(k, []).get(k)).push(q); }
 }
 
+// far off on a phone, cars of much the same build share one shape, stretched to their own length: fewer things to hand to the graphics chip
+const ALIKE = { threerow: 'crossover', bigsuv: 'crossover', evcross: 'crossover', fourbyfour: 'crossover', minivan: 'crossover', midpickup: 'fullpickup', compact: 'midsedan', evsedan: 'midsedan', muscle: 'midsedan' };
 export function placeCars(world, x, z) {
-  if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 45 : 120, n = zero(), cap = low ? 260 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
+  if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 34 : 120, n = zero(), cap = low ? 420 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
   for (const c of world.cars) {
-    const far = Math.hypot(c.x - x, c.z - z); if (far > R || c.gone) continue; const l = far < R0 ? 0 : far < R1 ? 1 : 2, m = world.carMeshes[c.type][l], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a); if (n[c.type][l] >= cap) continue;
+    const far = Math.hypot(c.x - x, c.z - z); if (far > R || c.gone) continue; const l = far < R0 ? 0 : far < R1 ? 1 : 2, kind = low && l === 2 && ALIKE[c.type] || c.type, m = world.carMeshes[kind][l], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a); if (n[kind][l] >= cap) continue;
     const pitch = Math.atan2(world.height(c.x + ca * d, c.z - sa * d) - world.height(c.x - ca * d, c.z + sa * d), 2 * d);
-    E.set(0, c.a, pitch, 'YXZ'); m.setMatrixAt(n[c.type][l], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[c.type][l]++, C.setRGB(...c.c));
+    E.set(0, c.a, pitch, 'YXZ'); if (kind === c.type) S.set(1, 1, 1); else { const a = world.fleet.half(c.type), b = world.fleet.half(kind); S.set(a[0] / b[0], 1, a[1] / b[1]); } m.setMatrixAt(n[kind][l], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[kind][l]++, C.setRGB(...c.c));
   }
   done(world.carMeshes, n);
 }

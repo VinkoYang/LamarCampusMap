@@ -244,3 +244,5 @@ python tools/build_indoor.py ../../04_data/indoor/cherry-engineering.trace.json 
 - "Avoid stairs" 打开时只走电梯。楼梯按 12 m、电梯按 40 m(含等候)计。
 
 **下一栋楼:** 拍平面图 → 复制一份描图文件,填 `panel` → 用 `prep/register.py` 求 `reg` → `prep/ocr.py` 读房间号 → 描走廊 → `build_indoor.py --check` 看叠加图。
+
+**手机自测:** 打开 `walk.html?test`,点 Explore freely,放半分钟不动,页面会显示帧率,以及卡在显卡还是处理器。
