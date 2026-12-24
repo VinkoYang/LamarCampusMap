@@ -21,6 +21,8 @@ import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
 import { Rooms, HALLS, TOWN } from './rooms.js';
 import { Gladys } from './gladys.js';
+import { Game } from './game.js';
+import { INTRO, SPOTS, tx } from './guide.js';
 import { Fleet } from './vehicles.js';
 import { openPad } from './covered.js';
 import * as sound from './sound.js';
@@ -55,7 +57,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ, rooms = null, gladysTown;
+let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ, rooms = null, gladysTown, game = null;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -71,7 +73,7 @@ async function boot() {
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
     const inside = [...units.map(u => u.room ? `${u.name}, room ${u.room}` : u.name), ...(k.departments || []).filter(d => !units.some(u => norm(u.name).includes(norm(d)) || norm(d).includes(norm(u.name))))];
-    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), access: graph.access[b.id] || nearNodes(b), desc: k.desc || '' });
+    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), access: graph.access[b.id] || nearNodes(b), get desc() { return INTRO[b.id] ? tx(INTRO[b.id]) : k.desc || ''; } });
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
@@ -85,6 +87,7 @@ async function boot() {
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; }
   rooms = new Rooms(W, roster(), low); rooms.door('setzer', -21.6, -348.7, 4.2, 'Setzer Student Center', HALLS.setzer); for (const d of W.town || []) rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id]);
+  game = new Game({ W, scene, st, sound, toast, blips, say, sky, zh, $, esc, places, ids: roster(), rooms: () => rooms, me: () => me, playing: () => st.playing && !st.fly, busy: () => !!talk || !$('menu').hidden || !$('map').hidden || !$('log').hidden || !st.playing, endTalk: closeTalk, endRoute, route: p => startRoute(null, [p]), begin: c => { closeCard(); talk = c; c.talk = true; st.v = 0; c.idle0 = c.p.idle; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); }, point: (x, y, name) => ({ id: '', name, short: name, access: nearNodes({ c: [x, y], ring: [x - .5, y - .5, x + .5, y - .5, x + .5, y + .5, x - .5, y + .5] }) }) });
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame);
 }
@@ -100,13 +103,13 @@ async function choose(i) {
 }
 function gate() {
   const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)), op = p => `<option value="${esc(p.id)}"${p.id === startAt ? ' selected' : ''}>${esc(p.name)}</option>`; $('from').innerHTML = top.map(op).join('') + `<optgroup label="${t('All buildings')}">${rest.map(op).join('')}</optgroup>`;
-  const w = WALKS.map((x, i) => `<button data-w="${i}">${t(x[0])}<small>${esc(x[2].map(id => places.get(id)?.short).filter(Boolean).slice(0, 3).join(', '))}</small></button>`).join(''); $('walks').innerHTML = w; $('map-walks').innerHTML = w;
+  const w = `<button data-w="tour">${zh() ? '官方 11 站参观路线' : 'The official tour, 11 stops'}<small>${zh() ? '每站有介绍' : 'With a word about each stop'}</small></button>` + WALKS.map((x, i) => `<button data-w="${i}">${t(x[0])}<small>${esc(x[2].map(id => places.get(id)?.short).filter(Boolean).slice(0, 3).join(', '))}</small></button>`).join(''); $('walks').innerHTML = w; $('map-walks').innerHTML = w;
 }
 let startAt = STARTS[0][0]; $('from').onchange = e => { startAt = e.target.value; goTo(startAt); }; $('explore').onclick = () => { endRoute(); play(); };
 $('on-map').onclick = () => { body.classList.add('picking'); showMap(true); };
-$('walks').onclick = $('map-walks').onclick = e => { const b = e.target.closest('button'); if (!b) return; const [, a, l] = WALKS[+b.dataset.w]; showMap(false); if (st.mode !== 'foot') leave(); startRoute(places.get(a), l.map(id => places.get(id)).filter(Boolean), true); play(); };
+$('walks').onclick = $('map-walks').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.w === 'tour') { showMap(false); if (!st.playing) goTo('wayne-a-reaud-building'); play(); game.tour(st.playing && game.S.tour.length < 11 ? undefined : 0); return; } const [, a, l] = WALKS[+b.dataset.w]; showMap(false); if (st.mode !== 'foot') leave(); startRoute(places.get(a), l.map(id => places.get(id)).filter(Boolean), true); play(); };
 $('who-prev').onclick = () => choose(me.i - 1); $('who-next').onclick = () => choose(me.i + 1);
-document.querySelectorAll('.lang').forEach(b => { b.onclick = () => { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); if (!$('menu').hidden) menu(true); seen = undefined; }; });
+document.querySelectorAll('.lang').forEach(b => { b.onclick = () => { setLang(zh() ? 'en' : 'zh'); gate(); syncTrip(); game?.show(); if (!$('menu').hidden) menu(true); seen = undefined; }; });
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.has('season')) { const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(h.get('season')); if (i >= 0) season(i); }
@@ -161,7 +164,7 @@ function standNear(p) {              // a clear spot outside the door side, look
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
 // ── indoors ──
-function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = { x: st.p.x, z: st.p.z, yaw: st.yaw }; const o = rooms.open(d, me.id); o.scene.add(me.root); st.p.set(o.start[0], 0, o.start[1]); st.yaw = 0; st.face = Math.PI; st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); }
+function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = { x: st.p.x, z: st.p.z, yaw: st.yaw }; const o = rooms.open(d, me.id); o.scene.add(me.root); st.p.set(o.start[0], 0, o.start[1]); st.yaw = 0; st.face = Math.PI; st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); game.event('enter', d.id); }
 function goOut() { if (!rooms?.now) return; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.close(); scene.add(me.root); body.classList.remove('indoors'); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
 function land(x, z, yaw) {             // any spot on the map
   goOut();
@@ -311,12 +314,12 @@ $('trip-end').onclick = () => { endRoute(); toast(t('Explore freely')); };
 let seen = null, act = null; const dir = new THREE.Vector3(), eye = new THREE.Vector3();
 function look() {
   cam.getWorldDirection(dir); const b = W.lookAt(st.fly ? cam.position : eye.set(st.p.x, st.p.y + 1.6, st.p.z), dir, st.fly ? 700 : 150), P = st.p; let p = b && b.id ? places.get(b.id) : null, a = null; seen = p;
-  if (rooms.now) { p = seen = null; if (!talk && !st.photo) a = st.mode === 'sit' ? ['Stand up', leave] : indoors(P); } else if (st.fly || talk || st.photo) a = null;
+  if (rooms.now) { p = seen = null; if (!talk && !st.photo) a = st.mode === 'sit' ? ['Stand up', leave] : game.act(P) || indoors(P); } else if (st.fly || talk || st.photo) a = null;
   else if (st.mode === 'bus') { const L = st.ride, s = L.stops[L.next]; a = [L.hold > 0 ? 'Get off here' : st.off ? 'Stay on' : 'Get off at the next stop', () => { if (L.hold > 0) leave(); else st.off = !st.off; }, t(s?.name)]; }
   else if (st.mode === 'bike') a = ['Get off the bicycle', leave]; else if (st.mode === 'sit') a = ['Stand up', leave]; else if (fr) a = fr.who === 'me' && !fr.goal ? ['Throw', throwMine] : null;
   else {
     const bus = traffic.lines.find(L => L.v < .6 && (L.hold > 0 || L.idle > 0) && Math.hypot(P.x - L.x, P.z - L.z) < L.hl + 4), c = crowd.nearest(P, 2.5), k = props.bikes.find(b => !b.busy && Math.hypot(b.position.x - P.x, b.position.z - P.z) < 1.7), h = props.benches.find(b => !b.used && Math.hypot(b.x - P.x, b.z - P.z) < 1.6), line = traffic.lines.find(L => L.stops.some(s => Math.hypot(s.px - P.x, s.pz - P.z) < 4)), s = line?.stops.find(s => Math.hypot(s.px - P.x, s.pz - P.z) < 4);
-    const D = rooms.near(P); if (D) a = ['Go inside', () => goIn(D), t(D.name)]; else if (gladysTown.left <= 0 && Math.hypot(P.x - gladysTown.at[0], P.z - gladysTown.at[1]) < 8) a = ['Set off the gusher', () => { gladysTown.blow(); sound.play.gush?.(); }]; else if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
+    const D = rooms.near(P), g = game.act(P); if (g) a = g; else if (D) a = ['Go inside', () => goIn(D), t(D.name)]; else if (gladysTown.left <= 0 && Math.hypot(P.x - gladysTown.at[0], P.z - gladysTown.at[1]) < 8) a = ['Set off the gusher', () => { gladysTown.blow(); sound.play.gush(); game.event('gush'); }]; else if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
     else if (s) { const L = line.r.len, d = ((s.s - line.s) % L + L) % L, zip = line.kind === 'zip'; a = d > 160 ? [zip ? 'Call the city bus' : 'Call the shuttle', () => { traffic.call(line, s); toast(t('Hop on when it stops')); }, t(s.name)] : [zip ? 'The city bus is coming' : 'The shuttle is coming', () => toast(t('Hop on when it stops')), t(s.name)]; } else if (Math.hypot(P.x - QUAD[0], P.z - QUAD[1]) < 32 && W.grassAt(P.x, P.z)) a = ['Play frisbee', () => frisbee()];
   }
   act = a; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
@@ -333,7 +336,7 @@ function card(p) {
   const b = p.b, ft = Math.round(b.top * 3.281), h = b.src === 'lidar' ? zh() ? `高 ${ft} 英尺（激光雷达实测）` : `${ft} ft tall (lidar)` : t('Height estimated');
   $('card').innerHTML = `<button class="x" aria-label="${t('Close')}">×</button><h2>${esc(p.name)}</h2><p class="no">${p.ref ? zh() ? `校园地图 ${esc(p.ref)} 号楼。` : `Building ${esc(p.ref)} on the campus map. ` : ''}${h}</p>
     <div class="go"><button class="pri" data-a="route">${t('Show me the way')}</button><button data-a="jump">${t('Go there now')}</button><a href="index.html#b=${encodeURIComponent(p.id)}">${t('Open in 2D map')}</a><a href="index.html#to=${encodeURIComponent(p.id)}">${t('Live directions')}</a></div>
-    ${p.inside.length ? `<ul>${p.inside.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}`;
+    ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ''}${p.inside.length ? `<ul>${p.inside.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}`;
   $('card').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (e.target.closest('.x')) closeCard(); if (a === 'route') { if (!p.access.length) return toast(t('No walking route to this building')); if (st.fly) toggleFly(); showMap(false); startRoute(null, [p]); } if (a === 'jump') { endRoute(); showMap(false); goTo(p.id); closeCard(); } };
 }
 function closeCard() { $('card').hidden = true; seen = null; }
@@ -343,13 +346,14 @@ $('look').onclick = $('b-look').onclick = () => card(seen);
 const told = new Map(); let tip = null;
 function nearby(now) {
   const quiet = cfg.tips === 'off' || st.route || talk || fr || st.fly || st.photo || st.mode === 'bus' || !$('card').hidden || !$('menu').hidden || !$('map').hidden, P = st.p;
-  if (tip && (quiet || now > tip.end || W.edge(tip.p.b, P.x, P.z) > 45)) { tip = null; $('near').classList.remove('on'); } if (tip || quiet || now < (nearby.wait || 0)) return;
+  if (tip && (quiet || now > tip.end || (tip.p && W.edge(tip.p.b, P.x, P.z) > 45))) { tip = null; $('near').classList.remove('on'); } if (tip || quiet || now < (nearby.wait || 0)) return;
+  const sp = SPOTS.find(s => Math.hypot(s[2] - P.x, -s[3] - P.z) < s[4] && now - (told.get(s[0]) ?? -1e9) > 240); if (sp) { told.set(sp[0], now); nearby.wait = now + 14; tip = { p: null, end: now + 11 }; $('near').innerHTML = `<i>LU</i><span><b>${esc(tx(sp[1]))}</b><small>${esc(tx(sp[5]))}</small></span>`; $('near').classList.add('on'); return; }
   let q = null, D = 25; for (const p of places.values()) { const b = p.b.box; if (P.x < b[0] - 25 || P.x > b[2] + 25 || -P.z < b[1] - 25 || -P.z > b[3] + 25 || now - (told.get(p.id) ?? -1e9) < 240) continue; const d = W.edge(p.b, P.x, P.z); if (d > D) continue; const x = Math.max(b[0], Math.min(b[2], P.x - Math.sin(st.yaw) * 12)) - P.x, z = -Math.max(b[1], Math.min(b[3], -(P.z - Math.cos(st.yaw) * 12))) - P.z, l = Math.hypot(x, z) || 1; if (seen !== p && (-Math.sin(st.yaw) * x - Math.cos(st.yaw) * z) / l < .5) continue; D = d; q = p; }
   if (!q) return; told.set(q.id, now); nearby.wait = now + 14; tip = { p: q, end: now + 9 }; const ft = Math.round(q.b.top * 3.281), n = q.inside.length;
   const line = q.desc || (n ? zh() ? `里面有 ${q.inside.slice(0, 2).join('、')}${n > 2 ? ` 等 ${n} 个单位` : ''}。` : `Inside: ${q.inside.slice(0, 2).join('; ')}${n > 2 ? `, and ${n - 2} more` : ''}.` : q.b.src === 'lidar' ? zh() ? `楼高 ${ft} 英尺，激光雷达实测。` : `${ft} ft tall, measured by lidar.` : '');
   $('near').innerHTML = `<i>${esc(q.ref || 'LU')}</i><span><b>${esc(q.name)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span>`; $('near').classList.add('on');
 }
-$('near').onclick = () => { if (tip) { card(tip.p); tip = null; $('near').classList.remove('on'); } };
+$('near').onclick = () => { if (tip) { if (tip.p) card(tip.p); tip = null; $('near').classList.remove('on'); } };
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
@@ -437,6 +441,8 @@ const shut = () => { hits.hidden = true; q.value = ''; q.blur(); $('view').focus
 hits.onclick = e => { const b = e.target.closest('button'); if (b) { shut(); card(places.get(b.dataset.id)); } };
 
 // ── menu and help ──
+function journal(on = $('log').hidden) { if (on) { document.exitPointerLock?.(); wheel(false); closeTalk(); closeCard(); showMap(false); } game.open(on); $('b-log').setAttribute('aria-pressed', on); if (!on) $('view').focus({ preventScroll: true }); }
+$('b-log').onclick = () => journal(); new MutationObserver(() => $('b-log').setAttribute('aria-pressed', !$('log').hidden)).observe($('log'), { attributes: true, attributeFilter: ['hidden'] });
 function menu(on = $('menu').hidden, page) {
   $('menu').hidden = !on; $('b-menu').setAttribute('aria-pressed', on); if (!on) { $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); const pick = (k, L, v) => `<div class="pick" data-k="${k}">${L.map(([a, b]) => `<button data-v="${a}" class="${a === v ? 'on' : ''}">${t(b)}</button>`).join('')}</div>`;
   $('menu-in').innerHTML = page === 'help' ? `<h2>${t('How to get around')}</h2><dl>${help().map(h => `<dt>${h[0].split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</dt><dd>${h[1]}</dd>`).join('')}</dl><button class="pri" data-go="play">${t('Keep walking')}</button>`
@@ -452,14 +458,14 @@ function toGate() { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); en
 const view = $('view'); let drag = null, stickId = null, lookId = null, stick0, lastW = 0;
 addEventListener('keydown', e => {
   if (!st.playing || e.target === q || e.ctrlKey || e.metaKey || e.altKey) return; const D = /^Digit([1-9])$/.exec(e.code);
-  if (e.code === 'Escape') { e.preventDefault(); if (st.photo) photoMode(false); else if (!$('map').hidden) showMap(false); else if (!$('menu').hidden) menu(false); else if (talk) closeTalk(); else if (!$('wheel').hidden) wheel(false); else if (!$('card').hidden || !$('sky').hidden) { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); } else menu(true); return; }
-  if (!$('menu').hidden) return; if (!$('map').hidden) { if (e.code === 'KeyM') showMap(false); return; }
+  if (e.code === 'Escape') { e.preventDefault(); if (st.photo) photoMode(false); else if (!$('map').hidden) showMap(false); else if (!$('menu').hidden) menu(false); else if (!$('log').hidden) journal(false); else if (talk) closeTalk(); else if (!$('wheel').hidden) wheel(false); else if (!$('card').hidden || !$('sky').hidden) { closeCard(); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); } else menu(true); return; }
+  if (!$('log').hidden) { if (e.code === 'KeyJ') journal(false); return; } if (!$('menu').hidden) return; if (!$('map').hidden) { if (e.code === 'KeyM') showMap(false); return; }
   if (D && !$('talk').hidden) { $('talk').opts[D[1] - 1]?.[1](); return; } if (D && !$('wheel').hidden) { doMove(D[1] - 1); return; }
   if (e.target !== view && (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Enter')) return;
   st.keys.add(e.code); if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
   if (st.photo) { ({ KeyP: () => photoMode(false), Space: snap, Enter: snap, KeyQ: poseNext }[e.code] || (() => {}))(); return; }
   if (e.code === 'KeyW') { const n = performance.now(); if (st.on) st.on = false; else if (n - lastW < 320) { st.on = true; toast(t('Keep walking forward: press S to stop')); } lastW = n; } if (talk && /Key[WASD]/.test(e.code)) closeTalk();
-  ({ KeyE: () => { if (!$('card').hidden) closeCard(); else if (act) act[1](); else card(seen); }, KeyF: toggleFly, KeyV: () => view3(), KeyM: () => showMap(true), KeyT: () => $('b-sky').click(), KeyP: () => photoMode(true), KeyQ: () => wheel(), KeyH: () => menu(true, 'help'), KeyG: () => { if (fr) endFrisbee(); else endRoute(); }, KeyB: () => st.mode === 'bike' && sound.play.bell(), Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
+  ({ KeyE: () => { if (!$('card').hidden) closeCard(); else if (act) act[1](); else card(seen); }, KeyF: toggleFly, KeyV: () => view3(), KeyM: () => showMap(true), KeyT: () => $('b-sky').click(), KeyP: () => photoMode(true), KeyQ: () => wheel(), KeyJ: () => journal(), KeyH: () => menu(true, 'help'), KeyG: () => { if (fr) endFrisbee(); else endRoute(); }, KeyB: () => st.mode === 'bike' && sound.play.bell(), Slash: () => { e.preventDefault(); q.focus(); } }[e.code] || (() => {}))();
 });
 addEventListener('keyup', e => st.keys.delete(e.code)); addEventListener('blur', () => st.keys.clear()); addEventListener('pointerdown', () => sound.start(), { passive: true, capture: true });
 // every button, slider and map drag answers with a small sound
@@ -491,7 +497,7 @@ let poseI = 0; const poseNext = () => { const m = MOVES[poseI++ % 5]; me.do(m[0]
 function photoMode(on) { closeCard(); wheel(false); closeTalk(); if (on && !st.photo) { st.photo = { p: cam.position.clone(), fov: cam.fov, was: st.third }; if (!st.third && st.mode !== 'bus') { st.photo.p.add(new THREE.Vector3(Math.sin(st.yaw) * 3, .3, Math.cos(st.yaw) * 3)); } document.exitPointerLock?.(); $('ph-zoom').value = 107 - cam.fov; } else if (!on && st.photo) { st.photo = null; me.act = null; fit(); } body.classList.toggle('photo', !!st.photo); $('photo-bar').hidden = !st.photo; }
 $('b-photo').onclick = () => photoMode(true); $('ph-shot').onclick = snap; $('ph-pose').onclick = poseNext; $('ph-x').onclick = () => photoMode(false); $('ph-zoom').oninput = e => { if (st.photo) st.photo.fov = 107 - e.target.value; };
 function photoMove(dt) { const c = st.photo, v = (K('ShiftLeft') ? 12 : 3.2) * dt, f = K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - st.stick[1], s = K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + st.stick[0], u = K('KeyR', 'KeyE') - K('KeyC', 'KeyF'), h = Math.cos(st.pitch); c.p.x += (-Math.sin(st.yaw) * f * h + Math.cos(st.yaw) * s) * v; c.p.z += (-Math.cos(st.yaw) * f * h - Math.sin(st.yaw) * s) * v; c.p.y += (u + Math.sin(st.pitch) * f) * v; c.p.y = Math.max(W.stand(c.p.x, c.p.z) + .25, c.p.y); cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > .01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } }
-function save() { shot = false; view.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('Photo saved to your downloads')); }, 'image/jpeg', .93); }
+function save() { shot = false; game?.event('photo', cam); view.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lamar-campus-${Date.now()}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('Photo saved to your downloads')); }, 'image/jpeg', .93); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 
 // ── camera ──
@@ -524,17 +530,17 @@ function hear(time, dt) {              // what the ears need to know about this 
 function hearIn(time, dt) { const S = sky.cur; sound.motors([]); sound.update(time, dt, { rain: S.rain, hail: S.hail, snow: 0, wet: 0, wind: S.wind, gust: 0, severe: S.green, under: true, inside: true, grass: false, litter: 0, trees: 0, hour: W.hour, night: 0, season: 3, act: 0, road: 0, flag: null, mode: st.mode, speed: st.v, moved: st.moved, fly: false }); }
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
-  const stop = !$('menu').hidden || !$('map').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
+  const stop = !$('menu').hidden || !$('map').hidden || !$('log').hidden; if (st.playing) { if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
   me.pos.copy(st.p); me.yaw = st.face; me.speed = st.mode === 'foot' && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = st.air ? 'jump' : fr && fr.who !== 'mate' && !fr.fly && fr.who !== 'lost' ? 'disc' : null; me.lookAt = talk ? talk.p.pos : fr?.fly ? fr.m.position : null; crowd.speed = st.playing && !st.fly && st.mode !== 'bus' ? st.v : 0; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw' && me.act !== 'catch') me.act = null; if (st.mode !== 'bus') me.update(dt);
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
-  if (rooms?.now) { const o = rooms.now; clockwork(dt); o.update(time, dt, st.p, W.u.night.value); cam.updateMatrixWorld(); if (st.playing) { hearIn(time, dt); if (tick % 8 === 0) look(); } R.render(o.scene, cam); if (shot) save(); return; }
+  if (rooms?.now) { const o = rooms.now; clockwork(dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); if (st.playing) { hearIn(time, dt); if (tick % 8 === 0) look(); } R.render(o.scene, cam); if (shot) save(); return; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
-  W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); gladysTown.update(dt, W.u.night.value); campus.update(time, dt, cam.position);
+  W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); campus.update(time, dt, cam.position);
   if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, goIn, goOut, get rooms() { return rooms; }, get gladys() { return gladysTown; }, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, goIn, goOut, get rooms() { return rooms; }, get gladys() { return gladysTown; }, get game() { return game; }, get talk() { return talk; }, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

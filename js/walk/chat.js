@@ -72,7 +72,7 @@ const RUN = [['Whoa, slow down! Are you late?', '哇，慢点！要迟到了？'
 const SIT = [['I am not lazy, I am on a break.', '我不是懒，是在休息。'], ['There is room on the bench if you want it.', '长椅还有位置，想坐就坐。'], ['Best seat on campus, right here.', '全校最好的位子就在这。']];
 
 export function persona(c) { if (!c.who) { const i = Math.random() * WHO.length | 0; c.who = { i, mood: any(LOOK), met: 0, told: 0, does: any(DO) }; } return c.who; }
-export const label = c => tx(WHO[persona(c).i]);
+export const label = c => c.tag ? tx(c.tag) : tx(WHO[persona(c).i]);
 // x = { hour, weather, season, wet, group, sit, ran }
 export function hello(c, x) {
   const w = persona(c); w.met++; if (x.weather === 'severe') return fresh(WX.severe); if (w.met > 1) return fresh(AGAIN); if (x.ran) return fresh(RUN); if (x.sit && Math.random() < .6) return fresh(SIT); if (x.group && Math.random() < .5) return fresh(GROUP);

@@ -32,6 +32,7 @@
   <button id="b-view"><kbd>V</kbd><span data-t>View</span></button>
   <button id="b-moves" aria-pressed="false"><kbd>Q</kbd><span data-t>Moves</span></button>
   <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span data-t>Time</span></button>
+  <button id="b-log" aria-pressed="false" aria-controls="log"><kbd>J</kbd><span data-t>Jobs</span></button>
   <button id="b-photo"><kbd>P</kbd><span data-t>Photo</span></button>
   <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span data-t>Fly</span></button>
   <button id="b-names" aria-pressed="false"><kbd>N</kbd><span data-t>Names</span></button>
@@ -44,6 +45,9 @@
   <button id="trip-auto" data-t>Walk for me</button><button id="trip-end" data-t>Explore freely</button>
 </section>
 
+<section id="job" hidden aria-live="polite"></section>
+<div id="banner" role="status"></div>
+<section id="log" hidden aria-label="Campus book"></section>
 <button id="near" aria-live="polite"></button>
 <div id="prompt">
   <button id="act" hidden></button>
