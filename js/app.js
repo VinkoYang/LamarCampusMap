@@ -4,6 +4,7 @@ import { WalkGraph, joinLegs, KIND, compassWord } from './graph.js';
 import { Locator, NavSession, voice } from './nav.js';
 import { ARView } from './ar.js';
 import { PanoViewer } from './pano.js';
+import { Indoor, stepRows, floorName } from './indoor.js';
 
 const CAMPUS_CENTER = [-94.0745, 30.0405];
 const ON_CAMPUS_M = 2500;          // farther than this from campus = treat as remote visitor
@@ -67,6 +68,7 @@ const map = new maplibregl.Map({
   dragRotate: true, pitchWithRotate: true,
 });
 map.touchZoomRotate.enableRotation();
+const indoor = new Indoor(map);      // floor plans + indoor routes (data/indoor/)
 
 const meEl = document.createElement('div');
 meEl.className = 'me';
@@ -101,6 +103,7 @@ const dataReady = Promise.all([
   loadJSON('data/directory.json').catch(() => ({ units: [], people: [] })),
   loadJSON('data/parking.json').catch(() => null),
   loadJSON('data/panos.json').catch(() => ({ panos: [] })),
+  indoor.load(),
 ]).then(([buildings, pois, graph, campus, paths, content, directory, parking, panos]) => {
   S.panos = new Map((panos.panos || []).filter(x => x.id && x.file && Number.isFinite(x.lng) && Number.isFinite(x.lat)).map(x => [x.id, x]));
   // lots from the campus parking map replace OSM's unnamed parking points
@@ -152,7 +155,9 @@ function roomFloor(room) {           // "2628" -> 2, "101" -> 1 (read from the n
   return m ? +m[1] : null;
 }
 function insidePlace(b, extra) {
-  return { cat: b.cat, center: b.center, access: b.access, building: b, named: true, content: {}, ...extra };
+  const loc = indoor.locate(b.id, extra.room);     // {room, level, c, label} when the building has floor plans
+  return { cat: b.cat, center: loc ? loc.label : b.center, access: b.access, building: b, named: true, content: {}, ...extra,
+    ...(loc ? { indoor: loc } : {}) };
 }
 function addDirectory(dir) {
   S.directory = { checked: dir.checked, depts: dir.depts || {} };
@@ -490,6 +495,7 @@ function setMode(m) {
 
 function homeSheet() {
   setMode('browse');
+  indoor.hide();
   highlight(null);
   destMarker.remove(); startMarker.remove(); setStopMarkers();
   setSheet(`
@@ -521,6 +527,7 @@ function showPlace(id, { fly = true } = {}) {
   closeResults();
   setChip(null);
   if (p.building) { insideSheet(p, fly); return; }
+  indoor.hide();
   if (p.kind === 'lot') { lotSheet(p, fly); return; }
   const cat = CAT[p.cat] || CAT.other;
   const c = p.content || {};
@@ -542,6 +549,7 @@ function showPlace(id, { fly = true } = {}) {
       ${c.desc ? `<div class="card">${esc(c.desc)}</div>` : ''}
       ${c.departments?.length ? `<div class="card"><h4>Inside</h4><ul>${c.departments.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
       ${insideCard(p)}
+      ${floorPlanCard(p)}
       ${p.kind === 'building' && S.parking ? (lots => lots.length ? `<div class="card"><h4>Visitor parking nearby</h4><div class="list">${lots.map(([d, l]) => resultRow(l, '').replace('</span></span></button>', ` · ${formatDist(d)}</span></span></button>`)).join('')}</div></div>` : '')(visitorLotsNear(p)) : ''}
       ${panoCard(p)}
       ${c.hours ? `<div class="card"><h4>Hours</h4>${esc(c.hours)}</div>` : ''}
@@ -605,15 +613,18 @@ function insideCard(b) {
 
 function insideSheet(p, fly) {
   const b = p.building;
-  const floor = roomFloor(p.room);
+  const floor = p.indoor ? p.indoor.level : roomFloor(p.room);
   const kicker = { dept: 'Department', office: 'College office', person: 'Faculty office', room: 'Room' }[p.kind];
   const meta = [esc(b.name), p.room && `Room ${esc(p.room)}`, floor && `Floor ${floor}`].filter(Boolean);
   const here = S.lastFix ? dist(S.lastFix.lngLat, p.center) : null;
   if (here != null && here < ON_CAMPUS_M) meta.unshift(`${formatDist(here)} away`);
-  const where = p.room
+  const where = p.indoor
+    ? `Room ${esc(p.room)} is on the ${floorName(floor)}, marked on the floor plan. Directions lead to the best door and then inside.`
+    : p.room
     ? `Directions lead to ${esc(b.name)}.${floor ? ` Room ${esc(p.room)} should be on floor ${floor}; the floor is read from the room number.` : ''}`
     : `Directions lead to ${esc(b.name)}.`;
   const src = p.source ? `<p class="fine">Room as listed on <a href="${esc(p.source)}" target="_blank" rel="noopener">lamar.edu</a>, checked ${esc(S.directory?.checked || '')}. Offices change; check the page if in doubt.</p>`
+    : p.indoor ? `<p class="fine">Room position from the floor-plan signs in ${esc(b.name)}, photographed ${esc(indoor.plan(b.id).checked)}.</p>`
     : `<p class="fine">Typed room number; this map does not hold a list of rooms.</p>`;
   setSheet(`
     <div class="kicker"><span class="dot" style="background:${(CAT[b.cat] || CAT.other).color}"></span>${kicker}${p.dept ? ` · ${esc(p.dept)}` : ''}</div>
@@ -629,8 +640,19 @@ function insideSheet(p, fly) {
       ${p.note ? `<div class="card">${esc(p.note)}</div>` : ''}
       ${src}
     </div>`, { expanded: false });
-  if (fly) map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), 17.2), pitch: S.is3D ? 50 : 0, padding: sheetPadding(), duration: 900, essential: true });
+  if (p.indoor) indoor.show(b.id, floor, { pin: { c: p.indoor.label, level: floor, label: p.room }, route: null });
+  else indoor.hide();
+  if (fly) map.flyTo({ center: p.center, zoom: Math.max(map.getZoom(), p.indoor ? 18.6 : 17.2), pitch: S.is3D ? (p.indoor ? 35 : 50) : 0, padding: sheetPadding(), duration: 900, essential: true });
   history.replaceState(null, '', `#b=${encodeURIComponent(p.id)}`);
+}
+
+// buildings with floor plans: show a floor on the map
+function floorPlanCard(b) {
+  const plan = b.kind === 'building' && indoor.plan(b.id);
+  if (!plan) return '';
+  return `<div class="card"><h4>Floor plans</h4><div class="actions">${[...plan.levels].map(l =>
+    `<button class="btn sm" data-act="floorplan" data-level="${l}">Floor ${l}</button>`).join('')}</div>
+    <p class="fine">From the floor-plan signs in the building, photographed ${esc(plan.checked)}. Search a room number, such as "${esc(b.short)} ${esc(Object.keys(plan.rooms).find(r => /^2\d{3}$/.test(r)) || '')}", for directions to the room.</p></div>`;
 }
 
 function lotSheet(p, fly) {
@@ -706,18 +728,33 @@ function routeVia(from, stops, dest, first = 0) {
   const legs = [];
   let start = from;
   for (const t of [...stops, dest]) {
-    const r = S.graph.route(start, t.access, { stepFree: S.stepFree });
+    const inside = t === dest ? indoor.targets(t, t.access, S.stepFree) : null;   // doors + walk inside to the room
+    const r = S.graph.route(start, inside || t.access, { stepFree: S.stepFree });
     if (!r) return null;
-    legs.push({ route: r, name: t.name });
+    if (inside) r.indoor = indoor.fromDoor(t, r.door, S.stepFree);
+    legs.push({ route: r, name: r.indoor ? `${t.building.short}, ${r.indoor.entry}` : t.name });
     const end = r.coords[r.coords.length - 1];
     const door = t.access.reduce((b, a) => dist([a[1], a[2]], end) < dist([b[1], b[2]], end) ? a : b);
     start = dist([door[1], door[2]], end) < 2 ? [door] : t.access;
   }
-  return joinLegs(legs, first);
+  const out = joinLegs(legs, first);
+  out.route.indoor = legs[legs.length - 1].route.indoor || null;
+  return out;
 }
 
 function planRoute() {
   const p = S.dest;
+  S.indoorRoute = null;
+  if (S.origin.kind === 'place' && S.origin.place.indoor && p.indoor && S.origin.place.building === p.building) {
+    const ir = indoor.between(S.origin.place, p, S.stepFree);
+    if (ir) {
+      S.stops = []; S.route = null;
+      map.getSource('route')?.setData(emptyFC()); destMarker.remove(); startMarker.remove(); setStopMarkers();
+      indoorSheet(ir, -1);
+      history.replaceState(null, '', `#to=${encodeURIComponent(p.id)}&from=${encodeURIComponent(S.origin.place.id)}`);
+      return;
+    }
+  }
   const from = S.origin.kind === 'place' && S.origin.place.access?.length ? S.origin.place.access : S.origin.lngLat;
   const res = routeVia(from, S.stops, p);
   if (!res) {
@@ -774,7 +811,7 @@ function previewSheet() {
         ${i > 0 ? `<button class="mini" data-act="stop-up" data-i="${i}" aria-label="Move stop ${i + 1} earlier"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>` : ''}
         <button class="mini" data-act="stop-rm" data-i="${i}" aria-label="Remove stop ${i + 1}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('');
   setSheet(`
-    <div class="big"><b>${walkMinutes(r.length)} min</b><span>${formatDist(r.length)} walk${nStops ? ` · ${nStops} stop${nStops > 1 ? 's' : ''}` : ''}${stairs ? ' · includes stairs' : ''}</span></div>
+    <div class="big"><b>${walkMinutes(r.length + (r.indoor?.length || 0))} min</b><span>${formatDist(r.length)} walk${r.indoor ? ` + ${formatDist(r.indoor.length)} inside` : ''}${nStops ? ` · ${nStops} stop${nStops > 1 ? 's' : ''}` : ''}${stairs ? ' · includes stairs' : ''}</span></div>
     <div class="legs">
       <button class="leg" data-act="pick-origin"><span class="pt"></span><span><span class="lbl">From</span><br><span class="val">${esc(o.label)}</span></span><span class="chg">Change</span></button>${stopRows}
       <div class="leg"><span class="pt end"></span><span><span class="lbl">To${nStops ? ` · ${walkMinutes(legDist(nStops))} min` : ''}</span><br><span class="val">${esc(S.dest.name)}</span></span></div>
@@ -792,8 +829,10 @@ function previewSheet() {
       <div class="steps">${m.map(x => `
         <div class="step"><span class="turn">${turnSVG(x.type)}</span><span>${esc(x.text)}</span><span class="d">${x.leg ? formatDist(x.leg) : ''}</span></div>`).join('')}
       </div>
+      ${r.indoor ? `<h4 class="inside-h">Inside ${esc(S.dest.building.name)}</h4><div class="steps">${stepRows(r.indoor, turnSVG, esc)}</div>` : ''}
       <p class="fine">Routes follow mapped walkways and campus drives. Some shortcuts across lawns and between buildings are not mapped yet.</p>
     </div>`, { expanded: false });
+  if (r.indoor) indoor.show(r.indoor.bid, r.indoor.pts[0].level, { route: r.indoor, pin: null }); else indoor.hide();
   $('stepfree').onchange = e => { S.stepFree = e.target.checked; localStorage.setItem('stepFree', S.stepFree ? '1' : '0'); planRoute(); };
 }
 
@@ -810,7 +849,7 @@ function walk3d() {
 
 function closeRoute() {
   stopNav(false);
-  S.route = null; S.origin = null; S.stops = [];
+  S.route = null; S.origin = null; S.stops = []; S.indoorRoute = null; indoor.hide();
   map.getSource('route')?.setData(emptyFC());
   map.getSource('route-done')?.setData(emptyFC());
   destMarker.remove(); startMarker.remove(); setStopMarkers();
@@ -860,6 +899,48 @@ function chooseStop(id) {
   else if (p === S.dest || S.stops.includes(p)) toast(`${p.name} is already on this route`);
   else { S.stops.push(p); planRoute(); return; }
   setMode('preview'); previewSheet();
+}
+
+// ── inside a building: step list, moved through by hand (no GPS indoors) ─────
+// cur = -1: preview of a route that stays inside (both ends in one building)
+function indoorSheet(ir, cur) {
+  S.indoorRoute = ir; S.indoorStep = cur;
+  const b = S.dest.building, n = ir.steps.length, st = ir.steps[Math.max(cur, 0)];
+  setMode(cur < 0 ? 'preview' : 'detail');
+  highlight(null);
+  const fine = `<p class="fine">Phones cannot follow you indoors, so move through the steps yourself. The route follows the floor-plan signs in ${esc(b.name)} (photographed ${esc(ir.plan.checked)}); some doors may be locked.</p>`;
+  setSheet(cur < 0 ? `
+    <div class="big"><b>${walkMinutes(ir.length)} min</b><span>${formatDist(ir.length)} inside ${esc(b.short)}${ir.steps.some(x => x.type === 'stairs') ? ' · includes stairs' : ''}</span></div>
+    <div class="legs">
+      <button class="leg" data-act="pick-origin"><span class="pt"></span><span><span class="lbl">From</span><br><span class="val">${esc(S.origin.label)}</span></span><span class="chg">Change</span></button>
+      <div class="leg"><span class="pt end"></span><span><span class="lbl">To</span><br><span class="val">${esc(S.dest.name)}</span></span></div>
+    </div>
+    <div class="actions"><button class="btn pri" data-act="in-start">Steps</button><button class="btn sm" data-act="close-route">Close</button></div>
+    <div class="more">
+      <label class="switch"><span>Avoid stairs</span><input type="checkbox" id="stepfree" ${S.stepFree ? 'checked' : ''}></label>
+      <div class="steps">${stepRows(ir, turnSVG, esc)}</div>${fine}</div>` : `
+    <div class="kicker">Inside ${esc(b.short)} · step ${cur + 1} of ${n} · ${esc(floorName(st.level))}</div>
+    <div class="title in-step">${esc(st.text)}</div>
+    <div class="actions">
+      <button class="btn" data-act="in-prev" ${cur === 0 ? 'disabled' : ''}>Back</button>
+      <button class="btn pri" data-act="in-next">${cur === n - 1 ? 'Done' : 'Next'}</button>
+    </div>
+    <div class="more"><div class="steps">${stepRows(ir, turnSVG, esc, cur)}</div>${fine}</div>`, { expanded: false });
+  if (cur < 0) $('stepfree').onchange = e => { S.stepFree = e.target.checked; localStorage.setItem('stepFree', S.stepFree ? '1' : '0'); planRoute(); };
+  indoor.show(ir.bid, st.level, { route: ir, pin: null });
+  indoor.highlightStep(cur < 0 ? null : st);
+  if (cur < 0) {
+    const bb = ir.pts.reduce((x, p) => x.extend(p.c), new maplibregl.LngLatBounds(ir.pts[0].c, ir.pts[0].c));
+    map.fitBounds(bb, { padding: sheetPadding(), maxZoom: 19.3, pitch: S.is3D ? 35 : 0, duration: 800 });
+  } else map.easeTo({ center: st.c, zoom: Math.max(map.getZoom(), 19), padding: sheetPadding(), duration: 600 });
+  if (cur >= 0 && voice.on) voice.say(st.text);
+}
+function indoorDone() {
+  const p = S.dest;
+  S.route = null; S.origin = null; S.stops = []; S.indoorRoute = null; S.indoorStep = -1;
+  map.getSource('route')?.setData(emptyFC()); destMarker.remove(); startMarker.remove();
+  S.dest = null;
+  showPlace(p.id, { fly: false });
 }
 
 // ── live navigation ─────────────────────────────────────────────────────
@@ -934,6 +1015,7 @@ function arrived() {
   S.stops = []; setStopMarkers();
   renderNav(S.session.state);
   stopNav(true);
+  if (S.route?.indoor) { indoorSheet(S.route.indoor, 0); return; }
   setMode('detail');
   setSheet(`
     <div class="arrive-badge"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg></div>
@@ -1209,6 +1291,16 @@ $('sheet-content').addEventListener('click', e => {
     case 'simulate': startNav({ simulate: true }); break;
     case 'close-route': S.dest = null; closeRoute(); if (S.selected) showPlace(S.selected.id, { fly: false }); break;
     case 'pick-origin': startPickOrigin(); break;
+    case 'floorplan': {
+      const lv = +e.target.closest('[data-act]').dataset.level;
+      indoor.show(S.selected.id, lv, { pin: null, route: null });
+      map.easeTo({ center: S.selected.center, zoom: Math.max(map.getZoom(), 18.3), padding: sheetPadding(), duration: 600 });
+      break;
+    }
+    case 'in-start': indoorSheet(S.indoorRoute, 0); break;
+    case 'in-next': if (S.indoorStep < S.indoorRoute.steps.length - 1) indoorSheet(S.indoorRoute, S.indoorStep + 1); else indoorDone(); break;
+    case 'in-prev': if (S.indoorStep > 0) indoorSheet(S.indoorRoute, S.indoorStep - 1); break;
+    case 'in-step': if (S.indoorRoute && S.indoorStep >= 0) indoorSheet(S.indoorRoute, +e.target.closest('[data-act]').dataset.i); break;
     case 'pano': openPano(e.target.closest('[data-act]').dataset.pano); break;
     case 'add-stop': startPickStop(); break;
     case 'stop-rm': S.stops.splice(+e.target.closest('[data-act]').dataset.i, 1); planRoute(); break;
@@ -1217,7 +1309,7 @@ $('sheet-content').addEventListener('click', e => {
     case 'voice': voice.set(!voice.on); e.target.closest('.round').classList.toggle('muted', !voice.on); if (voice.on) voice.say('Voice guidance on.'); break;
     case 'ar': openAR(); break;
     case 'compass-start': startCompassTest(); break;
-    case 'done': S.route = null; S.origin = null; S.stops = []; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
+    case 'done': S.route = null; S.origin = null; S.stops = []; S.indoorRoute = null; map.getSource('route')?.setData(emptyFC()); destMarker.remove(); showPlace(S.dest.id, { fly: false }); S.dest = null; break;
   }
 });
 
@@ -1233,7 +1325,7 @@ $('btn-north').onclick = () => map.easeTo({ bearing: 0, duration: 500 });
 // ── deep links: #b=<id>, #to=<id>[&from=<id>][&via=<id>,<id>] ───────────────────────────
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  const b = h.get('b'), to = h.get('to'), from = h.get('from'), pn = h.get('pano');
+  const b = h.get('b'), to = placeIdFromHash(h.get('to')), from = placeIdFromHash(h.get('from')), pn = h.get('pano');
   if (pn && S.panos.has(pn)) {
     const x = S.panos.get(pn);
     if (x.building && S.places.has(x.building)) showPlace(x.building, { fly: false });   // sets #b=…, the hash to return to

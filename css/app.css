@@ -312,3 +312,18 @@ body[data-mode="edit"] #top, body[data-mode="edit"] #chips, body[data-mode="edit
   #sign { right: auto; width: 400px; }
   .maplibregl-ctrl-bottom-right { bottom: 0; }
 }
+
+/* ── floor plans (js/indoor.js) ─────────────────────────── */
+.floors { position: absolute; z-index: 15; right: 10px; top: calc(292px + var(--safe-t)); display: flex; flex-direction: column; gap: 6px; align-items: center;
+  background: var(--card); box-shadow: var(--shadow); border-radius: 13px; padding: 7px 5px; }
+.floors[hidden] { display: none; }
+.floors span { font: 700 10px var(--body); text-transform: uppercase; letter-spacing: .6px; color: var(--mute); }
+.floors button { width: 36px; height: 36px; border-radius: 10px; font: 800 17px var(--display); color: var(--ink); position: relative; }
+.floors button.on { background: var(--ink); color: #fff; }
+.floors button.route::after { content: ''; position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+body[data-mode="nav"] .floors { display: none; }
+.floor-head { margin-top: 12px; font: 700 12px var(--body); text-transform: uppercase; letter-spacing: .6px; color: var(--mute); }
+.step.cur { background: #FBEFF1; border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+.step[data-act="in-step"] { cursor: pointer; }
+.inside-h { margin-top: 16px; }
+.title.in-step { font-size: 24px; line-height: 1.15; }
