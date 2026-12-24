@@ -52,7 +52,7 @@ export class Squirrels {
     this.w = world; const g = squirrelGeometry(); this.pose = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.act = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); g.setAttribute('pose', this.pose); g.setAttribute('act', this.act);
     this.mesh = new THREE.InstancedMesh(g, squirrelMaterial(world), max); this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.receiveShadow = true; this.mesh.count = 0; group.add(this.mesh); this.L = Array.from({ length: max }, (_, i) => ({ i, on: false, wait: rnd(0, 6) }));
   }
-  tree(k) { const T = this.w.trees; return { x: T[5 * k], y: T[5 * k + 1], z: T[5 * k + 2], k, r: this.w.trunkR(k, 0) + .02, top: Math.min(5, T[5 * k + 3] * .42) }; }
+  tree(k) { const T = this.w.trees; return { x: T[5 * k], y: T[5 * k + 1], z: T[5 * k + 2], k, r: this.w.tree.trunkR(k, 0) + .02, top: Math.min(5, this.w.tree.forkY(k) * .92) }; }
   busy(x, z, r, p) { return Math.hypot(x - p.x, z - p.z) < r + 1.6 || (this.w.peds || []).some(q => Math.hypot(q.x - x, q.z - z) < r - 1.6); }
   wake(s, p, idx) {
     const W = this.w, k = idx[Math.random() * idx.length | 0], T = this.tree(k), a = rnd(0, 6.28), d = Math.hypot(T.x - p.x, T.z - p.z); if (!(d > 9 && d < 45)) return;
@@ -60,7 +60,7 @@ export class Squirrels {
     const x = T.x + Math.sin(a) * rnd(2, 5), z = T.z + Math.cos(a) * rnd(2, 5); if (!W.grassAt(x, z) || W.blocked(x, z) || this.busy(x, z, 5, p) || d < 16) return; Object.assign(s, { on: true, T, st: 'sit', x, z, yaw: a, run: 0, sit: 1, ph: 0, v: 0, cl: 0, act: 1, head: 0, flick: 0, tl: Math.random(), t: rnd(1, 4), up: 0, k: 0 });
   }
   goal(s) { const T = s.T, W = this.w; for (let i = 0; i < 12; i++) { const a = rnd(0, 6.28), r = rnd(1.2, 8), x = T.x + Math.sin(a) * r, z = T.z + Math.cos(a) * r; if (Math.hypot(x - s.x, z - s.z) > 1 && W.grassAt(x, z) && !W.blocked(x, z) && !W.blocked((x + s.x) / 2, (z + s.z) / 2)) { s.gx = x; s.gz = z; return true; } } return false; }
-  cling(s) { const T = s.T, r = this.w.trunkR(T.k, s.up) + .012; s.x = T.x + Math.sin(s.spin) * r; s.z = T.z + Math.cos(s.spin) * r; }
+  cling(s) { const T = s.T, r = this.w.tree.trunkR(T.k, s.up) + .012; s.x = T.x + Math.sin(s.spin) * r; s.z = T.z + Math.cos(s.spin) * r; }
   next(s) { const r = Math.random(); if (r < .42 && this.goal(s)) { s.st = 'go'; s.hops = 2 + Math.random() * 4 | 0; } else if (r < .70) { s.st = 'sit'; s.t = rnd(2.2, 7); s.eat = Math.random() < .65; } else if (r < .90) { s.st = 'dig'; s.t = rnd(1, 2.6); } else { s.st = 'home'; } }
   update(t, dt, p, act, idx) {
     const W = this.w, want = Math.round(this.L.length * act); let n = 0;

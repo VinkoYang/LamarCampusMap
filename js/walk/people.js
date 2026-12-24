@@ -31,6 +31,7 @@ function asset(id) {
 }
 
 const Qa = QN(), Qb = QN(), Qc = QN(), A = V(), B = V(), AX = V();
+const HOLD = [.26, 1.05, .33];
 export class Person {
   static async make(id, scene) { return new Person(await asset(id), scene); }
   constructor(a, scene) {
@@ -72,8 +73,8 @@ export class Person {
     const T = this.t;
     if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
     if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }
-    if (pose === 'bike') { const c = this.crank || 0; this.hip.y += (.93 - this.hip.y) * k; this.hip.z -= .16 * k; this.fk(); this.twist('Spine', 1, 0, 0, .38 * k); this.twist('Neck', 1, 0, 0, -.26 * k);
-      this.legs((s, m) => { const a = c + (m > 0 ? 0 : Math.PI), h = this.p[J[s + 'Thigh']], fx = .10 * m, fy = .36 + Math.sin(a) * .165, fz = .10 + Math.cos(a) * .165; this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', fx, fy + .07, fz - .06, 0, .3, 1, k); this.aim(s + 'Foot', s + 'Toe0', .05 * m, -.35, 1, k); this.ik(s + 'UpperArm', s + 'Forearm', s + 'Hand', .24 * m, 1.02, .50, .8 * m, -.7, -.1, k); }); }
+    if (pose === 'bike') { const c = this.crank || 0, bar = this.bar || HOLD; this.hip.y += (.93 - this.hip.y) * k; this.hip.z -= .16 * k; this.fk(); this.twist('Spine', 1, 0, 0, .38 * k); this.twist('Neck', 1, 0, 0, -.26 * k);
+      this.legs((s, m) => { const a = c + (m > 0 ? 0 : Math.PI), h = this.p[J[s + 'Thigh']], fx = .10 * m, fy = .36 + Math.sin(a) * .165, fz = .10 + Math.cos(a) * .165; this.ik(s + 'Thigh', s + 'Calf', s + 'Foot', fx, fy + .07, fz - .06, 0, .3, 1, k); this.aim(s + 'Foot', s + 'Toe0', .05 * m, -.35, 1, k); this.ik(s + 'UpperArm', s + 'Forearm', s + 'Hand', bar[0] * m, bar[1], bar[2], .8 * m, -.7, -.1, k); this.aim(s + 'Hand', s + 'Finger2', -.05 * m, -.12, 1, k); }); }
     if (pose === 'jump') { this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .08 * m, -1, m > 0 ? .55 : .1, k); this.aim(s + 'Calf', s + 'Foot', 0, -1, -.55, k); this.aim(s + 'UpperArm', s + 'Forearm', .7 * m, -.7, .2, k * .8); }); }
     if (pose === 'stand') { this.legs((s, m) => { if (m > 0) return; this.aim(s + 'UpperArm', s + 'Forearm', -.25, .9, .15, k); this.aim(s + 'Forearm', s + 'Hand', .1, 1, .1, k); }); }
     if (pose === 'disc') { this.aim('R UpperArm', 'R Forearm', -.24, -1, .10, k); this.aim('R Forearm', 'R Hand', .10, -.12, 1, k); this.grip(k); }

@@ -1,6 +1,7 @@
 // Benches, lamps, banners, emergency phones, bicycles, footbridges.
 // Places are chosen by rule along the mapped walks, not surveyed. The two footbridges follow OpenStreetMap.
 import * as THREE from 'three';
+import { bikeGeometry } from './bikes.js';
 import { Kit, kitMaterial } from './kit.js';
 import { inRing } from './world.js';
 
@@ -9,11 +10,6 @@ const RED = '#b3142b', INK = '#17181a';
 function banner() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#C8102E'; g.fillRect(0, 0, 128, 320); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '800 92px "Big Shoulders Display", Arial'; g.fillText('LU', 64, 120); g.fillRect(24, 146, 80, 5);
   g.save(); g.translate(64, 236); g.rotate(-Math.PI / 2); g.font = '700 30px "Big Shoulders Display", Arial'; g.fillText('LAMAR', 0, -6); g.fillText('UNIVERSITY', 0, 28); g.restore(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-export function bikeGeometry() {        // front toward +Z; wheels .34 m
-  const k = new Kit(), f = RED, m = '#8c9094'; for (const z of [-.46, .60]) { k.ring(0, .34, z, .32, .022, INK); k.ring(0, .34, z, .29, .008, m); k.cyl(0, .315, z, .025, .025, .05, m); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 8; k.tube([0, .34 - Math.sin(a) * .29, z - Math.cos(a) * .29], [0, .34 + Math.sin(a) * .29, z + Math.cos(a) * .29], .0025, m, 3); } }
-  const bb = [0, .34, .06], seat = [0, .80, -.18], head = [0, .84, .42], low = [0, .70, .46]; k.tube(bb, seat, .017, f); k.tube(seat, head, .016, f); k.tube(bb, low, .019, f); k.tube(low, head, .02, f); for (const x of [.045, -.045]) { k.tube(bb, [x, .34, -.46], .010, f); k.tube(seat, [x, .34, -.46], .009, f); k.tube(low, [x, .34, .60], .012, m); }
-  k.tube(seat, [0, .90, -.21], .013, m); k.box(0, .92, -.20, .14, .05, .25, INK); k.tube(head, [0, 1.0, .40], .014, m); k.tube([-.27, 1.0, .40], [.27, 1.0, .40], .013, m); for (const x of [.27, -.27]) k.tube([x, 1.0, .41], [x * .95, 1.0, .27], .017, INK); k.cyl(0, .33, .06, .09, .09, .02, m); return k.geometry();
 }
 export class Props {
   constructor(world, nodes, edges, lots, drive, racks) {
@@ -28,13 +24,13 @@ export class Props {
     this.lamps = spots.filter(s => s.n % 2 === 0); this.benches = spots.filter(s => s.n % 2 === 1 && s.n % 14 !== 7); this.phones = spots.filter(s => s.n % 14 === 7);
     const inst = (geo, L, m = mat, y = 0, sh = true) => { const o = new THREE.InstancedMesh(geo, m, Math.max(1, L.length)); o.count = L.length; L.forEach((s, i) => o.setMatrixAt(i, M.compose(P.set(s.x, world.height(s.x, s.z) + y, s.z), Q.setFromAxisAngle(UP, s.yaw), S))); o.castShadow = sh; o.receiveShadow = true; o.frustumCulled = false; G.add(o); return o; };
     const lamp = new Kit().cyl(0, 0, 0, .15, .11, .5, INK).cyl(0, .5, 0, .055, .045, 3.5, INK).cyl(0, 4, 0, .10, .13, .10, INK).cyl(0, 4.1, 0, .12, .17, .42, '#ffe2b0', 1).cyl(0, 4.52, 0, .22, .04, .2, INK).tube([0, 3.55, 0], [.62, 3.55, 0], .014, INK).tube([0, 2.1, 0], [.62, 2.1, 0], .014, INK); inst(lamp.geometry(), this.lamps);
-    const bg = new THREE.PlaneGeometry(.56, 1.42).translate(.33, 2.83, 0); inst(bg, this.lamps, new THREE.MeshStandardMaterial({ map: banner(), side: THREE.DoubleSide, roughness: .8 }));
+    const bm = new THREE.MeshStandardMaterial({ map: banner(), roughness: .8 }); for (const s of [0, 1]) inst(new THREE.PlaneGeometry(.56, 1.42).rotateY(s * Math.PI).translate(.33, 2.83, 0), this.lamps, bm);
     const pool = new THREE.InstancedMesh(new THREE.CircleGeometry(6.5, 24).rotateX(-Math.PI / 2), this.poolM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { n: world.u.night }, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30, vertexShader: 'varying vec2 u; void main(){ u = position.xz / 6.5; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform float n; void main(){ float d = 1. - length(u); gl_FragColor = vec4(vec3(1., .72, .40) * d * d * .34 * n, 1.); }' }), Math.max(1, this.lamps.length)); this.lamps.forEach((s, i) => pool.setMatrixAt(i, M.makeTranslation(s.x, world.height(s.x, s.z) + .12, s.z))); pool.frustumCulled = false; pool.renderOrder = 3; G.add(pool); this.pool = pool;
     const bench = new Kit(); for (let i = 0; i < 4; i++) bench.box(0, .45, -.02 + i * .115, 1.75, .035, .095, '#7d4e2f'); for (let i = 0; i < 3; i++) bench.box(0, .60 + i * .13, -.10 - i * .035, 1.75, .10, .03, '#7d4e2f'); for (const x of [-.78, .78]) { bench.box(x, .22, .30, .05, .44, .06, INK); bench.box(x, .45, -.08, .05, .9, .06, INK); bench.box(x, .63, .14, .06, .04, .48, INK); } inst(bench.geometry(), this.benches);
     const ph = new Kit().box(0, .06, 0, .7, .12, .7, '#b7b3a9').cyl(0, .1, 0, .16, .16, 2.5, '#1d57b5', 0, 14).box(0, 1.25, .15, .22, .34, .06, '#e8e8e4').ball(0, 2.72, 0, .15, '#5aa2ff', .8); inst(ph.geometry(), this.phones);
     // ── bicycles in racks ──
     const rk = new Kit(); for (let i = 0; i < 4; i++) { const x = (i - 1.5) * .9; rk.tube([x, 0, .15], [x, .75, .15], .022, '#6d7175').tube([x, .75, .15], [x, .75, -.35], .022, '#6d7175').tube([x, .75, -.35], [x, 0, -.35], .022, '#6d7175'); } this.racks = racks; inst(rk.geometry(), racks);
-    this.bikes = []; racks.forEach((r, a) => { for (let i = 0; i < 3; i++) { const o = (i - 1.2) * .9 + .16, c = Math.cos(r.yaw), s = Math.sin(r.yaw), b = new THREE.Mesh(a + i ? this.bikes[0]?.geometry || bikeGeometry() : bikeGeometry(), mat); b.position.set(r.x + o * c, 0, r.z - o * s); b.position.y = world.height(b.position.x, b.position.z); b.rotation.y = r.yaw + (i === 1 ? 0 : .05); b.castShadow = true; G.add(b); this.bikes.push(b); } });
+    this.bikes = []; racks.forEach((r, a) => { for (let i = 0; i < 3; i++) { const o = (i - 1.2) * .9 + .16, c = Math.cos(r.yaw), s = Math.sin(r.yaw), b = new THREE.Mesh(bikeGeometry(a * 3 + i), mat); b.position.set(r.x + o * c, 0, r.z - o * s); b.position.y = world.height(b.position.x, b.position.z); b.rotation.y = r.yaw + (i === 1 ? 0 : .05); b.castShadow = true; b.look = a * 3 + i; G.add(b); this.bikes.push(b); } });
     const sol = world.solid; for (const s of this.lamps) sol.round(s.x, s.z, .13); for (const s of this.phones) sol.round(s.x, s.z, .36); for (const s of this.benches) { const c = Math.cos(s.yaw), q = Math.sin(s.yaw), x = s.x + q * .1, z = s.z + c * .1; sol.line(x - c * .7, z + q * .7, x + c * .7, z - q * .7, .24).h = .9; } for (const s of racks) { const c = Math.cos(s.yaw), q = Math.sin(s.yaw); sol.line(s.x - c * 1.4 - q * .1, s.z + q * 1.4 - c * .1, s.x + c * 1.4 - q * .1, s.z - q * 1.4 - c * .1, .26).h = .8; } for (const b of this.bikes) this.park(b);
     { const k = new Kit(); for (const [a, b] of world.rails || []) k.tube(a, b, .024, '#70757a', 6); for (const [x, y, z] of world.lights || []) k.box(x, y, z, .5, .05, .22, '#ffe6bd', .8); const m = new THREE.Mesh(k.geometry(), mat); m.castShadow = true; G.add(m); }
     this.bridges();

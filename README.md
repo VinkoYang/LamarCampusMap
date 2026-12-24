@@ -52,10 +52,10 @@ python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif    
 
 注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。
 
-素材来源(都是 CC0):车模来自 Quaternius Cars Bundle(皮卡和面包车用其中的 SUV 在 Blender 里改,校车和 ZIP 公交自建);草、树皮、消防栓来自 Poly Haven。
+素材来源(都是 CC0):车模来自 Quaternius Cars Bundle(皮卡和面包车用其中的 SUV 在 Blender 里改,校车和 ZIP 公交自建);草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 
 
-文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(继承 `safety/js/weather.js`,改那个文件会同时影响这里)、skypanel 天气面板、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 10 MB)。
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(继承 `safety/js/weather.js`,改那个文件会同时影响这里)、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 10 MB)。
 
 ## 文件
 
