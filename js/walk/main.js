@@ -20,7 +20,7 @@ const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const keep = (k, v) => { if (v !== undefined) localStorage.setItem('walk-' + k, v); return localStorage.getItem('walk-' + k); };
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
 const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || (touch ? 'few' : 'many'), sens: +(keep('sens') || 1), third: keep('third') !== '0', tips: keep('tips') || 'on' };
-const low = Q.has('low') || cfg.q === 'low' || (touch && !Q.has('high') && cfg.q !== 'high'), CROWD = { none: 0, few: 9, many: low ? 14 : 30 };
+const low = Q.has('low') || cfg.q === 'low' || (touch && !Q.has('high') && cfg.q !== 'high'), CROWD = { none: 0, few: low ? 10 : 40, many: low ? 26 : 96 };
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
 const WALKS = [['First day on campus', 'nancy-and-ken-evans-welcome-center', ['wimberly', 'setzer-student-center', 'mary-john-gray-library', 'brooks-shivers-dining-hall']], ['Engineering and science', 'cherry-engineering', ['lucas-engineering', 'maes', 'archer-building', 'hayes-biology', 'science-technology-building']],
   ['Arts and music', 'dishman-art-museum', ['art', 'james-m-jimmy-simmons-music-building', 'university-theatre-kvlu', 'communication']], ['Living and playing', 'sheila-umphrey-recreational-sports-center', ['brooks-shivers-dining-hall', 'gentry-hall-cardinal-village-i', 'combs-hall-cardinal-village-iii', 'wayne-a-reaud-building']]];
@@ -65,11 +65,11 @@ async function boot() {
   sky = new Sky(scene, W, low); nodesXZ = graph.coord.map(q => W.toXZ(q));
   props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
   traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY);
-  W.traffic = traffic; makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
+  W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), mo = new Date().getMonth(); season(mo < 2 || mo > 10 ? 3 : mo < 5 ? 0 : mo < 9 ? 1 : 2); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
-  crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]);
+  crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; }
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame);
 }
@@ -112,8 +112,8 @@ function season(i) { W.u.season.value = i; sky.date = [new Date(2026, 3, 5), new
 let pr = Math.min(devicePixelRatio, low ? 1.5 : 1.75), slow = 0, fast = 0; const prMax = pr;
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); if (sky) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
 function pace(dt) {
-  if (dt > .2) return; slow = dt > .037 ? slow + 1 : Math.max(0, slow - 2); fast = dt < .0175 ? fast + 1 : 0;
-  if (slow > 45) { slow = 0; if (pr > 1) pr = Math.max(1, pr * .85); else if (post) post = null; else if (pr > .75) pr = Math.max(.75, pr * .85); else if (crowd.want > 12) crowd.count = 12; else return; fit(); } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
+  if (dt > .2 || st.test) return; slow = dt > .037 ? slow + 1 : Math.max(0, slow - 2); fast = dt < .0175 ? fast + 1 : 0;
+  if (slow > 45) { slow = 0; if (pr > 1) pr = Math.max(1, pr * .85); else if (post) post = null; else if (pr > .75) pr = Math.max(.75, pr * .85); else if (crowd.want > 45) crowd.count = 45; else if (crowd.want > 16) crowd.count = 16; else return; fit(); } else if (fast > 900 && crowd.want < CROWD[cfg.crowd]) { crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); fast = 0; } else if (fast > 600 && pr < prMax) { pr = Math.min(prMax, pr * 1.1); fast = 0; fit(); }
 }
 
 // ── moving ──
@@ -443,10 +443,10 @@ function frame(ms) {
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
-  W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
+  W.weather = sky.weather; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, dt, far => sound.play.thunder(far)); const rd = Math.min(1, [...traffic.cars, ...traffic.lines].reduce((s, c) => s + c.v / (60 + (c.x - st.p.x) ** 2 + (c.z - st.p.z) ** 2), 0) * 1.6); sound.update(time, dt, { weather: sky.weather, night: W.u.night.value, season: W.u.season.value, speed: st.v, mode: st.mode, fly: st.fly, moved: st.moved, grass: W.grassAt(st.p.x, st.p.z), road: rd, trees: 1 });
   if (post) post.render(W.u.night.value); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
-if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; for (let i = 0; i < s / d; i++) frame(x += d * 1000); }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
+if (Q.has('debug')) window.dbg = { st, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, places, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => { console.error(e); $('load-text').innerHTML = `${esc(/WebGL/i.test(e.message) ? 'This browser cannot show 3D graphics.' : 'The campus did not load. Check the connection and reload.')} <a href="index.html" style="color:var(--red)">Open the 2D map</a>`; });

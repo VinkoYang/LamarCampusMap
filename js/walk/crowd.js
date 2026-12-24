@@ -1,48 +1,84 @@
-// People on campus: they walk the mapped paths, chat, text and sit. Simulated, not real people.
+// People on campus: they walk the mapped paths alone or in small groups, stop to chat, text and sit. Simulated, not real people.
 import * as THREE from 'three';
 import { Person } from './people.js';
+import { curve } from './traffic.js';
 
-const R = 105, rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a));
+// share of the full crowd by hour: made up, there is no count of people behind it
+export const DAY = [[0, .03], [5, .02], [6.5, .10], [7.6, .42], [8.6, .74], [10, .95], [12.2, 1], [13.6, .92], [15, .82], [16.6, .66], [18, .48], [20, .30], [22, .14], [24, .03]];
+export function level(h, weekend, weather) { let k = curve(DAY, h) * (weekend ? .32 : 1); const m = (h % 1) * 60; if (!weekend && h > 7.7 && h < 17.2 && (m > 50 || m < 6)) k = Math.min(1.1, k * 1.3); return k * ({ rain: .5, storm: .16, snow: .6, fog: .85, severe: .03 }[weather] || 1); }      // a wave between classes, just before and after the hour
+const SLOT = { 1: [[0, 0]], 2: [[-.42, 0], [.42, .12]], 3: [[-.8, .10], [0, 0], [.8, .16]], 4: [[-.44, 0], [.42, .10], [-.40, 1.30], [.44, 1.36]], 5: [[-.8, .10], [0, 0], [.8, .12], [-.44, 1.42], [.42, 1.36]] };
+
 export class Crowd {
   constructor(world, scene, ids, nodes, edges, benches, n) {
-    Object.assign(this, { w: world, scene, ids, nodes, benches, L: [], want: n, busy: 0 });
-    this.adj = nodes.map(() => []); for (const e of edges) if (e.kind === 0 || e.kind === 1 || e.kind === 4) { this.adj[e.a].push(e.b); this.adj[e.b].push(e.a); }
+    Object.assign(this, { w: world, scene, ids, nodes, benches, L: [], U: [], want: n, busy: 0, tm: 0, R: world.q.low ? 80 : 98, made: 0 });
+    this.adj = nodes.map(() => []); for (const e of edges) if (e.kind === 0 || e.kind === 1 || e.kind === 4 || (e.kind === 5 && this.paved(e))) { this.adj[e.a].push(e.b); this.adj[e.b].push(e.a); }
     this.ok = nodes.map((q, i) => i).filter(i => this.adj[i].length && !world.at(...nodes[i], .5));
   }
-  set count(n) { this.want = n; while (this.L.length > n) this.L.pop().p.dispose(); }
-  spot(P, near) {                      // a path node in range; close ones only while the first people appear
-    for (let k = 0; k < 60; k++) { const i = this.ok[Math.random() * this.ok.length | 0], [x, z] = this.nodes[i], d = Math.hypot(x - P.x, z - P.z); if (d < R * .9 && d > (near ? 9 : 48)) return i; }
-    for (let k = 0; k < 400; k++) { const i = this.ok[Math.random() * this.ok.length | 0], [x, z] = this.nodes[i], d = Math.hypot(x - P.x, z - P.z); if (d < R * .95 && d > (near ? 7 : 38)) return i; } return -1;
+  paved(e) { const [ax, az] = this.nodes[e.a], [bx, bz] = this.nodes[e.b], n = Math.ceil(e.d / 1.4); if (e.d > 32 || e.d < 4) return false; for (let i = 0; i <= n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if (this.w.grassAt(x, z) || this.w.roadAt(x, z) || this.w.at(x, z, .6) || this.w.solid.hit(x, z, .5)) return false; } return true; }      // open ground such as a plaza
+  next(a, b) { const o = this.adj[b].filter(n => n !== a); if (!o.length) return -1; const [bx, bz] = this.nodes[b], ux = bx - this.nodes[a][0], uz = bz - this.nodes[a][1], f = o.filter(n => { const x = this.nodes[n][0] - bx, z = this.nodes[n][1] - bz; return x * ux + z * uz > .3 * Math.hypot(x, z) * Math.hypot(ux, uz); }); return any(f.length && Math.random() < .8 ? f : o); }
+  set count(n) { this.want = n; }
+  target() { return Math.round(this.want * level(this.w.hour ?? 14, this.w.weekend, this.w.weather)); }
+  async grow() { if (this.busy) return; this.busy = 1; try { let k = this.made++; const of = k => this.ids[(k * 5 + 2 + (k / this.ids.length | 0)) % this.ids.length]; while (of(k) === this.me && this.ids.length > 1) k = this.made++; const c = { p: await Person.make(of(k), this.scene), off: true, role: 'walk', lag: 0 }; c.p.root.visible = false; this.L.push(c); } finally { this.busy = 0; } }
+
+  // ── where a group starts ──
+  seen(x, z, P, cam) { const d = Math.hypot(x - P.x, z - P.z); if (d > 62) return false; if (!cam) return d < 45; return d < 14 || (x - cam.position.x) * cam.dx + (z - cam.position.z) * cam.dz > -2; }
+  spot(P, near, cam) { const D = (this.doors || []).filter(i => Math.hypot(this.nodes[i][0] - P.x, this.nodes[i][1] - P.z) < 75), use = D.length && Math.random() < .4; for (let k = 0; k < 160; k++) { const i = use && k < 40 ? any(D) : any(this.ok), [x, z] = this.nodes[i], d = Math.hypot(x - P.x, z - P.z); if (d > this.R * .93 || d < (near ? 6 : 16)) continue; if (near || !this.seen(x, z, P, cam)) return i; } return -1; }
+  add(P, near, cam) {
+    const F = this.L.filter(c => c.off && !c.unit && !c.hold); if (!F.length || (F.length < 5 && this.L.length < this.target())) return 0; const r = Math.random(); let role = r < .52 ? 'walk' : r < .60 ? 'chat' : r < .82 ? 'walk' : r < .92 ? 'sit' : 'text', n = 1;
+    if (r < .17 || role === 'chat') { const q = Math.random(); n = q < .42 ? 2 : q < .74 ? 3 : q < .91 ? 4 : 5; } if (role === 'sit' && Math.random() < .3) n = 2; if (F.length < n) n = F.length; if (n === 1 && role === 'chat') role = 'walk';
+    const M = [], ids = new Set(); for (const c of F) { if (M.length === n) break; if (!ids.has(c.p.id)) { ids.add(c.p.id); M.push(c); } } const u = { M, role, T: rnd(35, 130), v: rnd(1.12, 1.52) - .05 * M.length, f: 1, base: M.length > 1 ? .3 : rnd(.35, .95), kerb: 0, trail: [], tk: 0 };
+    if (role === 'sit') { const B = this.benches.filter(b => !b.used && Math.hypot(b.x - P.x, b.z - P.z) < this.R * .85 && (near || !this.seen(b.x, b.z, P, cam)) && Math.hypot(b.x - P.x, b.z - P.z) > 5); if (!B.length) return 0; const b = any(B); b.used = u; u.bench = b; M.forEach((c, i) => { const o = M.length > 1 ? i ? .42 : -.42 : rnd(-.45, .45), p = c.p; this.wake(c, u, 'sit'); p.yaw = b.yaw; p.pos.set(b.x + Math.cos(b.yaw) * o, 0, b.z - Math.sin(b.yaw) * o); p.pos.y = this.w.stand(p.pos.x, p.pos.z); p.pose = p.last = 'sit'; p.poseK = 1; p.idle = Math.random() < .45 ? 'text' : 'idle'; }); this.U.push(u); return M.length; }
+    let i = this.spot(P, near, cam), at; if (role === 'chat' || role === 'text') { const D = (this.front || []).filter(d => { const q = Math.hypot(d.x - P.x, d.z - P.z); return q < 85 && q > 7 && (near || !this.seen(d.x, d.z, P, cam)); }); if (D.length && Math.random() < .5) { at = any(D); i = at.i; } } if (i < 0) return 0; u.a = i; u.b = any(this.adj[i]); u.s = 0; const [x, z] = this.nodes[i];
+    if (role !== 'walk') { const c = (at && this.circle(u, at.x, at.z, [5, 7, 9, 11])) || this.circle(u, x, z); if (!c) u.role = 'walk'; else u.T = rnd(25, 100); }
+    M.forEach(c => { this.wake(c, u, u.role); }); this.aimAll(u, true); for (const c of M) { const p = c.p; p.pos.set(c.tx, this.w.stand(c.tx, c.tz), c.tz); p.yaw = c.face ?? 0; } if (u.role === 'text') M[0].p.idle = 'text'; this.U.push(u); return M.length;
   }
-  place(c, P, near) {
-    const p = c.p; Object.assign(c, { role: 'walk', wait: 0, talk: false, mate: null }); p.pose = null; p.poseK = 0; p.speed = 0; p.idle = 'idle'; p.lookAt = null; p.act = null; const r = Math.random();
-    if (r < .13) { const B = this.benches.filter(b => !b.used && Math.hypot(b.x - P.x, b.z - P.z) < R * .8 && Math.hypot(b.x - P.x, b.z - P.z) > (near ? 6 : 30)); if (B.length) { const b = B[Math.random() * B.length | 0]; this.free(c); b.used = c; c.bench = b; c.role = 'sit'; const o = rnd(-.45, .45); p.yaw = b.yaw; p.pos.set(b.x + Math.cos(b.yaw) * o, 0, b.z - Math.sin(b.yaw) * o); p.pos.y = this.w.stand(p.pos.x, p.pos.z); p.pose = p.last = 'sit'; p.poseK = 1; p.idle = Math.random() < .4 ? 'text' : 'idle'; return true; } }
-    this.free(c); const i = this.spot(P, near); if (i < 0) { p.root.visible = false; c.off = true; return false; } c.off = false; p.root.visible = true; const [x, z] = this.nodes[i];
-    if (r < .42) { const a = rnd(0, 6.28); for (const d of [2.6, 3.4, 2, 4.4]) for (let k = 0; k < 6; k++) { const X = x + Math.cos(a + k) * d, Z = z + Math.sin(a + k) * d; if (!this.w.grassAt(X, Z) || this.w.blocked(X, Z)) continue; p.pos.set(X, this.w.stand(X, Z), Z); p.yaw = rnd(0, 6.28); c.role = r < .30 ? 'talk' : 'text'; p.idle = c.role; const m = this.L.find(o => o !== c && o.role === 'talk' && o.solo && Math.hypot(o.p.pos.x - P.x, o.p.pos.z - P.z) > (near ? 5 : 30));
-        if (c.role === 'talk') { if (m) { const q = m.p, b = rnd(0, 6.28); p.pos.set(q.pos.x + Math.sin(b) * 1.15, 0, q.pos.z + Math.cos(b) * 1.15); if (this.w.blocked(p.pos.x, p.pos.z)) { c.role = 'text'; p.idle = 'text'; } else { p.pos.y = this.w.stand(p.pos.x, p.pos.z); p.yaw = b + Math.PI; q.yaw = b; m.solo = false; c.solo = false; c.mate = m; m.mate = c; p.idle = Math.random() < .5 ? 'idle' : 'talk'; } } else c.solo = true; } return true; } }
-    c.a = i; c.b = this.adj[i][Math.random() * this.adj[i].length | 0]; c.s = 0; c.v = rnd(1.12, 1.55); c.off0 = rnd(.35, .95); c.o = undefined; p.pos.set(x, this.w.stand(x, z), z); return true;
+  wake(c, u, role) { const p = c.p; Object.assign(c, { unit: u, off: false, role, talk: false, o: undefined, lag: 0, face: undefined }); p.pose = null; p.poseK = 0; p.speed = 0; p.idle = 'idle'; p.lookAt = null; p.act = null; p.root.visible = true; }
+  end(u) { for (const c of u.M) if (c.unit === u) { c.unit = null; c.off = true; c.p.root.visible = false; } if (u.bench) u.bench.used = null; this.U.splice(this.U.indexOf(u), 1); }
+  circle(u, x, z, far) {                    // open ground beside the path, off the road, for people to stand in a ring
+    const n = u.M.length, r = n > 1 ? .42 + .13 * n : 0; for (const d of far || [2.4, 3.2, 1.8, 4.2]) for (let k = 0, a0 = rnd(0, 6.28); k < 8; k++) { const X = x + Math.cos(a0 + k * .785) * d, Z = z + Math.sin(a0 + k * .785) * d; if (this.w.roadAt(X, Z) || (!this.w.grassAt(X, Z) && (d < 3 || (far && this.nodes.some(q => Math.abs(q[0] - X) < 1.6 && Math.abs(q[1] - Z) < 1.6))))) continue; let bad = this.U.some(o => o.cx !== undefined && o !== u && Math.hypot(o.cx - X, o.cz - Z) < 2.6); for (let i = 0; i < n && !bad; i++) { const a = i / n * 6.283 + k; bad = this.w.blocked(X + Math.cos(a) * r, Z + Math.sin(a) * r) || this.w.roadAt(X + Math.cos(a) * r, Z + Math.sin(a) * r); } if (bad) continue; u.cx = X; u.cz = Z; u.cr = r; u.c0 = k; return true; } return false;
   }
-  free(c) { if (c.bench) { c.bench.used = null; c.bench = null; } if (c.mate) { c.mate.mate = null; c.mate.solo = true; c.mate = null; } c.solo = false; }
-  async grow(P, near) {
-    if (this.busy || this.L.length >= this.want) return; this.busy = 1; try { const c = { p: await Person.make(this.ids[(this.L.length * 5 + 2) % this.ids.length], this.scene) }; this.place(c, P, near); this.L.push(c); } finally { this.busy = 0; }
+  back(u, d, o) {                      // the point d metres behind the front of the group along the way it came
+    let s = u.s - d, a = u.a, b = u.b, i = u.trail.length; while (s < 0 && i > 0) { b = a; a = u.trail[--i]; s += Math.hypot(this.nodes[b][0] - this.nodes[a][0], this.nodes[b][1] - this.nodes[a][1]); } const [ax, az] = this.nodes[a], [bx, bz] = this.nodes[b], l = Math.hypot(bx - ax, bz - az) || .01; o.ux = (bx - ax) / l; o.uz = (bz - az) / l; o.x = ax + o.ux * s; o.z = az + o.uz * s; return o;
   }
+  aimAll(u, near) {
+    const n = u.M.length; if (u.role === 'walk') { const q = this.tmp ||= {}; u.M.forEach((c, i) => { const S = SLOT[n][i]; this.back(u, S[1] * u.f + (1 - u.f) * i * .95, q); const want = u.base + S[0] * u.f; let o = want; if (near && !u.fresh) { o = this.w.dodge(q.x, q.z, q.ux, q.uz, want, 1.2, .24); } c.o = c.o === undefined ? o : c.o + Math.max(-.12, Math.min(.12, o - c.o)); c.tx = q.x - q.uz * c.o; c.tz = q.z + q.ux * c.o; c.face = Math.atan2(q.ux, q.uz); }); }
+    else if (u.cx !== undefined) u.M.forEach((c, i) => { const a = i / n * 6.283 + u.c0; c.tx = u.cx + Math.cos(a) * u.cr; c.tz = u.cz + Math.sin(a) * u.cr; c.face = n > 1 ? Math.atan2(u.cx - c.tx, u.cz - c.tz) : c.face ?? a; });
+  }
+  // ── one frame ──
   update(t, dt, P, tick, near, cam) {
-    this.grow(P, near); const Pd = this.w.peds ||= []; Pd.length = 0; for (const c of this.L) if (!c.off) Pd.push({ x: c.p.pos.x, z: c.p.pos.z, vx: Math.sin(c.p.yaw) * c.p.speed, vz: Math.cos(c.p.yaw) * c.p.speed, cross: !!c.kerb });
-    this.L.forEach((c, k) => {
-      const p = c.p, d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (c.hold) { p.update(dt); return; } if (d > R || c.off) { if ((tick + k) % 9 === 0) this.place(c, P); return; }
-      const skip = d > 60 ? 4 : d > 32 ? 2 : 1; c.lag = (c.lag || 0) + dt; if ((tick + k) % skip) return; const D = c.lag; c.lag = 0;
-      if (c.role === 'walk' && !c.talk) {
-        let [ax, az] = this.nodes[c.a], [bx, bz] = this.nodes[c.b], l = Math.hypot(bx - ax, bz - az) || .01, ux = (bx - ax) / l, uz = (bz - az) / l; if (c.kerb || !this.w.roadAt(p.pos.x, p.pos.z) || this.w.mover(p.pos.x + ux * 1.1, p.pos.z + uz * 1.1, .3)) { const at = [1.2, 2.4, 3.4].find(q => this.w.roadAt(p.pos.x + ux * q, p.pos.z + uz * q)); c.kerb = (at && this.w.traffic?.coming(p.pos.x, p.pos.z, ux, uz)) || this.w.mover(p.pos.x + ux * 1.1, p.pos.z + uz * 1.1, .3) ? (c.kerb || 0) + D : 0; } else c.kerb = 0;
-        const close = d < 1.5 && ((P.x - p.pos.x) * ux + (P.z - p.pos.z) * uz) > 0; c.wait = close ? Math.min(2.5, c.wait + D) : 0;
-        p.speed += (((close && c.wait < 2.4) || c.kerb ? 0 : c.v) - p.speed) * Math.min(1, D * 5); c.s += p.speed * D;
-        while (c.s > l) { c.s -= l; const o = this.adj[c.b].filter(n => n !== c.a), n = o.length ? o[Math.random() * o.length | 0] : c.a; c.a = c.b; c.b = n; [ax, az] = this.nodes[c.a]; [bx, bz] = this.nodes[c.b]; l = Math.hypot(bx - ax, bz - az) || .01; ux = (bx - ax) / l; uz = (bz - az) / l; }
-        if (d < 60) { const o = this.w.dodge(ax + ux * c.s, az + uz * c.s, ux, uz, c.off0, 1.2, .24); c.o = (c.o ?? c.off0) + Math.max(-1.4 * D, Math.min(1.4 * D, o - (c.o ?? c.off0))); } else c.o = c.off0; const tx = ax + ux * c.s - uz * c.o, tz = az + uz * c.s + ux * c.o, kf = Math.min(1, D * 3.2), nx = p.pos.x + (tx - p.pos.x) * kf, nz = p.pos.z + (tz - p.pos.z) * kf; if (Math.hypot(tx - p.pos.x, tz - p.pos.z) > 6) p.pos.set(tx, 0, tz); else { p.pos.x = nx; p.pos.z = nz; }
-        p.pos.y = this.w.stand(p.pos.x, p.pos.z); const y = Math.atan2(ux, uz), dy = Math.atan2(Math.sin(y - p.yaw), Math.cos(y - p.yaw)); p.yaw += dy * Math.min(1, D * 4);
+    const W = this.w, N = this.target(), Pd = W.peds ||= []; Pd.length = 0; let here = 0; for (const u of this.U) here += u.M.length; this.here = here;
+    if (this.L.length < Math.max(N, 1) && this.want) this.grow(); this.tm -= dt;
+    if (this.tm <= 0) { this.tm = near ? .05 : .22; if (here < N) for (let i = 0; i < (near ? 8 : 2); i++) here += this.add(P, near, cam); if (here > N + 3) { const u = this.U.find(u => !u.M.some(c => c.talk || c.hold || this.seen(c.p.pos.x, c.p.pos.z, P, cam))); if (u) this.end(u); } }
+    for (const u of [...this.U]) this.group(u, dt, P, tick, cam); for (const c of this.L) if (!c.unit && (c.hold || c.was)) { if (c.hold) { c.was = true; c.p.update(dt); } else { c.was = false; this.rejoin(c); } }
+    this.part(P); for (const c of this.L) if (!c.off) Pd.push({ x: c.p.pos.x, z: c.p.pos.z, vx: Math.sin(c.p.yaw) * c.p.speed, vz: Math.cos(c.p.yaw) * c.p.speed, cross: c.unit?.kerb > 0 });
+  }
+  rejoin(c) { let b = -1, m = 1e9; for (const i of this.ok) { const d = Math.hypot(this.nodes[i][0] - c.p.pos.x, this.nodes[i][1] - c.p.pos.z); if (d < m) { m = d; b = i; } } const u = { M: [c], role: 'walk', T: rnd(40, 120), v: 1.3, f: 1, base: .6, kerb: 0, trail: [], tk: 0, a: b, b: any(this.adj[b]), s: 0 }; const y = c.p.yaw; this.wake(c, u, 'walk'); c.p.yaw = y; this.U.push(u); }
+  part(P) { const A = this.L.filter(c => !c.off && c.role !== 'sit' && Math.abs(c.p.pos.x - P.x) < 34 && Math.abs(c.p.pos.z - P.z) < 34); for (let i = 0; i < A.length; i++) for (let k = i + 1; k < A.length; k++) { const p = A[i].p.pos, q = A[k].p.pos, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), m = .56; if (d > m || d < .001) continue; const g = (m - d) / d * .22; if (!this.w.blocked(q.x + dx * g, q.z + dz * g)) { q.x += dx * g; q.z += dz * g; } if (!this.w.blocked(p.x - dx * g, p.z - dz * g)) { p.x -= dx * g; p.z -= dz * g; } } }
+  group(u, dt, P, tick, cam) {
+    const W = this.w; for (const c of u.M) if (c.hold) { u.M = u.M.filter(q => q !== c); c.unit = null; c.p.lookAt = null; if (u.role !== 'sit') u.cx = undefined; } if (!u.M.length) return this.end(u); const lead = u.M[0].p.pos, d = Math.hypot(lead.x - P.x, lead.z - P.z), talk = u.M.some(c => c.talk), k = u.M[0].k ??= Math.random() * 60 | 0; if (d > this.R + 8 && !talk) return this.end(u);
+    const skip = d > 85 ? 6 : d > 55 ? 4 : d > 30 ? 2 : 1; u.lag = (u.lag || 0) + dt; if ((tick + k) % skip) return; const D = Math.min(.4, u.lag); u.lag = 0; if (!talk) u.T -= D;
+    if (u.role === 'walk' && !talk) {
+      const q = this.back(u, 0, this.q ||= {}), x = lead.x, z = lead.z; let stop = false;
+      if (d < 95) { const at = !W.roadAt(x, z) && [1.0, 2.0, 3.2].find(e => W.roadAt(x + q.ux * e, z + q.uz * e)); u.kerb = at && W.traffic?.coming(x, z, q.ux, q.uz) ? u.kerb + D : 0; stop = u.kerb > 0 || u.M.some(c => W.mover(c.p.pos.x + q.ux * .9, c.p.pos.z + q.uz * .9, .35)); } else u.kerb = 0;
+      const slow = u.M.some(c => Math.hypot(c.tx - c.p.pos.x, c.tz - c.p.pos.z) > 2.2); u.go = (u.go ?? u.v) + ((stop ? 0 : slow ? u.v * .45 : u.v) - (u.go ?? u.v)) * Math.min(1, D * 4); u.s += u.go * D;
+      let [ax, az] = this.nodes[u.a], [bx, bz] = this.nodes[u.b], l = Math.hypot(bx - ax, bz - az) || .01; while (u.s > l) { u.s -= l; const o = this.next(u.a, u.b), n = o < 0 ? u.a : o; u.trail.push(u.a); if (u.trail.length > 8) u.trail.shift(); u.a = u.b; u.b = n; if (o < 0) u.trail.length = 0; [ax, az] = this.nodes[u.a]; [bx, bz] = this.nodes[u.b]; l = Math.hypot(bx - ax, bz - az) || .01;
+        if (u.T < 0 && u.M.length > 1 && this.circle(u, ax, az)) { u.role = 'chat'; u.T = rnd(25, 80); u.M.forEach(c => { c.role = 'chat'; c.o = undefined; }); break; } }
+      if (u.role === 'walk' && u.M.length > 1 && d < 80 && (u.tk -= D) < 0) { u.tk = .4; const g = this.back(u, 0, {}), w = u.M.length > 2 ? 1.35 : .95, L = [-1, 1].map(s => [g.x - g.uz * (u.base + s * w), g.z + g.ux * (u.base + s * w)]), hard = L.filter(p => W.blocked(p[0], p[1])).length, soft = L.filter(p => W.grassAt(p[0], p[1])).length; u.want = hard ? 0 : soft > 1 && u.M.length > 2 ? .62 : 1; }
+      u.f += ((u.want ?? 1) - u.f) * Math.min(1, D * 1.2);
+    } else if (u.role === 'chat' && !talk) { u.kerb = 0; if (u.T < 0) { u.role = 'walk'; u.cx = undefined; u.T = rnd(50, 150); u.trail = []; let m = 1e9; for (const n of [u.a, u.b]) { const e = Math.hypot(this.nodes[n][0] - lead.x, this.nodes[n][1] - lead.z); if (e < m) { m = e; u.n0 = n; } } u.a = u.n0; u.b = any(this.adj[u.a]); u.s = 0; u.M.forEach(c => { c.role = 'walk'; c.p.idle = 'idle'; }); } }
+    this.aimAll(u, d < 60); u.say = (u.say ?? 0) - D; if (u.M.length > 1 && u.say < 0) { u.say = rnd(2.4, 6.5); u.who = Math.random() * u.M.length | 0; u.quiet = Math.random() < .18; } const sp = u.M[u.who || 0];
+    for (const c of u.M) {
+      const p = c.p, e = Math.hypot(p.pos.x - P.x, p.pos.z - P.z);
+      if (u.role !== 'sit' && !c.talk) {
+        const dx = c.tx - p.pos.x, dz = c.tz - p.pos.z, r = Math.hypot(dx, dz), walk = u.role === 'walk', top = Math.max(1.35, u.v * 1.45); let m = Math.min(r, (walk ? Math.min(top, r * 3.2 + (u.go || 0) * .55) : Math.min(1.25, r * 2.4)) * D); if (r > 9 && e > 30) m = r; if (m > 1e-4) { p.pos.x += dx / r * m; p.pos.z += dz / r * m; }
+        const v = r > 9 ? 0 : m / D; p.speed += (v - p.speed) * Math.min(1, D * 6); if (p.speed < .12) p.speed = 0; p.pos.y = W.stand(p.pos.x, p.pos.z); const y = p.speed > .45 && !(walk && r < .5) ? Math.atan2(dx, dz) : c.face; if (y !== undefined && (p.speed > .3 || !walk)) p.yaw += ang(y - p.yaw) * Math.min(1, D * (walk ? 4 : 3));
+        if (u.role === 'chat') { const on = c === sp && !u.quiet && p.speed < .2; p.idle = on ? 'talk' : 'idle'; if (!on && !p.act && Math.random() < D * .06) p.do('nod'); }
       } else if (!c.talk) p.speed = 0;
-      p.lookAt = d < 3.2 || c.talk ? P : c.mate ? c.mate.p.pos : null;
-      if (c.talk) { p.speed *= .8; const y = Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw; if (c.role !== 'sit') p.yaw += Math.atan2(Math.sin(y), Math.cos(y)) * Math.min(1, D * 4) * (c.aim === undefined ? 1 : 0); if (c.aim !== undefined) p.yaw += Math.atan2(Math.sin(c.aim - p.yaw), Math.cos(c.aim - p.yaw)) * Math.min(1, D * 5); }
-      if (cam && d > 14) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = d < 45; if (a < -6) { p.root.visible = false; return; } } p.root.visible = true; p.update(D);
-    });
+      if (c.talk) { p.speed *= .8; const y = ang(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw); if (c.role !== 'sit' && c.aim === undefined) p.yaw += y * Math.min(1, D * 4); if (c.aim !== undefined) p.yaw += ang(c.aim - p.yaw) * Math.min(1, D * 5); }
+      const pal = u.M.length > 1 ? (c === sp ? u.M[((u.who || 0) + 1) % u.M.length] : sp) : null; p.lookAt = c.talk || e < 2.6 ? P : pal && (u.role !== 'walk' || !u.quiet) ? pal.p.pos : talk && !c.talk ? P : null;
+      p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (a < -6 && e > 9) { p.root.visible = false; continue; } } p.root.visible = true; p.update(D);
+    }
   }
   nearest(P, r) { let b = null; for (const c of this.L) { if (c.off || c.hold) continue; const d = Math.hypot(c.p.pos.x - P.x, c.p.pos.z - P.z); if (d < r) { r = d; b = c; } } return b; }
 }
