@@ -1,7 +1,7 @@
-"""Mary and John Gray Library: floor plans of levels 1 and 8, read from the drawing's own lines, in room metres.
+"""Mary and John Gray Library: floor plans of all eight levels, read from the drawing's own lines, in room metres. Levels 1 and 8 here, 2 to 7 in library_upper.py.
 
 Source: Design Development Submission, Stantec, May 16 2024, in the May 2024 board materials of the Texas State University System,
-pages 234 (level 1) and 241 (level 8). A design drawing, not a record of what was built.
+pages 234 (level 1) to 241 (level 8). A design drawing, not a record of what was built.
 The walls come from the vector lines: their coordinates make a grid, and a cell is wall where the page is black. Doors, glass and furniture
 are listed below in page points. The page is squeezed sideways: round columns are 0.915 as wide as high, and so is the plan against the
 elevations on pages 228 and 229. The scale is fitted to the elevations and to the lidar outline of the towers.
@@ -31,8 +31,8 @@ GLASS = {1: [
 ], 8: [(x0, y0, x1, y1) for y0, y1 in ((201.4,203.3),(545.1,547)) for x0, x1 in ((166.4,223.2),(229.4,286.4),(292.4,349.3),(354.8,412.2))]
    + [(477,274.9,478.7,333.7),(477,340.1,478.7,408.3),(477,414.9,478.7,473.8)]}
 # doorways you walk through
-OPEN = {1: [(301.3,574.7,316.3,576.4),(319.8,574.7,334.8,576.4),(511.7,344.5,513.7,360.8),(511.7,373.3,513.7,389.5),(400.8,467.2,408.5,468.6)],
-        8: [(427,295,428.8,311),(427,437.3,428.8,453.2)]}
+OPEN = {1: [(301.3,574.7,316.3,576.4),(319.8,574.7,334.8,576.4),(511.7,344.5,513.7,360.8),(511.7,373.3,513.7,389.5),(400.8,467.2,408.5,468.6),(416.6,260.2,424.2,262.8),(416.6,471.8,424.2,474.4)],
+        8: [(427,295,428.8,311),(427,437.3,428.8,453.2),(454,257.2,456.2,264.6),(454,483.4,456.2,491.4)]}
 # ways out: name, x, y in the middle of the opening, half of its width in points, the way into the building
 EXITS = [('east1',534.7,352.6,8.1,-1,0),('east2',534.7,381.4,8.1,-1,0),('south1',308.8,604.2,7.5,0,-1),('south2',327.3,604.2,7.5,0,-1),('west',86,294.5,8.2,1,0),('west2',86,458.5,8,1,0),('cafe',259.5,604.2,7.5,0,-1)]
 # doors that stay shut: x, y on the wall line, the side you see it from, leaves; s: a plate beside it
@@ -42,27 +42,27 @@ SHUT = {1: [
  (225.9,306.8,1,0,1,'Office'),(225.9,318,1,0,1,'Office'),(225.9,361.3,1,0,1,'Workroom'),(225.9,371.9,1,0,1,'Office'),(225.9,416,1,0,1,'Office'),(225.9,427.3,1,0,1,'Office'),
  (238.3,306.8,-1,0,1,'Office'),(238.3,318,-1,0,1,'Office'),(238.3,388.5,-1,0,1,'Workroom'),(238.3,416,-1,0,1,'Office'),(238.3,427.3,-1,0,1,'Office'),
  (245,467,0,-1,1,'Office'),(255,467,0,-1,1,'Office'),(204,501,1,0,1,''),(204,501,-1,0,1,''),
- (420,262,0,1,1,'Stair B'),(420,473,0,-1,1,'Stair A'),(149.2,439.5,1,0,1,'Men'),(163.6,439.5,-1,0,1,'Women'),(117.7,449,0,1,1,'Restroom'),(91.6,449,0,1,1,''),
+ (149.2,439.5,1,0,1,'Men'),(163.6,439.5,-1,0,1,'Women'),(117.7,449,0,1,1,'Restroom'),(91.6,449,0,1,1,''),
  (169.6,487.8,1,0,1,''),(190.8,519,1,0,1,''),(190.8,532.7,1,0,1,''),
 ], 8: [
  (227.2,216.3,1,0,2,''),(227.2,532.5,1,0,2,''),(225.6,216.3,-1,0,2,''),(225.6,532.5,-1,0,2,''),(251.4,227.3,0,-1,2,'Kitchen'),(251.4,520.7,0,1,2,'Kitchen'),
- (438.3,260.3,1,0,1,'Women'),(438.3,488.5,1,0,1,'Men'),(454.6,260.3,-1,0,1,'Stair B'),(454.6,488.5,-1,0,1,'Stair A')]}
+ (438.3,260.3,1,0,1,'Women'),(438.3,488.5,1,0,1,'Men')]}
 # elevator doors: x, y on the wall line, the side you see it from
 LIFTS = {1: [(401.8,350.1,0,1),(423.2,350.1,0,1),(401.8,383.9,0,-1),(423.2,383.9,0,-1)], 8: [(404.3,357.2,0,1),(425.4,357.2,0,1),(404.3,391,0,-1),(425.4,391,0,-1)]}
 # rooms: letter, a point inside; the rest of the page is left solid
 SEEDS = {1: [('c',150,275),('u',176,150),('u',180,205),('u',175,235),('o',205,295),('o',205,325),('o',200,350),('o',210,385),('o',210,410),('o',210,435),('o',255,295),('o',255,325),('o',255,350),('o',255,410),('o',255,435),
-             ('o',228,480),('o',268,480),('s',240,560),('v',318,590),('w',523,352),('i',375,520)],
-         8: [('e',320,300),('p',455,300),('k',190,215),('k',200,532)]}
+             ('o',228,480),('o',268,480),('s',240,560),('v',318,590),('w',523,352),('i',375,520),('t',420,250),('t',420,480)],
+         8: [('e',320,300),('p',455,300),('k',190,215),('k',200,532),('t',465,240),('t',465,505)]}
 # parts of a room with a ceiling or floor of their own; the stair to level 2 stands free in the lobby
-RECTS = {1: [('l',193.6,131.2,415.5,266.3),('a',437.5,261.2,533.7,473),('a',431.6,266.8,509,281.6)], 8: [('b',394.3,357.2,438,391)]}
-CLEAR = {1: [(431.2,266.9,513,281.7),(282.4,342.9,290,391.6)], 8: []}      # drawn in the wall pen but not a wall up to the ceiling: the stair, the unit behind the desk
+RECTS = {1: [('l',193.6,131.2,415.5,266.3),('a',437.5,261.2,533.7,473),('a',431.6,266.8,509,281.6)], 8: [('b',394.3,357.2,438,391),('T',476.8,215,518,269.5),('T',476.8,475,518,533),('T',466,218,476.8,237.6),('T',466,510.3,476.8,524)]}
+CLEAR = {1: [(431.2,266.9,513,281.7),(282.4,342.9,290,391.6),(447.6,230.6,451.6,243.4),(455.6,246.6,460,260),(433,474.4,437.4,485.6),(447,490.6,451.2,503)], 8: []}      # drawn in the wall pen but not a wall up to the ceiling: the stair, the unit behind the desk
 ROUND = {1: [(475.2,329.7,2.6),(530.5,264.2,1.75),(530.5,329.7,1.75),(530.5,404.6,1.75),(530.5,470.1,1.75),(412.4,599.3,1.65),(475.2,404.6,2.6),(349.6,332.8,2.6),(349.6,401.5,2.6),(286.8,332.8,2.6),(286.8,401.5,2.6),(412.4,135,2.6)],
          8: [(289.2,y,2.3) for y in (271.2,339.9,408.8,477.1)]}
 
 
 # stretches kept solid: a shaft beside stair A, a few shut doors, and on level 8 the kitchen, stores and plant rooms behind the event room
-SOLID = {1: [(431.6,463.8,514.5,472.6),(189.4,526.5,190.7,539.2),(112.5,447.6,122.8,449.7),(203.3,495.5,204.9,506.5),(238.2,437.3,239.8,448)],
-         8: [(225.6,207,227,225.5),(225.6,523,227,541.5),(58,227.3,262,520.7),(58,178,166.4,228),(58,520,123.8,571),(123,543,166.4,571)]}
+SOLID = {1: [(431.6,463.8,514.5,472.6),(189.4,526.5,190.7,539.2),(112.5,447.6,122.8,449.7),(203.3,495.5,204.9,506.5),(238.2,437.3,239.8,448),(455,212,474.3,230),(455,503.6,474.3,516)],
+         8: [(225.6,207,227,225.5),(225.6,523,227,541.5),(58,227.3,262,520.7),(58,178,166.4,228),(58,520,123.8,571),(123,543,166.4,571),(454.3,491.2,456.2,494.4),(454.3,254,456.2,257.4)]}
 
 
 # the glass box round the east vestibule is lower than the lobby it stands in
@@ -166,7 +166,7 @@ def level(pdf, lv, page, show=None):
             g[j, i] = c
             for t in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
                 if t not in came and g[t] == '.': came[t] = (j, i); q.append(t)
-    for r in RECTS[lv]: fill(r[1:], r[0], 'cepl')
+    for r in RECTS[lv]: fill(r[1:], r[0], 't' if r[0] == 'T' else 'cepl')
     # slits narrower than .2 m between a wall and a line beside it
     for _ in range(3):
         for j in range(1, H - 1):
@@ -176,7 +176,7 @@ def level(pdf, lv, page, show=None):
                     if a in '#.' and b in '#.' and s < .2: g[j, i] = '#'
     if show:
         b = np.frombuffer((q := p.get_pixmap(matrix=__import__('fitz').Matrix(3, 3), clip=(X0, Y0, X1, Y1))).samples, np.uint8).reshape(q.h, q.w, 3)[:, :, ::-1].copy(); o = b.copy()
-        C = {'#': (0, 0, 200), 'G': (255, 160, 0), 'D': (0, 200, 0), 'X': (0, 120, 0), 'c': (170, 230, 230), 'l': (230, 210, 120), 'a': (150, 200, 255), 'o': (200, 170, 230), 'u': (230, 170, 200), 's': (190, 220, 190), 'v': (120, 255, 200), 'w': (120, 255, 200), 'g': (255, 160, 0), 'd': (0, 200, 0), 'i': (220, 150, 150), 'e': (160, 160, 255), 'p': (150, 220, 255), 'k': (200, 200, 200), 'b': (255, 200, 255)}
+        C = {'#': (0, 0, 200), 'G': (255, 160, 0), 'D': (0, 200, 0), 'X': (0, 120, 0), 'c': (170, 230, 230), 'l': (230, 210, 120), 'a': (150, 200, 255), 'o': (200, 170, 230), 'u': (230, 170, 200), 's': (190, 220, 190), 'v': (120, 255, 200), 'w': (120, 255, 200), 'g': (255, 160, 0), 'd': (0, 200, 0), 'i': (220, 150, 150), 'e': (160, 160, 255), 'p': (150, 220, 255), 'k': (200, 200, 200), 'b': (255, 200, 255), 't': (0, 255, 200), 'T': (120, 160, 255)}
         for j in range(H):
             for i in range(W):
                 if g[j, i] != '.': cv2.rectangle(o, (int((gx[i] - X0) * 3), int((gy[j] - Y0) * 3)), (int((gx[i + 1] - X0) * 3) - 1, int((gy[j + 1] - Y0) * 3) - 1), C[g[j, i]], -1)
@@ -207,7 +207,7 @@ def fill_gap(g, gx, gy, x, y, i, j):
 
 
 def build(pdf, show=None):
-    out = {'source': 'Design Development Submission, Stantec, May 16 2024, levels 1 and 8', 'at': AT, 'levels': {}}
+    out = {'source': 'Design Development Submission, Stantec, May 16 2024, levels 1 to 8', 'at': AT, 'levels': {}}
     pods, desks, lounge, chairs, small, dining, window, rounds, cafe = furniture(); f = {1: dict(pods=pods, desks=desks, lounge=lounge, chairs=chairs, small=small, dining=dining, window=window), 8: dict(rounds=rounds, cafe=cafe)}
     for lv, page in ((1, 234), (8, 241)):
         L, x_, z_ = level(pdf, lv, page, show); P = lambda q: [x_(q[0]), z_(q[1]), *q[2:]]
@@ -215,6 +215,7 @@ def build(pdf, show=None):
         rect = lambda r: [x_(r[0]), z_(r[1]), x_(r[2]), z_(r[3])]; L['glass'] = [rect(r) + [int(lv == 1 and r in LOW)] for r in GLASS[lv]]; L['open'] = [rect(r) + [int(lv == 1 and r in LOW)] for r in OPEN[lv]]
         if lv == 1: L['exits'] = [[n, x_(x), z_(y), i, j] for n, x, y, h, i, j in EXITS]
         out['levels'][lv] = L; print('level', lv, len(L['x']), 'x', len(L['z']))
+    import library_upper; out['levels'].update(library_upper.build(pdf, show)); out['levels'] = {k: out['levels'][k] for k in sorted(out['levels'])}
     json.dump(out, open('data/walk/mary-john-gray-library.json', 'w'), separators=(',', ':')); return out
 
 
