@@ -90,3 +90,4 @@
 - 2026-12-23 建目录,写清单。
 - 2026-12-23 修好 safety/ 的资源路径(importmap、data、graph/geo、返回链接),页面能跑。
 - 2026-12-23 写 `js/weather.js` 替换旧 sky:状态表和过渡、云、雨和溅点、冰雹、碎片、湿地面和积水涟漪、风吹树、闪电和雷声、雾、severe(绿灰天、漏斗云示意)、合成环境声;面板加到七档 + 声音开关。七种天气、夜间、闪电、过渡都用无头 Chrome 截图看过。清单 1、3–11 打勾。
+- 2026-12-23 用户同意后 push:safety-3d 合并 main(室内导航)后推到 origin/safety-3d 和 origin/main;在线版 https://vinkoyang.github.io/LamarCampusMap/safety/ ,手机尺寸截图看过。
