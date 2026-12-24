@@ -8,5 +8,6 @@
 //   make   (Room, data, low) => R, see cherry.js: R.title, R.box, R.exits, R.glass, R.lit = { up }, R.names, R.marks, R.wallAt, R.floor, R.lid
 //   color  optional: walls of the short passage behind the outer door
 import science from './interiors/science-technology-building.js';
+import library from './interiors/mary-john-gray-library.js';
 
-export const MORE = [science];
+export const MORE = [science, library];

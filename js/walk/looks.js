@@ -31,7 +31,9 @@ export const LOOKS = {
   'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
-import { halls } from './halls.js';
+import { halls, RINGS } from './halls.js';
+// the lidar is older than the library's renovation: this is the outline of its new ground floor
+RINGS['mary-john-gray-library'] = [-83.9, 174.7, -52.1, 174.7, -52.1, 179.6, -47.6, 179.6, -47.6, 184.8, -40.2, 184.8, -40.2, 189.5, -37.65, 189.5, -37.65, 213.65, -40.2, 213.65, -40.2, 218.3, -47.6, 218.3, -47.6, 223.6, -52.2, 223.6, -52.2, 228.3, -84.2, 228.3, -84.2, 223.6, -88.8, 223.6, -88.8, 218.3, -96.5, 218.3, -96.5, 213.2, -92.9, 213.2, -92.9, 205.7, -95.1, 205.7, -95.1, 197.4, -92.9, 197.4, -92.9, 189.8, -96.5, 189.8, -96.5, 184.8, -88.8, 184.8, -88.8, 179.6, -83.9, 179.6];
 const HOUSE = ['#d9d4c8', '#c9c2b2', '#b9b4a8', '#e2ded4', '#a9a79c', '#a8694c'];
 export const lookOf = (b, seed) => LOOKS[b.id] || (b.id ? { ...mid, bay: 4.4 } : { wall: HOUSE[Math.floor(seed * HOUSE.length)], trim: '#e6e2d8', cap: '#d8d3c8', type: T.WINDOWS, bay: 3.6, win: .26, storey: 3, smooth: 1 });
 
@@ -40,19 +42,24 @@ export function landmarks(K, by) {
   halls(K, by);
   const { prism, wall, lid, face, sign, gable, box, poly } = K, S = '#e6dfd0', W = '#efece4', DK = '#3d4245', G = '#8f9598';
   const col = (x, y, r, y0, y1, c, n = 14) => prism(poly(x, y, r, n), y0, y1, { wall: c, type: 3, smooth: 1, cap: c });
-  { // ── Gray Library after the 2024-26 renovation: brick towers, glass between them ──
-    const b = by['mary-john-gray-library'], g = b.g, B = '#ab5a3f', H = 34.3, tw = { wall: B, type: 3, cap: B }, cw = { wall: '#a5553b', trim: '#6c7174', type: 7, bay: 8.4, storey: 4.15, win: .5, cap: '#c9c9c4', use: 2 };
-    prism(box(-85.6, 183.4, -43, 219.6), g, g + H - 1.6, cw);
-    prism(box(-86.4, 182.6, -42.2, 220.4), g + H - 1.6, g + H - .5, { wall: '#85898b', type: 3, smooth: 1, cap: '#a3a6a4' });
-    for (const [x0, y0, x1, y1, h] of [[-88, 216.5, -81.4, 222.8, 36.2], [-48.2, 216.5, -41.6, 222.8, 36.2], [-88, 180.2, -81.4, 186.5, 36.2], [-48.2, 180.2, -41.6, 186.5, 36.2],
-      [-96.8, 212.6, -85, 218.4, 31.6], [-96.8, 184.4, -85, 190, 31.6], [-44, 212.6, -38.6, 218.2, 31.6], [-44, 185.6, -38.6, 190.6, 31.6]]) prism(box(x0, y0, x1, y1), g - .5, g + h, tw);
-    const lob = { use: 2, wall: '#34393c', trim: '#777d80', type: 2, bay: 1.9, storey: 2.6, win: .5, cap: G }, can = { wall: '#8b9194', type: 3, smooth: 1, cap: '#a5aaac' };
-    prism(box(-81.4, 219.6, -48.2, 224), g - .3, g + 5, lob); prism(box(-83.5, 219.8, -46, 228.2), g + 5, g + 5.7, can, 1);
-    prism(box(-81.4, 179.3, -48.2, 183.4), g - .3, g + 5, lob); prism(box(-83.5, 175.2, -46, 183.2), g + 5, g + 5.7, can, 1);
-    prism(box(-43, 190.6, -36.4, 212.6), g - .3, g + 6.4, lob); prism(box(-42.6, 188.4, -30.6, 214.6), g + 6.4, g + 7.2, can, 1);
-    for (const y of [190, 197.6, 205.4, 213]) col(-31.8, y, .24, g - .3, g + 6.4, '#6d7376', 10);
-    for (const x of [-82, -71, -59, -47.4]) { col(x, 227.2, .22, g - .3, g + 5, '#6d7376', 10); col(x, 176.2, .22, g - .3, g + 5, '#6d7376', 10); }
-    sign('MARY AND JOHN GRAY LIBRARY', [-30.5, 192], [-30.5, 211], g + 6.42, .62, '#ffffff');
+  { // ── Gray Library after the 2024-26 renovation: brick towers, glass between them, one storey further out on the north and south ──
+    // plan of level 1 and 8 and the four elevations of the 2024 design drawings (tools/build_library.py); heights over the ground floor in metres
+    const b = by['mary-john-gray-library'], g = b.g, B = '#ab5a3f', tw = { wall: B, type: 3, cap: B }, met = { wall: '#8b9194', type: 3, smooth: 1, cap: '#a5aaac' }, gl = (bay, storey, trim = '#777d80') => ({ use: 2, wall: '#34393c', trim, type: 2, bay, storey, win: .5, cap: G });
+    prism(box(-83.1, 182.3, -53.1, 220.8), g, g + 32.5, { wall: '#a5553b', trim: '#6c7174', type: 7, bay: 7.3, storey: 3.93, win: .5, cap: '#c9c9c4', use: 2 });
+    prism(box(-54, 189.6, -45, 213.6), g + 8.8, g + 32.5, { ...gl(1.55, 3.93), edges: { 0: tw, 2: tw, 3: tw } }); for (const y of [197.4, 205.7]) prism(box(-45.2, y - .45, -44.3, y + .45), g + 8.8, g + 32.6, met);
+    for (const x of [-75.8, -68.1, -60.4]) for (const y of [221.1, 182]) prism(box(x - .45, y - .45, x + .45, y + .45), g + 5, g + 32.6, met);
+    prism(box(-83.9, 181.5, -52.3, 221.6), g + 32.5, g + 34.1, met, 1); prism(box(-54, 189.6, -44.2, 213.6), g + 32.5, g + 34.1, met, 1);
+    for (const [x0, y0, x1, y1, h] of [[-88.8, 212.9, -83.1, 223.6, 35.1], [-96.5, 213, -88.3, 218.3, 35.1], [-88.8, 179.6, -83.1, 190, 35.1], [-96.5, 184.8, -88.3, 190, 35.1], [-52.6, 212.8, -47.6, 223.6, 35.1], [-48, 213.5, -40.2, 218.3, 35.1], [-52.6, 179.6, -47.6, 189.9, 35.1], [-48, 184.8, -40.2, 189.7, 35.1],
+      [-88.3, 189.6, -83, 213.4, 33.9], [-90, 197, -88.2, 206.2, 33.9], [-87.2, 195.9, -79.4, 207.4, 38.8], [-55.8, 195.9, -49.9, 207.4, 38.8], [-92.9, 189.8, -88.2, 213.2, 4.9], [-95.1, 197.4, -88.2, 205.7, 4.9]]) prism(box(x0, y0, x1, y1), g - .5, g + h, tw);
+    for (const [y0, y1, x] of [[189.9, 197.4, -93.3], [197.4, 205.7, -95.4], [205.7, 213.1, -93.3]]) K.poly3([[x, y0, g + 5], [x, y1, g + 5], [-88.2, y1, g + 9.2], [-88.2, y0, g + 9.2]].reverse(), '#8a8f8f');
+    for (let i = 0; i < 6; i++) prism(box(-90.1, 199.9, -89.9, 203.3), g + (i ? 9.4 + 3.93 * (i - 1) : .5), g + (i ? 12 + 3.93 * (i - 1) : 3.3), { wall: '#a9a6a0', type: 6, bay: 3, storey: .3, smooth: 1, cap: G });
+    // ground floor: brick with panes between, a flat roof over each side
+    prism(box(-84.2, 220.6, -52.2, 228.3), g - .5, g + 4.3, tw); prism(box(-84.8, 220.6, -51.6, 229.1), g + 4.2, g + 5.4, met, 1); prism(box(-83.9, 174.7, -52.1, 182.4), g - .5, g + 4.3, tw); prism(box(-84.6, 173.6, -51.5, 182.4), g + 4.2, g + 5.4, met, 1);
+    for (const [x0, x1] of [[-82.35, -81], [-78.53, -77.18], [-74.09, -70.14], [-67.08, -63.12], [-59.44, -52.14]]) prism(box(x0, 228, x1, 228.36), g - .05, g + 4.2, gl(1.4, 4.3)); prism(box(-52.4, 223.6, -52.12, 228.34), g - .05, g + 4.2, gl(1.5, 4.3));
+    for (const [x0, x1] of [[-75.68, -60.7], [-56.7, -55.35], [-54.08, -52.04]]) prism(box(x0, 174.64, x1, 175), g - .05, g + 4.2, gl(1.4, 4.3)); prism(box(-52.3, 174.66, -52.02, 177.64), g - .05, g + 4.2, gl(1.5, 4.3));
+    // the tall lobby on the plaza
+    prism(box(-41, 189.5, -37.65, 213.65), g - .5, g + 7.8, gl(1.45, 2.6)); prism(box(-46, 187.2, -32.4, 216), g + 7.7, g + 8.5, met, 1); prism(box(-46, 188.6, -33.8, 214.6), g + 8.5, g + 9.1, met);
+    sign('MARY AND JOHN GRAY LIBRARY', [-32.38, 192.2], [-32.38, 211], g + 7.8, .58, '#ffffff'); sign('STARBUCKS', [-75.2, 174.6], [-69.4, 174.6], g + 3.4, .5, '#ffffff');
   }
   { // ── Setzer: two-storey pavilion with a loggia, the curved glazed front, the tall west porch ──
     const b = by['barnes-noble-at-lamar-university'], g = b.g, A = [-30.2, 339.5], C = [-19.1, 361.2], D = [-37.6, 370.1], E = [-48.5, 349.5];
