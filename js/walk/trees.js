@@ -33,7 +33,7 @@ function sift(T, W) { const o = []; for (let i = 0; i < T.length; i += 4) { cons
 export class Trees {
   constructor(W, buf, kit) {
     this.w = W; this.kit = kit; const T = sift(new Uint16Array(buf), W), n = W.nt = T.length / 4, t = W.trees = new Float32Array(n * 5), u = W.u;
-    for (let i = 0; i < n; i++) { const x = T[4 * i] / 20 - W.half, z = T[4 * i + 1] / 20 - W.half; t.set([x, W.height(x, z), z, T[4 * i + 2] / 100, T[4 * i + 3] / 100], 5 * i); }
+    for (let i = 0; i < n; i++) { let x = T[4 * i] / 20 - W.half, z = T[4 * i + 1] / 20 - W.half; if (W.onWalk(x, z, .25) || (!W.lawnAt(x, z, .6) && !W.onField(x, z, 1))) { const q = W.aside(x, z, .7); if (q) { [x, z] = q; W.moved = (W.moved || 0) + 1; } else if (W.onWalk(x, z, .1)) { W.felled = (W.felled || 0) + 1; T[4 * i + 2] = 0; } } t.set([x, W.height(x, z), z, T[4 * i + 2] / 100, T[4 * i + 3] / 100], 5 * i); }
     this.v = new Uint8Array(n); this.sx = new Float32Array(n); for (let i = 0; i < n; i++) { const h = t[5 * i + 3], r = t[5 * i + 4], k = W.kindOfTree(i), q = (i * .3819) % 1; this.v[i] = k === 3 ? 5 : k ? 3 + (q > .5) : h / r > 2.3 ? 2 : q < .42 ? 0 : q < .8 ? 1 : 2; this.sx[i] = Math.max(r * 1.05, h / (k === 3 ? 9 : 2.9)); }
     for (let i = 0; i < n; i++) { const x = t[5 * i], z = t[5 * i + 2]; if (Math.abs(x) < 960 && Math.abs(z) < 990) W.solid.round(x, z, this.trunkR(i, .7) * 1.04); }
     const leaf = this.leafM = new THREE.MeshLambertMaterial({ map: kit.map, alphaTest: .5, side: THREE.DoubleSide, alphaToCoverage: true });

@@ -1,5 +1,5 @@
 // What people on campus say. The people and their lives are made up; lines under FACTS are about the real campus and carry their source.
-import { zh } from './i18n.js';
+import { zh } from './i18n.js'; import { courses, event } from './studies.js';
 
 const any = L => L[Math.random() * L.length | 0], tx = p => p[zh() ? 1 : 0];
 let recent = [];
@@ -81,6 +81,8 @@ export function hello(c, x) {
 export const bye = () => fresh(BYE);
 export const TOPICS = [
   [['About you', '聊聊你'], c => { const w = persona(c); return fresh(WHO[w.i][2]); }],
+  [['What are you taking this term?', '这学期上什么课？'], c => { const L = courses(WHO[persona(c).i][0]); return L ? fresh(L.map(s => [s, s])) : fresh([['No classes for me. I am just here for the trees.', ''], ['I am not a student, but I hear a lot of lectures through open doors.', '']]); }],
+  [['Anything going on around here?', '最近有什么活动？'], (c, x) => fresh(event(x.season).map(s => [s, s]))],
   [['What do you do here for fun?', '平时在这玩什么？'], c => fresh(persona(c).does)],
   [['How about this weather?', '今天天气怎么样？'], (c, x) => fresh([...(WX[x.weather] || []), ...YEAR[Math.round(x.season) % 4]])],
   [['Any tips?', '有什么推荐？'], () => fresh(TIP.map(q => q[0]))],

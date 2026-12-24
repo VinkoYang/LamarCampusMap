@@ -36,6 +36,7 @@ function asset(id) {
 const Qa = QN(), Qb = QN(), Qc = QN(), A = V(), B = V(), AX = V();
 const HOLD = [.26, 1.05, .33];
 const CLIP = { idle: 'idle_breathe_01', walk: 'walk_neutral', run: 'run_neutral', talk: 'gestic_talk_neutral_01', text: 'cell_phone_textmessage', look: 'idle_look_around_01', dance: 'dancing_cool', groove: 'dancing_neutral', music: 'headphones_idle', present: 'gestic_presentation_left_01', laugh: 'gestic_laugh_low', call: 'cell_phone_talk_01', drink: 'drink_idle', sip: 'drink_drinking', think: 'gestic_thoughtful_01', listen: 'gestic_listen_neutral_01', excited: 'gestic_talk_excited_01', relaxed: 'gestic_talk_relaxed_01', stretch: 'idle_stretch_arms_01' };
+export const joints = () => J;
 export class Person {
   static async make(id, scene) { return new Person(await asset(id), scene); }
   constructor(a, scene) {
@@ -82,7 +83,7 @@ export class Person {
   gaze(dt) { const a = Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z) - this.yaw, d = Math.atan2(Math.sin(a), Math.cos(a)); this.gz = (this.gz || 0) + (Math.max(-1.1, Math.min(1.1, d)) * (Math.abs(d) < 2 ? 1 : 0) - (this.gz || 0)) * Math.min(1, dt * 5); }
   legs(f) { for (const [s, m] of [['L ', 1], ['R ', -1]]) f(s, m); }
   body(pose, k) {
-    const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
+    if (pose.call) { this.fk(); pose(this, k); return; } const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
     if (pose === 'sit' && this.sitK !== undefined && k < .999) { this.settle(k); return; }
     if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
     if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k + (this.sitK === undefined ? 0 : .55 * Math.sin(Math.PI * k))); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }

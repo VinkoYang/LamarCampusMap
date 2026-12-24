@@ -153,6 +153,12 @@ ${LAWN_GLSL}
   grassAt(x, z) { if (!this.lawn) return false; const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return i >= 0 && j >= 0 && i < n && j < n && this.lawn[j * n + i] > 170; }     // the bitmap is stored bottom row first
   onField(x, z, r = 0) { return (this.grounds || []).some(([cx, cy, c, s, l, w]) => { const a = x - cx, b = -z - cy; return Math.abs(a * c + b * s) < l + r && Math.abs(b * c - a * s) < w + r; }); }
   lawnAt(x, z, r = .5) { return !this.onField(x, z, 1) && this.grassAt(x, z) && this.grassAt(x + r, z) && this.grassAt(x - r, z) && this.grassAt(x, z + r) && this.grassAt(x, z - r); }     // room for a post beside a path, not on it
+  // ── footways: nothing may stand on them ──
+  setWalks(L) { const C = this.walkCells = new Map(); for (const s of L) { const n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 4)), seen = new Set(); for (let i = 0; i <= n; i++) { const a = Math.floor((s[0] + (s[2] - s[0]) * i / n) / 8), b = Math.floor((s[1] + (s[3] - s[1]) * i / n) / 8); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) { const k = (a + u) * 4096 + b + v; if (!seen.has(k)) { seen.add(k); (C.get(k) || C.set(k, []).get(k)).push(s); } } } } }
+  walkDist(x, z) { let m = 99; for (const [ax, az, bx, bz] of this.walkCells?.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)) || []) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - ax - t * dx, z - az - t * dz)); } return m; }
+  onWalk(x, z, r = 0) { const d = this.walkDist(x, z); return d < 1.35 + r || (d < 3.4 && !this.grassAt(x, z)); }
+  // the closest patch of lawn beside the paving, or null
+  aside(x, z, r = .6, max = 5) { for (let d = .4; d <= max; d += .4) for (let k = 0; k < 16; k++) { const a = k * .3927 + d, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.lawnAt(X, Z, r) && !this.onWalk(X, Z, r - .3) && !this.at(X, Z, r) && !this.roadAt(X, Z)) return [X, Z]; } return null; }
   edge(b, x, z) { return ringDist(b.ring, x, -z); }
   // y = height of the feet; me = the vehicle that is asking, if any
   blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }

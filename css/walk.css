@@ -103,7 +103,7 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
 #map-x { position: absolute; right: 12px; top: 12px; width: 52px; height: 52px; background: var(--red); font-size: 30px; line-height: 1; } #map .zoom { position: absolute; right: 12px; bottom: 24px; display: grid; gap: 2px; } #map .zoom button { width: 48px; height: 48px; background: var(--ink); font-size: 24px; }
 #menu { position: fixed; inset: 0; z-index: 8; background: rgba(27, 23, 22, .5); display: grid; place-items: center; padding: 12px; overflow: auto; } #menu-in { width: min(480px, 100%); background: var(--paper); color: var(--ink); border-top: 14px solid var(--red); padding: 20px 24px 22px; } #menu label { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-top: 12px; } #menu input { width: 55%; accent-color: var(--red); height: 26px; } .pick, #menu .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-top: 6px; } .pick button, #menu .row > * { padding: 10px 6px; background: #EFE8DD; text-align: center; color: var(--ink); text-decoration: none; } .pick .on { background: var(--ink); color: #fff; } #menu .row { margin-top: 20px; } #menu .pri { width: 100%; padding: 14px; background: var(--red); color: #fff; font-weight: 700; margin-top: 10px; }
 #menu dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 12px 0 6px; } #menu dt { white-space: nowrap; } #menu dd { color: #3A3330; }
-#pads { position: fixed; z-index: 4; right: 14px; bottom: calc(96px + var(--b)); display: none; gap: 8px; } #pads button { width: 60px; height: 60px; border-radius: 50%; background: var(--glass); font-weight: 700; } #pads [aria-pressed=true] { background: var(--red); }
+#pads { position: fixed; z-index: 4; right: 14px; bottom: calc(118px + var(--b)); display: none; gap: 8px; } #pads button { width: 60px; height: 60px; border-radius: 50%; background: var(--glass); font-weight: 700; } #pads [aria-pressed=true] { background: var(--red); }
 
 @media (pointer: coarse) { kbd, .desk { display: none; } .touch { display: block; } #pads { display: flex; } }
 @media (max-height: 760px) { #tools button { height: 34px; } #gate h1 { font-size: 40px; } }
@@ -152,3 +152,12 @@ body.still > :not(#still) { display: none; }
 @media (max-width: 600px) { .tell { padding: 10px 14px; } .tell h1 { font-size: 26px; } .tell p { font-size: 14px; } #p-left, #p-right { top: 24%; } }
 /* indoors the small map is the floor plan; a click opens it wide */
 .indoors #mini.open { width: min(72vh, 86vw); height: min(72vh, 86vw); left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; }
+
+/* version line in the settings, and the list of what changed */
+#menu .ver { display: block; width: 100%; margin-top: .7rem; padding: .5rem; background: none; border: 0; font: inherit; font-size: .82rem; opacity: .75; cursor: pointer; color: inherit; }
+#menu .ver:hover, #menu .ver:focus-visible { opacity: 1; text-decoration: underline; }
+#menu .vers { max-height: min(56vh, 460px); overflow: auto; margin-bottom: 1rem; padding-right: .4rem; }
+#menu .vers h3 { margin: .9rem 0 .3rem; display: flex; gap: .6rem; align-items: baseline; }
+#menu .vers small { font-weight: 400; opacity: .65; }
+#menu .vers ul { margin: 0; padding-left: 1.1rem; }
+#menu .vers li { margin: .2rem 0; line-height: 1.4; }
