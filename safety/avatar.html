@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Choose your person · Lamar Safety 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "../js/vendor/three.module.js", "three/addons/": "../js/vendor/addons/" } }</script>
+<style>
+  :root { --ink: #1B1716; --red: #C8102E; --paper: #F4F1EA; --line: #D8D2C4; }
+  * { box-sizing: border-box; } html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 16px/1.4 "Atkinson Hyperlegible", system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: 1fr 360px; height: 100dvh; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  aside { padding: 22px 22px 28px; overflow: auto; border-left: 1px solid var(--line); background: #fff; }
+  h1 { font: 800 34px/1 "Big Shoulders Display", sans-serif; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .01em; }
+  h2 { font: 700 13px/1 "Atkinson Hyperlegible", sans-serif; text-transform: uppercase; letter-spacing: .1em; margin: 22px 0 10px; color: #5b544f; }
+  .lead { margin: 0; color: #5b544f; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .grid button { padding: 8px 4px; font: 600 12px/1.15 inherit; border: 1px solid var(--line); background: #fff; border-radius: 3px; cursor: pointer; min-height: 44px; }
+  .grid button[aria-pressed=true], .sw button[aria-pressed=true], .moves button[aria-pressed=true] { border-color: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
+  .sw { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sw button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; background: var(--c, #fff); font: 600 10px inherit; }
+  .moves { display: flex; flex-wrap: wrap; gap: 6px; }
+  .moves button { padding: 8px 10px; border: 1px solid var(--line); background: #fff; border-radius: 3px; cursor: pointer; font: inherit; font-size: 14px; }
+  input[type=range] { width: 100%; accent-color: var(--red); }
+  .row { display: flex; justify-content: space-between; font-size: 14px; color: #5b544f; }
+  .go { margin-top: 26px; display: flex; gap: 8px; }
+  .go button { flex: 1; padding: 13px; font: 700 15px inherit; border-radius: 3px; cursor: pointer; border: 0; background: var(--red); color: #fff; }
+  .go button.sec { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .src { font-size: 12px; color: #7a726b; margin-top: 22px; }
+  #status { position: fixed; left: 16px; bottom: 14px; font-size: 13px; color: #5b544f; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 46dvh 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Your person, turning slowly"></canvas>
+<aside>
+  <h1>Your person</h1>
+  <p class="lead">Choose who walks the campus in the safety drills. Your choice stays on this device.</p>
+  <h2>Person</h2><div class="grid" id="who"></div>
+  <h2>Skin tone</h2><div class="sw" id="skin"></div>
+  <h2>Hair</h2><div class="sw" id="hair"></div>
+  <h2>Clothes colour</h2>
+  <input id="hue" type="range" min="-180" max="180" step="5" value="0" aria-label="Clothes colour">
+  <div class="row"><span>Colour</span><output id="hue-o">as made</output></div>
+  <input id="sat" type="range" min="0" max="1.6" step=".05" value="1" aria-label="Clothes saturation">
+  <div class="row"><span>Muted</span><span>Vivid</span></div>
+  <h2>Try a movement</h2><div class="moves" id="moves"></div>
+  <div class="go"><button id="save">Use this person</button><button class="sec" id="reset">Reset</button></div>
+  <p class="src">People: Microsoft Rocketbox Avatar Library (MIT), converted for this page. Colours are changed in the browser.</p>
+</aside>
+<div id="status">Loading…</div>
+<script type="module">
+import * as THREE from 'three';
+import { People, SKIN, HAIR } from './js/people.js';
+const $ = id => document.getElementById(id), KEY = 'lamarSafety.avatar';
+const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, preserveDrawingBuffer: true });
+R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.0; R.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#e9e4da');
+const cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+scene.add(new THREE.HemisphereLight('#fff7ea', '#8a8070', 1.6));
+const sun = new THREE.DirectionalLight('#fff3df', 2.4); sun.position.set(2.5, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2 }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#d6cfc2', roughness: 1 })); floor.receiveShadow = true; scene.add(floor);
+const q = new URLSearchParams(location.search);
+let lib, cur, yaw = q.has('yaw') ? +q.get('yaw') : 0, drag = null, look = JSON.parse(localStorage.getItem(KEY) || '{}');
+const fit = () => { const c = $('view'); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(c.clientWidth, c.clientHeight, false); cam.aspect = c.clientWidth / c.clientHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', fit);
+async function show(id) {
+  $('status').textContent = 'Loading…';
+  const p = await lib.make(id, look); if (cur) scene.remove(cur); cur = p; scene.add(p);
+  p.userData.person.play(q.get('move') || 'idle', 0);
+  const h = p.userData.person.info.height || 1.75; cam.position.set(0, h * .62, h * 2.35); cam.lookAt(0, h * .52, 0);
+  look.id = id; sync(); $('status').textContent = '';
+}
+function sync() {
+  for (const b of $('who').children) b.setAttribute('aria-pressed', b.dataset.id === look.id);
+  for (const b of $('skin').children) b.setAttribute('aria-pressed', (look.skin || 'as_is') === b.dataset.k);
+  for (const b of $('hair').children) b.setAttribute('aria-pressed', (look.hair || 'as_is') === b.dataset.k);
+  $('hue').value = look.hue || 0; $('sat').value = look.sat ?? 1; $('hue-o').textContent = look.hue ? `${look.hue > 0 ? '+' : ''}${look.hue}°` : 'as made';
+  cur?.userData.person.setLook(look);
+}
+const sw = (el, set) => { el.innerHTML = Object.entries(set).map(([k, c]) => `<button data-k="${k}" style="--c:${c || '#fff'}" aria-label="${k.replace('_', ' ')}">${c ? '' : 'Own'}</button>`).join(''); };
+lib = await People.load('people/');
+$('who').innerHTML = lib.index.people.map(p => `<button data-id="${p.id}">${p.label}</button>`).join('');
+sw($('skin'), SKIN); sw($('hair'), HAIR);
+$('moves').innerHTML = ['idle', 'walk', 'hurry', 'run', 'crouch', 'cough', 'wave', 'phone', 'sitChair', 'umbrella', 'limp'].map(m => `<button data-m="${m}">${{ idle: 'Stand', walk: 'Walk', hurry: 'Hurry', run: 'Run', crouch: 'Crouch', cough: 'Cough', wave: 'Wave', phone: 'Phone', sitChair: 'Sit', umbrella: 'Umbrella', limp: 'Limp' }[m]}</button>`).join('');
+$('who').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.id); };
+$('skin').onclick = e => { const b = e.target.closest('button'); if (b) { look.skin = b.dataset.k; sync(); } };
+$('hair').onclick = e => { const b = e.target.closest('button'); if (b) { look.hair = b.dataset.k; sync(); } };
+$('hue').oninput = e => { look.hue = +e.target.value; sync(); }; $('sat').oninput = e => { look.sat = +e.target.value; sync(); };
+$('moves').onclick = e => { const b = e.target.closest('button'); if (!b) return; cur.userData.person.play(b.dataset.m); for (const x of $('moves').children) x.setAttribute('aria-pressed', x === b); };
+$('save').onclick = () => { localStorage.setItem(KEY, JSON.stringify(look)); $('status').textContent = 'Saved on this device'; };
+$('reset').onclick = () => { look = { id: look.id }; sync(); };
+const c = $('view');
+c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); }; c.onpointermove = e => { if (drag !== null) { yaw += (e.clientX - drag) * .01; drag = e.clientX; } }; c.onpointerup = () => drag = null;
+for (const k of ['skin', 'hair', 'hue', 'sat']) if (q.has(k)) look[k] = isNaN(+q.get(k)) ? q.get(k) : +q.get(k);
+fit(); await show(q.get('id') || look.id || lib.index.people[0].id);
+let last = performance.now();
+R.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000); last = t; if (cur) { cur.userData.person.update(dt); if (drag === null && !q.has('yaw')) yaw += dt * .25; cur.rotation.y = yaw; } R.render(scene, cam); });
+window.dbg = { lib, get cur() { return cur; }, show };
+</script>
+</body>
+</html>
