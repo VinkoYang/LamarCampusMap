@@ -52,7 +52,7 @@ export function buildBuildings(world) {
     b.box = [x0, y0, x1, y1]; b.top = Math.max(b.h, ...(b.up || []).map(u => u[0]), b.roof ? b.roof[1] : 0);
     if (L.custom) return;
     const f = v => Math.pow(v / 255, 2.2) * .5, rc = [f(b.rc[0]), f(b.rc[1]), f(b.rc[2])], g = b.g - .6, Y = b.g + b.h, para = b.roof || b.open ? 0 : .5;
-    if (b.open) wall(b.ring, Y - .5, Y, b.g, L, seed, { open: 1 }); else { wall(b.ring, g, Y + para, b.g, L, seed); for (const h of b.holes) wall(h, g, Y + para, b.g, { ...L, edges: null }, seed); }
+    if (b.open) wall(b.ring, Y - .5, Y, b.g, { ...L, wall: '#dedbd2', type: 3, smooth: 1, edges: null }, seed, { open: 1 }); else { wall(b.ring, g, Y + para, b.g, L, seed); for (const h of b.holes) wall(h, g, Y + para, b.g, { ...L, edges: null }, seed); }
     if (b.rm) {
       const k = R.p.length / 3, [P, T] = b.rm, n = new Float32Array(P.length);
       for (let t = 0; t < T.length; t += 3) { const [a, q, c] = [T[t] * 3, T[t + 1] * 3, T[t + 2] * 3], ux = P[q] - P[a], uy = P[q + 1] - P[a + 1], uz = P[q + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; } for (const w of [a, q, c]) { n[w] += nx; n[w + 1] += ny; n[w + 2] += nz; } }

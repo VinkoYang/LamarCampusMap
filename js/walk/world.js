@@ -84,8 +84,11 @@ ${LAWN_GLSL}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .85, .90) * (.92 + .12 * vn(q * .8)), uSnow * smoothstep(.12, .42, vn(q * .6) * .5 + vn(q * 4.) * .3 + .2));`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(1., .28, uWet * gAsph), .04, gPud);')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (uWet > .02) { vec3 vd = normalize(vViewPosition); float ct = clamp(dot(vd, normal), 0., 1.), fr = .03 + .97 * pow(1. - ct, 5.); vec3 sk = mix(uLow, uTop, smoothstep(.15, .9, ct));   // the sky in the puddles
-          totalEmissiveRadiance += sk * (gPud * (fr * .9 + .04) * (1. + gRip * 3.) + uWet * gAsph * fr * .2) * .25; }`);
+        if (uWet > .02 && gPud < .99) { float ct = clamp(dot(normalize(vViewPosition), normal), 0., 1.); totalEmissiveRadiance += uLow * uWet * gAsph * pow(1. - ct, 5.) * .06; }`)
+        // standing water shows the sky itself, by the angle you look at it, and is never brighter than the sky
+        .replace('#include <opaque_fragment>', `if (gPud > .01) { float ct = clamp(dot(normalize(vViewPosition), normal), 0., 1.), fr = .04 + .96 * pow(1. - ct, 5.); vec3 sk = mix(uLow, uTop, smoothstep(.1, .8, ct)) * (.8 - .55 * min(1., uRain * 2.));   // rain cloud is darker than the haze colour
+          vec3 wt = reflectedLight.indirectDiffuse * .35 + reflectedLight.directDiffuse * .4 + sk * min(1., fr * .85 + gRip * .35) + min(reflectedLight.directSpecular, vec3(1.2)); outgoingLight = mix(outgoingLight, wt, gPud); }
+        #include <opaque_fragment>`);
     };
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.group.add(mesh);
     // land beyond the surveyed square, seen through haze

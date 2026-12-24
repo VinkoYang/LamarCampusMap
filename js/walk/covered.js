@@ -21,6 +21,11 @@ export function buildCovered(K, world, data) {
     const v = s.v, c = { wall: '#b9b5a8', type: 3, smooth: 1, cap: '#a5a297' }; if (s.k === 'round') { prism(K.poly(...v, 16), s.z - .22, s.z, c, 1); K.cone(v[0], v[1], v[2] + .1, s.z, .9, '#8d8a7e'); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, x = v[0] + Math.cos(a) * (v[2] - .5), y = v[1] + Math.sin(a) * (v[2] - .5); prism(K.poly(x, y, .11, 8), G(x, y) - .3, s.z - .2, c); sol.round(x, -y, .16); } world.roofs.push({ x: v[0] - v[2] * .8, z: -v[1], dx: v[2] * 1.6, dz: 0, h: v[2] * .8, e: 0, top: s.z }); continue; }
     prism(K.box(...v), s.z - .3, s.z, c, 1); for (const x of [v[0] + .5, (v[0] + v[2]) / 2, v[2] - .5]) for (const y of [v[1] + .5, v[3] - .5]) { prism(K.box(x - .1, y - .1, x + .1, y + .1), G(x, y) - .3, s.z - .3, c); sol.round(x, -y, .15); } world.roofs.push({ x: v[0], z: -(v[1] + v[3]) / 2, dx: v[2] - v[0], dz: 0, h: (v[3] - v[1]) / 2, e: 0, top: s.z });
   }
+  // the curved canopy between the two halls east of Dishman: open underneath, a post every few metres, rain kept off
+  const arc = [[-61, 594], [-60, 582.5], [-57.7, 575.5], [-52, 569.7], [-45, 568.7], [-37.5, 568.6], [-31, 572], [-20.5, 559.5]], top = (world.b.find(b => b.id === 'bldg-259805087') || {}); if (top.open) for (let i = 0; i + 1 < arc.length; i++) {
+    const [a, b] = [arc[i], arc[i + 1]], F = face(a, b), Z = top.g + top.h; world.roofs.push({ x: a[0], z: -a[1], dx: b[0] - a[0], dz: a[1] - b[1], h: 2.4, e: .8, top: Z }); L.push([(a[0] + b[0]) / 2, Z - .56, -(a[1] + b[1]) / 2]);
+    for (const s of [2, -2]) { const p = F.at(F.len / 2, s); prism(K.poly(...p, .16, 10), G(...p) - .3, Z - .4, { wall: '#d9d6cc', type: 3, smooth: 1, cap: '#d9d6cc' }); sol.round(p[0], -p[1], .2); }
+  }
 }
 
 // one raised landing: frame A→B with the outside on the right, floor from n0 to n1, then k steps between u0 and u1

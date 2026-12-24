@@ -74,10 +74,10 @@ export function carAt(world, x, z, pad) {
 function paving(world, asphalt) {
   const m = new THREE.MeshStandardMaterial({ roughness: .95, polygonOffset: true, polygonOffsetFactor: asphalt ? -1 : -2, polygonOffsetUnits: asphalt ? -4 : -8 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uWet: world.u.wet, uSnow: world.u.snow, uTop: world.u.skyTop, uLow: world.u.skyLow });
+    Object.assign(s.uniforms, { uWet: world.u.wet, uSnow: world.u.snow, uTop: world.u.skyTop, uLow: world.u.skyLow, uRain: world.u.rain, uTime: world.u.time });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform float uWet, uSnow; uniform vec3 uTop, uLow; float gPud;` + NOISE)
+      varying vec3 vW; uniform float uWet, uSnow, uRain, uTime; uniform vec3 uTop, uLow; float gPud, gRip;` + NOISE)
       .replace('#include <color_fragment>', `vec2 q = vW.xz; float dist = length(vViewPosition), fine = 1. - smoothstep(4., 26., dist), mid = 1. - smoothstep(30., 160., dist);
         float grit = mix(.5, vn(q * 58.) * .5 + vn(q * 131.) * .5, fine), wide = vn(q * .07) * .6 + vn(q * .31) * .4;
         ${asphalt ? `vec3 col = mix(vec3(.122, .121, .118), vec3(.205, .200, .190), wide) * (.76 + .48 * grit);
@@ -86,12 +86,18 @@ function paving(world, asphalt) {
         col *= 1. - .10 * smoothstep(.62, .9, vn(q * .9 + 40.)) * mid;` : `vec3 col = mix(vec3(.46, .44, .40), vec3(.60, .575, .53), wide) * (.86 + .28 * grit);
         vec2 jt = abs(fract(q / 1.55) - .5) * 1.55; float w = fwidth(q.x) + fwidth(q.y); float jn = smoothstep(.775 - .018 - w, .775 - .006, max(jt.x, jt.y)); col *= 1. - .38 * jn * (1. - smoothstep(.02, .22, w));
         col *= .93 + .14 * h2(floor(q / 1.55 + .5)); col *= 1. - .18 * smoothstep(.6, .85, vn(q * 1.3));`}
-        gPud = uWet * smoothstep(.50, .66, vn(q * .23 + 7.) * .7 + vn(q * .9) * .3); col *= 1. - .45 * uWet;
+        gPud = uWet * smoothstep(.53, .66, vn(q * .23 + 7.) * .7 + vn(q * .9) * .3) * (1. - uSnow); col *= 1. - .45 * uWet; gRip = 0.;
+        if (gPud > .05 && uRain > .01) for (int l = 0; l < 2; l++) {   // rings where drops land in the water
+          float cs = .26 + .13 * float(l); vec2 c = q / cs + float(l) * 7.3, id = floor(c); float ph = uTime * (1.3 - .25 * float(l)) + h2(id + 3.1 * float(l)) * 11., tt = fract(ph);
+          float on = step(h2(id + floor(ph) * 1.7), uRain * 1.1); vec2 o = vec2(h2(id + floor(ph) * 2.3), h2(id - floor(ph) * 1.3)) * .5 + .25;
+          float r = length(fract(c) - o) * cs, x = r - tt * cs * .55; gRip += on * exp(-x * x * 9000.) * (1. - tt) * (1. - tt) * fine; }
         float sn = uSnow * smoothstep(${asphalt ? '.40, .62' : '.18, .5'}, vn(q * .5) * .6 + vn(q * 3.) * .4 + .1); col = mix(col, vec3(.80, .83, .88), sn * ${asphalt ? '.75' : '.92'});
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.95, .42, uWet), .06, gPud);')
-      .replace('#include <emissivemap_fragment>', `vec3 vd = normalize(vViewPosition), rw = (vec4(reflect(-vd, normal), 0.) * viewMatrix).xyz; float fre = pow(1. - clamp(dot(vd, normal), 0., 1.), 4.);
-        totalEmissiveRadiance += mix(uLow, uTop, smoothstep(0., .6, rw.y)) * (gPud * (.05 + .75 * fre) + uWet * .22 * fre);`);
+      // wet tar has a weak sheen; standing water shows the sky by the angle you look at it, never brighter than the sky
+      .replace('#include <opaque_fragment>', `{ float fre = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 5.); vec3 sk = mix(uTop, uLow, smoothstep(0., .8, fre)) * (.8 - .52 * min(1., uRain * 2.));
+          outgoingLight += sk * uWet * fre * .16 * (1. - gPud); vec3 wt = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse) * .45 + sk * min(1., .05 + .85 * fre + gRip * .4) + min(reflectedLight.directSpecular, vec3(1.2)); outgoingLight = mix(outgoingLight, wt, gPud); }
+        #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'paving' + asphalt;      // the two shaders differ only inside the template
   return m;
