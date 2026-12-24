@@ -22,7 +22,7 @@ import { Planes } from './planes.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
-import { Rooms, Room, HALLS, TOWN } from './rooms.js'; import { cherry, load as cherryPlan } from './cherry.js';
+import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import { Plan } from './plan.js'; import { MORE } from './interiors.js';
 import { Gladys } from './gladys.js';
 import { Game } from './game.js';
 import { Hear } from './hear.js';
@@ -61,7 +61,7 @@ async function photo(u, srgb, max) {
 }
 
 const st = { p: new THREE.Vector3(), v: 0, vy: 0, air: false, yaw: 0, pitch: -.02, face: 0, mode: 'foot', third: cfg.third, zoom: 3.7, dist: 3.7, fly: false, alt: 70, keys: new Set(), stick: [0, 0], bob: 0, playing: false, route: null, auto: false, on: false, names: false, runT: 0, blend: 1 };
-let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ, rooms = null, gladysTown, plant, life, outside, game = null, ears = null;
+let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd, props, nature, fixtures, traffic, bridges, planes, fields, campus, post, streets, nodesXZ, rooms = null, inside = null, gladysTown, plant, life, outside, game = null, ears = null;
 
 async function boot() {
   apply(); if (/[#&](to|at)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
@@ -90,8 +90,9 @@ async function boot() {
   goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; }
-  outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); rooms.door('setzer', -21.6, -348.7, 4.2, 'Setzer Student Center', HALLS.setzer, { n: 'front' }); rooms.door('setzer', -127.9, -397.6, 3.4, 'Setzer Student Center', HALLS.setzer, { n: 'west' }); for (const d of W.town || []) rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id]);
-  cherryPlan().then(D => { for (const [n, , , x, y] of D.floors[0].exits) rooms.door('cherry-engineering', x, -y, 4, 'Cherry Engineering', low => cherry(Room, D, low), { n }); }).catch(() => {});
+  outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
+  cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
+  for (const h of MORE) Promise.resolve(h.load?.()).then(D => { const m = h.pose(W, D); for (const e of h.list(D)) inside.open(rooms.door(h.id, 0, 0, 2.6, h.name, low => h.make(Room, D, low), { n: e.n, color: h.color }), m, e); }).catch(e => console.warn(h.id, e));
   ears = new Hear($('say'), sound); ears.on = cfg.voice === 'on'; game = new Game({ W, scene, st, sound, toast, blips, say, sky, zh, $, esc, places, ids: roster(), rooms: () => rooms, me: () => me, playing: () => st.playing && !st.fly, busy: () => !!talk || !$('menu').hidden || !$('map').hidden || !$('log').hidden || !st.playing, endTalk: closeTalk, endRoute, route: p => startRoute(null, [p]), begin: c => { closeCard(); talk = c; c.talk = true; st.v = 0; c.idle0 = c.p.idle; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); }, point: (x, y, name) => ({ id: '', name, short: name, access: nearNodes({ c: [x, y], ring: [x - .5, y - .5, x + .5, y - .5, x + .5, y + .5, x - .5, y + .5] }) }) });
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame);
@@ -101,7 +102,7 @@ function nearNodes(b) {              // a building the 2D map lacks: join it to 
   return L.sort((a, c) => a[0] - c[0]).slice(0, 4).filter(l => l[0] < 40).map(l => [l[1], ...l[2]]);
 }
 function rackSpot(p) {                // beside the first door, clear of walls and cars
-  for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z)) return { x: X, z: Z, yaw: a }; } } return null;
+  for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z) && !(p.id === 'cherry-engineering' && Math.hypot(X + 35.6, Z + 67.7) < 9)) return { x: X, z: Z, yaw: a }; } } return null;
 }
 async function choose(i) {
   const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], rooms?.now?.scene || scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
@@ -169,8 +170,9 @@ function standNear(p) {              // a clear spot outside the door side, look
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
 // ── indoors ──
-function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = { x: st.p.x, z: st.p.z, yaw: st.yaw }; const o = rooms.open(d, me.id); o.scene.add(me.root); { const e = o.exits?.find(e => e.n === d.n); st.p.set(...(e ? [e.start[0], 0, e.start[1]] : [o.start[0], 0, o.start[1]])); st.face = e ? e.face : Math.PI; st.yaw = st.face + Math.PI; } st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); game.event('enter', d.id); }
-function goOut() { if (!rooms?.now) return; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.close(); scene.add(me.root); body.classList.remove('indoors'); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
+function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = before(d); st.doorT = .7; const o = rooms.open(d, me.id); o.scene.add(me.root); { const e = o.exits?.find(e => e.n === d.n); st.p.set(...(e ? [e.start[0], 0, e.start[1]] : [o.start[0], 0, o.start[1]])); st.face = e ? e.face : Math.PI; st.yaw = st.face + Math.PI; } st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); game.event('enter', d.id); }
+const before = d => ({ x: d.x, z: d.z, yaw: Math.atan2(d.hit.nx, d.hit.nz) }), wayOut = q => before(rooms.doors.find(d => d.id === rooms.now.id && d.n === q.n));
+function goOut() { if (!rooms?.now) return; wide(false); st.doorT = .7; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.close(); scene.add(me.root); body.classList.remove('indoors'); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
 function land(x, z, yaw) {             // any spot on the map
   goOut();
   const m = W.half - 70; endRoute(); if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); st.p.set(Math.max(-m, Math.min(m, x)), 0, Math.max(-m, Math.min(m, z))); free(); st.p.y = W.stand(st.p.x, st.p.z); if (yaw !== undefined) st.yaw = yaw; st.face = st.yaw + Math.PI; st.pitch = 0; st.v = 0; st.dist = st.zoom; W.placeTrees(st.p.x, st.p.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
@@ -207,7 +209,13 @@ function move(dt) {
   }
   if (st.auto && st.route) { autoWalk(dt, 2.7); gravity(dt); return; }
   st.runT = go && run ? st.runT + dt : 0; st.lastRun = st.v > 3 ? 0 : (st.lastRun ?? 9) + dt; const w = !go ? 0 : run ? st.runT > 2 ? 7 : 4.4 : K('KeyC') ? 1.05 : 1.95 * Math.min(1, mag + .15), top = onStairs(!!run); st.v += ((top && !st.air ? Math.min(w, top) : w) - st.v) * Math.min(1, dt * (go ? 7 : 11)); if (st.v < .04) st.v = 0;
-  if (go) st.face = turnTo(st.face, want, dt * 11); const a = go ? want : st.face; st.moved = slide(Math.sin(a) * st.v * dt, Math.cos(a) * st.v * dt); if (go && st.moved < st.v * dt * .2) st.v *= .8; st.bob += st.moved; gravity(dt);
+  if (go) st.face = turnTo(st.face, want, dt * 11); const a = go ? want : st.face; st.moved = slide(Math.sin(a) * st.v * dt, Math.cos(a) * st.v * dt); if (go && st.moved < st.v * dt * .2) st.v *= .8; st.bob += st.moved; gravity(dt); doorway(dt, go, Math.sin(a), Math.cos(a));
+}
+// an open door needs no key: walk through it
+function doorway(dt, go, ux, uz) {
+  st.doorT = Math.max(0, (st.doorT || 0) - dt); if (st.doorT || !go || st.air || talk || !rooms) return; const o = rooms.now, P = st.p;
+  if (!o) { const d = inside.into(P, ux, uz); if (d) goIn(d); return; }
+  for (const q of o.exits || []) { const nx = -Math.sin(q.face), nz = -Math.cos(q.face), x = P.x - q.x, z = P.z - q.z; if (P.y < 1 && x * nx + z * nz > .25 && Math.abs(x * nz - z * nx) < .85 && ux * nx + uz * nz > .6) { rooms.back = wayOut(q); goOut(); return; } }
 }
 function gravity(dt) {
   if (K('Space') && !st.air && !st.dip) { st.dip = .10; st.keys.delete('Space'); } if (st.dip && (st.dip = Math.max(0, st.dip - dt)) === 0) { st.vy = 4.3; st.air = true; } const g = W.floor(st.p.x, st.p.z, st.p.y);
@@ -364,7 +372,7 @@ function look() {
 }
 function indoors(P) {
   const o = rooms.now, c = o.nearest(P, 1.9), e = o.exit; if (Math.hypot(P.x - e[0], P.z - e[1]) < e[2] && P.y < 1) return ['Go outside', goOut]; if (c) return ['Talk', () => openTalk(c)];
-  for (const q of o.exits || []) if (P.y < 1 && Math.hypot(P.x - q.x, P.z - q.z) < 1.7) return ['Go outside', () => { rooms.back = { ...q.out }; goOut(); }];
+  for (const q of o.exits || []) if (P.y < 1 && Math.hypot(P.x - q.x, P.z - q.z) < 1.7) return ['Go outside', () => { rooms.back = wayOut(q); goOut(); }];
   for (const q of o.acts || []) if (Math.abs(P.y - q.y) < 1 && Math.hypot(P.x - q.x, P.z - q.z) < q.r) return [q.say, () => { sound.play.door(); st.p.set(...q.to); st.face = q.face; st.yaw = q.face + Math.PI; st.v = 0; me.pos.copy(st.p); me.yaw = st.face; }];
   let s = null, D = 1; for (const q of o.seats) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < D && Math.abs(q.y - P.y) < 1 && !o.people.some(c => Math.hypot(c.p.pos.x - q.x, c.p.pos.z - q.z) < .4)) { D = d; s = q; } }
   return s && ['Sit down', () => { sit({ x: s.x, z: s.z, y: s.y, yaw: s.ry, one: 1 }); }];
@@ -426,12 +434,18 @@ function makeMini() {
 const MAPC = { land: '#dfe3cf', tree: 'rgba(128,164,104,.30)', lot: '#cfcfc9', field: '#9cc489', court: '#8fb3cf', track: '#cf8f7c', water: '#8fc1da', path: '#f6f1e4', road: '#ffffff', lane: '#f7f6f1', edge: '#a9a79b', hall: '#b98f7c', house: '#c9c2b4' };
 const poly2 = (c, L, k) => { c.beginPath(); L.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p[0] + 1000) * k, (p[1] + 1000) * k)); };
 function arrow(c, a, s, f = '#C8102E', e = '#fff') { c.save(); c.rotate(a); c.scale(s, s); c.fillStyle = f; c.strokeStyle = e; c.lineWidth = 5; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+const wide = (on = !$('mini').classList.contains('open')) => $('mini').classList.toggle('open', on);
 const MS = 352, MR = MS / 2;   // small map: a disc, you in the middle, the way you look is up
 const blips = [];       // { x, z, icon, color, edge } set by the game; edge ones stay on the rim when far
+const RANGE_IN = [15, 30, 60]; let spanIn = 30;
 const RANGE = [90, 180, 360], span = { foot: 90, ride: 180, fly: 360 }, way = () => st.fly ? 'fly' : st.mode === 'bike' || st.mode === 'bus' ? 'ride' : 'foot'; let seenR = 90;      // metres from the middle to the rim, remembered for walking, riding and flying
-function zoomMini() { const k = way(); span[k] = RANGE[(RANGE.indexOf(span[k]) + 1) % 3]; }
+function zoomMini() { if (rooms?.now) { spanIn = RANGE_IN[(RANGE_IN.indexOf(spanIn) + 1) % 3]; return; } const k = way(); span[k] = RANGE[(RANGE.indexOf(span[k]) + 1) % 3]; }
 $('mini-r').onclick = zoomMini;
 function drawMini() {
+  if (rooms?.now) {
+    const o = rooms.now, p = o.sheet ||= new Plan(o, W.b.find(b => b.id === (o.id === 'setzer' ? 'setzer-student-center' : o.id))?.ring), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${want} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
+    p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full); return;
+  } if ($('mini').width !== MS) $('mini').width = $('mini').height = MS;
   const want = span[way()], label = `${want} m`; seenR += (want - seenR) * .3; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
   const z = MR / seenR / MK, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK, m = mini;
   m.setTransform(1, 0, 0, 1, 0, 0); m.fillStyle = MAPC.land; m.fillRect(0, 0, MS, MS); m.translate(MR, MR); m.rotate(st.yaw); m.scale(z, z); m.translate(-px, -py); m.drawImage(mapC, 0, 0);
@@ -448,7 +462,7 @@ function drawMini() {
   k.globalAlpha = 1;
 }
 const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
-function showMap(on = $('map').hidden) { if (on) goOut(); $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
+function showMap(on = $('map').hidden) { if (on && rooms?.now) return wide(); $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
 function drawMap() {
   const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = MAPC.land; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
@@ -466,7 +480,7 @@ big.addEventListener('pointermove', e => { if (!mv.d) return; const dx = e.clien
 big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (body.classList.contains('picking')) { if (q && D < 1) goTo(q.id); else land(x, z); showMap(false); play(); return; } if (q && D < 6) { mv.pin = null; $('map-go').hidden = true; card(q); } else { mv.pin = [x, z]; $('card').hidden = true; $('map-go').hidden = false; } drawMap(); });
 $('map-go').onclick = () => { const p = mv.pin; if (!p) return; land(...p); showMap(false); };
 big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); drawMap(); }, { passive: false });
-$('mini').onclick = () => showMap(); $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
+$('mini').onclick = () => rooms?.now ? wide() : showMap(); $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
 
 // ── search ──
 const q = $('q'), hits = $('hits'); let cur = 0;
@@ -589,11 +603,12 @@ function frame(ms) {
   me.pos.copy(st.p); me.yaw = st.face; me.speed = (st.mode === 'foot' || st.seat?.ph === 'go') && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = fr && fr.who !== 'mate' && !fr.fly && fr.who !== 'lost' ? 'disc' : null; me.lookAt = talk ? talk.p.pos : fr?.fly ? fr.m.position : null; crowd.speed = st.playing && !st.fly && st.mode !== 'bus' ? st.v : 0; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw' && me.act !== 'catch') me.act = null; me.careful = !st.air; if (st.mode === 'foot' && (st.air || st.dip)) Object.assign(me.hop ||= {}, { air: st.air, dip: st.dip > 0, vy: st.vy }); else if (me.hop) me.hop.air = me.hop.dip = false; me.flat = !!rooms?.now || st.mode !== 'foot'; if (st.mode !== 'bus') me.update(dt);
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
-  if (rooms?.now) { const o = rooms.now; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 8 === 0) look(); } const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; if (shot) save(); return; }
+  if (rooms?.now) { const o = rooms.now; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); if (shot) save(); return; }
   cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); life.update(time, dt, P, R.domElement.height); fixtures.update(time); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
+  if (inside) { inside.me = me.id; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
   if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }

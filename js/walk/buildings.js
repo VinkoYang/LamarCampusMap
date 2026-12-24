@@ -1,9 +1,9 @@
 // Walls, roofs and the landmark parts, merged into two meshes. One shader draws every kind of facade.
 import * as THREE from 'three';
 import { lookOf, landmarks } from './looks.js';
-import { buildCovered, entrances } from './covered.js';
+import { buildCovered, entrances, openPad } from './covered.js';
 import { RINGS } from './halls.js';
-import { gladys, inTown } from './gladys.js'; import { inPlant } from './plant.js';
+import { peek, PEEK_GLSL } from './inside.js'; import { gladys, inTown } from './gladys.js'; import { inPlant } from './plant.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
 const orient = (r, ccw) => { if (area(r) > 0 === ccw) return r; const o = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); return o; };
@@ -29,7 +29,7 @@ export function buildBuildings(world) {
     for (const v of a.concat(...hs)) { R.p.push(v.x, y, -v.y); R.n.push(0, down ? -1 : 1, 0); R.c.push(...c); }
   };
   const tri = (P, c) => { const k = R.p.length / 3, a = new THREE.Vector3(...P[1]).sub(new THREE.Vector3(...P[0])), b = new THREE.Vector3(...P[2]).sub(new THREE.Vector3(...P[0])), n = a.cross(b).normalize(); for (const p of P) { R.p.push(...p); R.n.push(n.x, n.y, n.z); R.c.push(...c); } for (let i = 1; i + 1 < P.length; i++) R.i.push(k, k + i, k + i + 1); };
-  const prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); wall(r, y0, y1, y0, L, .37 + (L.use || 0)); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) { lid(r, [], y0, rgb(L.wall), true); (world.canopies ||= []).push({ r, y0, y1 }); } };
+  const parts = [], prism = (ring, y0, y1, L, under) => { const r = orient(ring, true); parts.push([r, y0, y1]); wall(r, y0, y1, y0, L, .37 + (L.use || 0)); lid(r, [], y1, rgb(L.cap || L.wall)); if (under) { lid(r, [], y0, rgb(L.wall), true); (world.canopies ||= []).push({ r, y0, y1 }); } };
   const face = (A, B) => {                                          // frame on a wall: u along it, n outward (counter-clockwise outline)
     const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len, at = (u, n) => [A[0] + ux * u + uy * n, A[1] + uy * u - ux * n];
     return { len, at, box: (u0, u1, n0, n1) => [...at(u0, n1), ...at(u1, n1), ...at(u1, n0), ...at(u0, n0)] };
@@ -75,7 +75,14 @@ export function buildBuildings(world) {
     }
   });
   landmarks(K, by); gladys(K, world.b); world.town = K.town; entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
-  world.hash(); K.later(); for (const [x, y, z] of K.lights3 || []) world.lights?.push([x, z, -y]);
+  world.hash(); K.later();
+  // columns, porches and side walls stop you as the buildings do. Left out: what hangs overhead, steps and slabs, and what lies inside a building
+  for (const [r, y0, y1] of parts) for (let i = 0; i < r.length; i += 2) {
+    const j = (i + 2) % r.length, a = r[i], b = -r[i + 1], c = r[j], d = -r[j + 1], l = Math.hypot(c - a, d - b); if (l < .02) continue; const nx = -(d - b) / l * .35, nz = (c - a) / l * .35;
+    let low = Infinity, out = false; for (const t of [.02, .5, .98]) { const x = a + (c - a) * t, z = b + (d - b) * t; for (const s of [1, -1]) { const X = x + nx * s, Z = z + nz * s, w = world.at(X, Z); low = Math.min(low, Math.max(world.stand(X, Z), world.height(X, Z))); if (!w || w.open || openPad(world, X, -Z)) out = true; } }
+    if (out && y0 < low + 1.9 && y1 > low + .62) world.solid.line(a, b, c, d, .05, y0 - 1, y1 - .3);
+  }
+  for (const [x, y, z] of K.lights3 || []) world.lights?.push([x, z, -y]);
 
   const geo = (o, extra) => { const g = new THREE.BufferGeometry(); for (const [k, a, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(o.i); return g; };
   const walls = new THREE.Mesh(geo(W, [['position', W.p, 3], ['normal', W.n, 3], ['color', W.c, 3], ['trim', W.t, 3], ['wl', W.w, 3], ['sd', W.s, 3], ['st', W.k, 4]]), wallMaterial(world));
@@ -104,11 +111,12 @@ function signMesh(text, a, b, y, h, color) {
 function wallMaterial(world) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uNight: world.u.night, uHour: world.u.hour, uTop: world.u.skyTop, uLow: world.u.skyLow, uWet: world.u.wet, uSun: world.u.sun, uGlow: world.u.glow });
+    Object.assign(s.uniforms, { uNight: world.u.night, uHour: world.u.hour, uTop: world.u.skyTop, uLow: world.u.skyLow, uWet: world.u.wet, uSun: world.u.sun, uGlow: world.u.glow }, peek);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wl, sd, trim; attribute vec4 st; varying vec3 vL; varying vec3 vWp; flat varying vec3 vS, vT; flat varying vec4 vK;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = wl; vS = sd; vK = st; vT = trim; vWp = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vL, vWp; flat varying vec3 vS, vT; flat varying vec4 vK; uniform float uNight, uWet, uHour; uniform vec3 uTop, uLow, uSun, uGlow; float gGlass; vec3 gGlow; float gBump;
+      ${PEEK_GLSL}
       float hh(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }
       float bandx(float v, float a, float b, float e){ return smoothstep(a - e, a + e, v) * smoothstep(b + e, b - e, v); }`)
@@ -144,18 +152,18 @@ function wallMaterial(world) {
       if (y < 0. || vS.z == 1.) cell = 0.;
       fr *= 1. - smoothstep(.12, .9, px); gGlass = cell * (1. - fr);  gBump *= 1. - cell;      // glass and frames are flat
       float r = hh(id + vS.x * 311.), blind = (ty == 0 || ty == 5) ? step(.62, r) * step(1. - fract(r * 9.) * .7, g) : 0.;
-      vec3 room = mix(vec3(.022, .030, .034), vec3(.07, .075, .07), hn(vWp.xz * .7 + y * .4)); room = mix(room, vec3(.36, .34, .30), blind);
+      vec3 room = mix(vec3(.022, .030, .034), vec3(.07, .075, .07), hn(vWp.xz * .7 + y * .4)); room = mix(room, vec3(.36, .34, .30), blind); vec4 pk = gGlass > .01 ? peekIn(vWp, vViewPosition.z) : vec4(0.); room *= 1. - pk.a;
       diffuseColor.rgb = mix(mix(base, frame * .85, cell), room, gGlass);
       // hours after five in the afternoon; each window has its own evening, and a few stay lit all night
       float hr = mod(uHour - 17. + 24., 24.), us = floor(vS.x), q1 = hh(id * 3.1 + vS.x * 19.), q2 = hh(id.yx * 2.3 + vS.x * 7.), offAt = us < .5 ? .8 + 6.4 * q1 * q1 : us < 1.5 ? 5. + 4.6 * q1 : us < 2.5 ? 6.6 + .7 * q2 : 3.4 + 3.6 * q1, stay = us < .5 ? .045 : us < 1.5 ? .05 : us < 2.5 ? .16 : .03;
       float lit = max(max(1. - smoothstep(offAt, offAt + .06, hr), step(1. - stay, q2)), smoothstep(.0, .06, hr - 12.8 - 1.4 * q1));
-      gGlow = vec3(1., .74, .42) * lit * gGlass * step(ty == 2 || ty == 7 || ty == 10 ? .12 : .55, hh(id * 1.7 + vS.x * 77.)) * uNight * (.30 + .5 * r);`)
+      gGlow = vec3(1., .74, .42) * lit * gGlass * step(ty == 2 || ty == 7 || ty == 10 ? .12 : .55, hh(id * 1.7 + vS.x * 77.)) * uNight * (.30 + .5 * r) * (1. - pk.a);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.92, .55, uWet), .08, gGlass);')
       .replace('#include <normal_fragment_maps>', `vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float bx = dFdx(gBump), by = dFdy(gBump); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float dt = dot(dpx, r1); normal = normalize(abs(dt) * normal + sign(dt) * .004 * (bx * r1 + by * r2));`)
       .replace('#include <emissivemap_fragment>', `vec3 vd = normalize(vViewPosition), gn = normalize(normal + (hh(floor(vL.xy / vec2(1.6, 2.))) - .5) * .018), rf = reflect(-vd, gn); vec3 rw = (vec4(rf, 0.) * viewMatrix).xyz;
         float fre = .10 + .80 * pow(1. - clamp(dot(vd, normal), 0., 1.), 3.2); float cl = hn(rw.xz / (abs(rw.y) + .18) * 1.6);
         vec3 env = mix(uLow, uTop, smoothstep(0., .55, rw.y)) * (1. + .55 * smoothstep(.5, .8, cl) * smoothstep(.02, .2, rw.y)); float tree = smoothstep(.10, .0, rw.y - .10 * hn(vec2(atan(rw.x, rw.z) * 9., 3.)) - .02); float sg = max(dot(rw, uSun), 0.); env += uGlow * (pow(sg, 5.) * .30 + pow(sg, 90.) * 2.5); env = mix(env, uLow * vec3(.16, .20, .11), tree); env += uGlow * pow(sg, 900.) * 9.;
-        totalEmissiveRadiance += gGlow + gGlass * fre * env * .8;`);
+        totalEmissiveRadiance += gGlow + gGlass * (fre * env * (.8 - .3 * pk.a) + pk.rgb * pk.a * (1. - fre));`);
   };
   return m;
 }

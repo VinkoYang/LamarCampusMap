@@ -57,6 +57,6 @@ class Beams extends Pass {
 }
 export function makePost(R, scene, cam) {
   const mk = () => { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); t.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); return t; }, rt = mk(), C = new EffectComposer(R, rt);
-  C.addPass(new RenderPass(scene, cam)); const s = new Shade(cam); C.addPass(s); const be = new Beams(cam); C.addPass(be); const bl = new UnrealBloomPass(new THREE.Vector2(256, 256), .16, .5, 1.05); C.addPass(bl); C.addPass(new OutputPass());
-  return { C, size(w, h, pr) { C.setPixelRatio(pr); C.setSize(w, h); }, beams: be, render(night, sky, W, eye) { if (sky) be.set(sky, W, eye); bl.strength = .14 + .34 * night; C.render(); } };
+  const first = new RenderPass(scene, cam), plain = first.render.bind(first); let own = null; first.render = (r, w, read, ...x) => { if (!own) return plain(r, w, read, ...x); r.setRenderTarget(read); r.autoClear = true; r.clear(); own(); r.autoClear = false; }; C.addPass(first); const s = new Shade(cam); C.addPass(s); const be = new Beams(cam); C.addPass(be); const bl = new UnrealBloomPass(new THREE.Vector2(256, 256), .16, .5, 1.05); C.addPass(bl); C.addPass(new OutputPass());
+  return { C, size(w, h, pr) { C.setPixelRatio(pr); C.setSize(w, h); }, beams: be, render(night, sky, W, eye, draw) { own = draw || null; if (sky) be.set(sky, W, eye); else be.enabled = false; bl.strength = .14 + .34 * night; C.render(); } };
 }

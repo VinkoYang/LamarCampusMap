@@ -117,7 +117,7 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 #map .key.zip { margin-top: 4px; } #map .key.zip i { border-top-color: #1d6a3a; }
 
-.indoors #mini, .indoors #compass, .indoors #names, .indoors #near, .indoors #trip { display: none; }
+.indoors #compass, .indoors #names, .indoors #near, .indoors #trip { display: none; }
 /* jobs, the tour, the campus book */
 #job { position: fixed; z-index: 3; left: 12px; top: calc(260px + var(--t)); width: 260px; background: rgba(20, 24, 25, .88); color: #fff; padding: 10px 14px 12px; border-left: 5px solid #f2b632; }
 #job small { display: block; color: #f2b632; font-weight: 700; font-size: 13px; } #job b { display: block; font: 800 21px/1.12 var(--display); margin: 2px 0 0; } #job p { font-size: 14px; line-height: 1.4; margin-top: 6px; }
@@ -134,7 +134,7 @@ body.flash::after { content: ''; position: fixed; inset: 0; z-index: 20; backgro
 /* overheard talk */
 #say { position: fixed; z-index: 2; left: 0; top: 0; width: max-content; max-width: min(280px, 60vw); background: var(--paper); color: var(--ink); padding: 8px 13px 9px; font-size: 16px; line-height: 1.35; pointer-events: none; opacity: 0; transition: opacity .16s; box-shadow: 0 3px 12px rgba(0, 0, 0, .28); } #say::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top: 8px solid var(--paper); } #say.on { opacity: 1; } #say.off { opacity: 0; }
 /* range of the small map, step-free switch, first steps */
-#mini-r { position: fixed; z-index: 4; left: 138px; top: calc(220px + var(--t)); min-width: 52px; padding: 5px 8px; background: var(--ink); color: #fff; font: 700 13px var(--body); font-variant-numeric: tabular-nums; } #mini-r:hover { background: var(--red); } .indoors #mini-r { display: none; }
+#mini-r { position: fixed; z-index: 4; left: 138px; top: calc(220px + var(--t)); min-width: 52px; padding: 5px 8px; background: var(--ink); color: #fff; font: 700 13px var(--body); font-variant-numeric: tabular-nums; } #mini-r:hover { background: var(--red); }
 #map .free { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; cursor: pointer; } #map .free input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--red); } #map .free b, #map .free small { display: block; } #map .free small { color: var(--mute); font-size: 13px; line-height: 1.35; margin-top: 2px; }
 #lesson { position: fixed; z-index: 4; left: 50%; bottom: calc(92px + var(--b)); transform: translateX(-50%); width: min(470px, calc(100vw - 24px)); background: var(--paper); color: var(--ink); display: flex; align-items: center; gap: 12px; padding: 15px 12px 11px 16px; pointer-events: none; } #lesson[hidden] { display: none; }
 #lesson .bar { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; } #lesson .bar b { height: 5px; background: #d8d3c6; transition: background .3s; } #lesson .bar .ok { background: var(--red); } #lesson .bar .past { background: #8b857a; }
@@ -150,3 +150,5 @@ body.still > :not(#still) { display: none; }
 .tell { position: absolute; left: 0; bottom: calc(118px + var(--b)); width: min(480px, 100%); background: var(--paper); color: var(--ink); border-top: 8px solid var(--red); padding: 14px 20px 12px; } .tell h1 { font: 800 34px/1 var(--display); margin-bottom: 6px; } .how { margin-top: 8px; font-size: 13px; color: var(--mute); } .how a { color: var(--red); font-weight: 700; margin-right: 8px; }
 #p-list { grid-row: 2; position: relative; display: flex; gap: 2px; height: calc(118px + var(--b)); padding-bottom: var(--b); overflow-x: auto; background: var(--ink); scrollbar-width: thin; } #p-list button { flex: 1 0 132px; display: flex; flex-direction: column; text-align: left; border-top: 5px solid transparent; } #p-list i { height: 70px; background: url(../img/walk/thumbs.webp) 0 50% / auto 100px; } #p-list span { padding: 6px 8px; font-weight: 700; font-size: 13px; line-height: 1.15; } #p-list button:hover { background: #3a3330; } #p-list [aria-current=true] { border-color: var(--red); }
 @media (max-width: 600px) { .tell { padding: 10px 14px; } .tell h1 { font-size: 26px; } .tell p { font-size: 14px; } #p-left, #p-right { top: 24%; } }
+/* indoors the small map is the floor plan; a click opens it wide */
+.indoors #mini.open { width: min(72vh, 86vw); height: min(72vh, 86vw); left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; }

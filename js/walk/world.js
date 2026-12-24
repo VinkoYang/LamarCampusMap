@@ -9,6 +9,8 @@ import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
 
 const RAD = Math.PI / 180;
+// ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer
+const PAVED = [[-134.6, 393.9, -.449, -.8935, 11.4, 6.9]];
 export class World {
   constructor(data, tiers) {
     this.d = data; this.q = tiers; this.half = data.half;
@@ -63,7 +65,7 @@ ${LAWN_GLSL}
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`)
         .replace('#include <map_fragment>', `
         vec3 far = texture2D(map, vMapUv).rgb; far = pow(far, vec3(1.25)) * .82;
-        vec3 k = texture2D(surf, vMapUv).rgb; float rag = (vn(vW.xz * 3.1) - .5) * .30 + (vn(vW.xz * 17.) - .5) * .16; k = smoothstep(.36, .64, k + vec3(rag, -rag * .5, -rag * .5)); k /= max(k.r + k.g + k.b, .01);
+        vec3 k = texture2D(surf, vMapUv).rgb; float rag = (vn(vW.xz * 3.1) - .5) * .30 + (vn(vW.xz * 17.) - .5) * .16; ${PAVED.map(([x, y, ux, uy, l, w]) => `{ vec2 pq = vec2(vW.x - (${x.toFixed(2)}), -vW.z - (${y.toFixed(2)})), pe = abs(vec2(dot(pq, vec2(${ux}, ${uy})), dot(pq, vec2(${uy}, ${-ux})))) - vec2(${l.toFixed(2)}, ${w.toFixed(2)}); float pv = smoothstep(.25, -.25, max(pe.x, pe.y)); k = mix(k, vec3(0., 0., 1.), pv); far = mix(far, vec3(.40, .385, .355), pv); }`).join('')} k = smoothstep(.36, .64, k + vec3(rag, -rag * .5, -rag * .5)); k /= max(k.r + k.g + k.b, .01);
         gAsph = k.g;
         float dist = length(vViewPosition), nearF = 1. - smoothstep(25., 130., dist), fine = 1. - smoothstep(5., 28., dist);
         vec2 q = vW.xz;
@@ -144,6 +146,7 @@ ${LAWN_GLSL}
   }
   setLawn(img) {                     // small copy of the surface map, to know where grass is
     const c = document.createElement('canvas'), n = this.lawnN = 2000; c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, L = this.lawn = new Uint8Array(n * n), A = this.tar = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) { L[i] = d[4 * i]; A[i] = d[4 * i + 1]; }
+    for (const [x, y, ux, uy, l, w] of PAVED) for (let u = -l; u <= l; u += .5) for (let v = -w; v <= w; v += .5) { const i = (x + ux * u + uy * v + this.half) | 0, j = n - 1 - ((this.half - (y + uy * u - ux * v)) | 0); L[j * n + i] = 0; }
   }
   pave(f, len) { const n = this.lawnN; if (!this.lawn) return; for (let u = 0; u <= len; u += .5) { const [[x, y], h] = f(u); for (let a = -h; a <= h; a += .5) for (let b = -h; b <= h; b += .5) { const i = (x + a + this.half) | 0, j = n - 1 - ((-y + b + this.half) | 0); if (i >= 0 && j >= 0 && i < n && j < n) this.lawn[j * n + i] = 0; } } }      // no grass here
   roadAt(x, z) { const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return !!this.tar && i >= 0 && j >= 0 && i < n && j < n && this.tar[j * n + i] > 110; }

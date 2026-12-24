@@ -5,6 +5,8 @@ import { Kit, kitMaterial } from './kit.js';
 import { Solids } from './solid.js';
 import { Person } from './people.js';
 import { setzer } from './setzer.js';
+import { place } from './window.js';
+import { light, roomLeaves, passage } from './inside.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -42,7 +44,7 @@ class Room {
       else { p.yaw = turn(p.yaw, s.yaw ?? 0, dt * 3); if (c.g?.heard) p.idle = c.g.M[c.g.who] === c ? 'talk' : 'idle'; else if (s.pal && !p.act) { c.say = (c.say ?? rnd(0, 4)) - dt; if (c.say < 0) { c.say = rnd(3, 7); p.idle = Math.random() < .55 ? 'talk' : 'idle'; if (Math.random() < .3) p.do('nod'); } } }
       p.lookAt = c.talk || (same && near < 2 && !c.g?.heard) ? P : c.g ? c.g.M[c.g.M[c.g.who] === c ? (c.g.who + 1) % c.g.M.length : c.g.who].p.pos : null; p.update(dt);
     }
-    this.tick?.(night);
+    if (this.day) this.day.value = (1 - night) * (1 - .55 * (this.dull || 0)); this.tick?.(night);
   }
 }
 
@@ -50,13 +52,16 @@ class Room {
 const TOWN = {
   store: { name: ['General store', '杂货铺'], sign: 'GENERAL STORE' }, saloon: { name: ['Saloon', '酒馆'], sign: 'SALOON' }, post: { name: ['Post office', '邮局'], sign: 'POST OFFICE' }, press: { name: ['Print shop', '印刷铺'], sign: 'PRINT SHOP' },
 };
+export const ways = t => place(0, 4.5, ...t.at, Math.atan2(t.nx, t.nz));
 function town(kind, low) {
-  const R = new Room(low), k = R.k, X = 4.6, Z0 = -6.5, Z1 = 4.5, H = 3.5; R.box = [-X, Z0, X, Z1]; R.title = TOWN[kind].name; R.start = [0, 3.4]; R.exit = [0, 4.2, 1.6]; R.old = true;
+  const R = new Room(low), k = R.k, X = 4.6, Z0 = -6.5, Z1 = 4.5, H = 3.5; R.box = [-X, Z0, X, Z1]; R.title = TOWN[kind].name; R.exits = [{ x: 0, z: 3.75, start: [0, 2.9], face: Math.PI }]; R.start = [0, 2.9]; R.exit = [1e4, 1e4, 0]; R.old = true; R.lit = { power: 7 }; const F = new Kit();
   const wood = planks('#8a6a45'), wall = planks('#a88a62', 9), fl = R.mat(planks('#7a5a3a'), 2, 2.6, { roughness: .8 }), wm = R.mat(wall, 3, 1.1, { roughness: .9 }), cm = R.mat(planks('#9b7d58', 8), 3, 3, { roughness: .95 }), DK = '#4a3020', MD = '#7a5432';
-  R.slab(-X, Z0, X, Z1, 0, fl); R.slab(-X, Z0, X, Z1, H, cm, true); R.wall(-X, Z1, -X, Z0, H, wm); R.wall(X, Z0, X, Z1, H, wm); R.wall(-X, Z0, X, Z0, H, wm); R.wall(X, Z1, -X, Z1, H, wm);
+  R.slab(-X, Z0, X, Z1, 0, fl); R.slab(-X, Z0, X, Z1, H, cm, true); R.wall(-X, Z1, -X, Z0, H, wm); R.wall(X, Z0, X, Z1, H, wm); R.wall(-X, Z0, X, Z0, H, wm); for (const [a, b, y0, y1] of [[-X, -3.4, 0, H], [-3.4, -2, 0, .86], [-3.4, -2, 2.36, H], [-2, -.6, 0, H], [-.6, .6, 2.28, H], [.6, 2, 0, H], [2, 3.4, 0, .86], [2, 3.4, 2.36, H], [3.4, X, 0, H]]) { const o = R.wall(b, Z1, a, Z1, y1 - y0, wm, y0), u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (X - (u.getX(i) > .5 ? a : b)) / (2 * X), (y0 + (y1 - y0) * u.getY(i)) / H); }
   for (let z = Z0 + 1.2; z < Z1; z += 1.9) k.box(0, H - .1, z, X * 2, .2, .16, DK); k.box(0, .08, Z0 + .04, X * 2, .16, .05, DK); for (const s of [-1, 1]) k.box(s * (X - .03), .08, -1, .05, .16, 11, DK);
   // door and two windows in the front wall, lamps on chains
-  k.box(0, 1.1, Z1 - .04, 1.1, 2.2, .06, '#5c3d24').box(0, 1.5, Z1 - .08, .7, 1, .03, '#e9eef0', .5).box(.42, 1.05, Z1 - .11, .05, .05, .06, '#c8a24a'); for (const x of [-2.7, 2.7]) k.box(x, 1.6, Z1 - .03, 1.4, 1.5, .05, DK).box(x, 1.6, Z1 - .07, 1.24, 1.34, .03, '#e6edf0', .7).box(x, 1.6, Z1 - .1, .04, 1.34, .03, DK).box(x, 1.6, Z1 - .1, 1.24, .04, .03, DK); for (const [x, z] of [[-2, 1.4], [2, 1.4], [-2.9, -2.6], [2.9, -2.6]]) k.tube([x, H, z], [x, 2.74, z], .008, '#2a2119').cyl(x, 2.36, z, .1, .07, .06, '#b08a3a', 0, 10).cyl(x, 2.42, z, .06, .075, .22, '#ffdf9a', 1.5, 10).cyl(x, 2.66, z, .19, .03, .08, '#3a4a3c', 0, 14);
+  for (const x of [-2.7, 2.7]) { for (const s of [-1, 1]) F.box(x + s * .68, 1.61, Z1 - .02, .08, 1.56, .1, DK).box(x, 1.61 + s * .75, Z1 - .02, 1.4, .08, .1, DK); F.box(x, 1.6, Z1 - .02, .04, 1.44, .04, DK).box(x, 1.6, Z1 - .02, 1.3, .04, .04, DK); } roomLeaves(R, 0, Z1, 0, { w: 1.15, h: 2.24, wood: '#4e3a2b' }); { const o = R.add(new THREE.Mesh(F.geometry(), kitMaterial(INSIDE))); R.hide.push(o); }
+  R.locate = W => { const m = R.m = ways(W.town.find(t => t.id === kind)); R.glass = [{ x: 0, z: Z1, nx: 0, nz: 1, w: 7, y: 1.6, h: 1.5, cut: .22, m }]; };
+  for (const [x, z] of [[-2, 1.4], [2, 1.4], [-2.9, -2.6], [2.9, -2.6]]) k.tube([x, H, z], [x, 2.74, z], .008, '#2a2119').cyl(x, 2.36, z, .1, .07, .06, '#b08a3a', 0, 10).cyl(x, 2.42, z, .06, .075, .22, '#ffdf9a', 1.5, 10).cyl(x, 2.66, z, .19, .03, .08, '#3a4a3c', 0, 14);
   const shelf = (x, z, w, ry, fill, y0 = .5) => { const c = Math.cos(ry), s = Math.sin(ry), p = (a, y, b, W, h, d, q) => k.box(x + a * c + b * s, y, z - a * s + b * c, W, h, d, q, 0, ry); for (const a of [-w / 2, w / 2]) p(a, 1.25, 0, .05, 2.5, .36, DK); for (let y = y0; y < 2.5; y += .48) { p(0, y, 0, w, .035, .36, MD); fill((a, h, b, W, g, d, q) => p(a, y + .02 + h, b, W, g, d, q), w, y); } R.block(x, z, w, .38, undefined, undefined, ry); };
   const goods = (p, w) => { for (let a = -w / 2 + .16; a < w / 2 - .1;) { const r = Math.random(), u = r < .4 ? .1 : r < .7 ? .17 : .24, h = rnd(.12, .32); p(a + u / 2, h / 2, 0, u - .015, h, .2, any(['#8c2f25', '#c9b27a', '#3f5a46', '#d9cfb6', '#6b7f8a', '#a8642a', '#e6dfcc', '#54422f'])); a += u + rnd(0, .04); } }, counter = (x, z, w, d, ry = 0) => { k.box(x, .5, z, w, 1, d, MD, 0, ry).box(x, 1.03, z, w + .16, .06, d + .16, DK, 0, ry); for (let i = 0; i < 5; i++) { const a = -w / 2 + w * (i + .5) / 5; k.box(x + a * Math.cos(ry) + (d / 2 + .01) * Math.sin(ry), .5, z - a * Math.sin(ry) + (d / 2 + .01) * Math.cos(ry), w / 5 - .12, .74, .03, '#8d6640', 0, ry); } R.block(x, z, w + .16, d + .16, undefined, undefined, ry); }, barrel = (x, z, f) => { k.cyl(x, 0, z, .26, .31, .42, '#8a6238', 0, 16).cyl(x, .42, z, .31, .26, .42, '#8a6238', 0, 16); for (const y of [.1, .4, .7]) k.cyl(x, y, z, .312, .312, .04, '#3a3a3a', 0, 16); if (f) k.cyl(x, .82, z, .24, .2, .05, f, 0, 12); R.solid.round(x, z, .32); }, board = (y, w, h, txt, z = Z0 + .06, x = 0, ry = 0) => R.sign(x, y, z, ry, w, h, (g, W, Hh) => { g.fillStyle = '#e8dcc0'; g.fillRect(0, 0, W, Hh); g.strokeStyle = '#5c3a1e'; g.lineWidth = Hh * .06; g.strokeRect(Hh * .06, Hh * .06, W - Hh * .12, Hh - Hh * .12); g.fillStyle = '#4a2413'; const L = [].concat(txt); L.forEach((s, i) => { g.font = `700 ${Hh * (i ? .16 : L.length > 1 ? .28 : .5)}px Georgia,serif`; g.fillText(s, W / 2, Hh * (L.length > 1 ? .3 + i * .22 : .54)); }); }, .12);
   board(2.95, 4.4, .62, TOWN[kind].sign, Z0 + .24);
@@ -69,10 +74,13 @@ function town(kind, low) {
 
 export class Rooms {
   constructor(world, ids, low) { Object.assign(this, { w: world, ids, low, made: {}, now: null, doors: [] }); }
-  door(id, x, z, r, name, make, more) { this.doors.push({ id, x, z, r, name, make, ...more }); }
+  door(id, x, z, r, name, make, more) { const d = { id, x, z, r, name, make, ...more }; this.doors.push(d); return d; }
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
+  build(d, me) {
+    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= []; if (!R.old) for (const q of this.doors) if (q.id === d.id) passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); light(R, R.lit); R.cast(this.ids, me).catch(() => {}); } return R;
+  }
   open(d, me) {
-    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.cast(this.ids, me).catch(() => {}); } this.now = R; R.dark ||= R.scene.background; if (!R.glass) { R.locate?.(W); R.glass ||= []; }
+    const R = this.build(d, me), W = this.w; this.now = R; for (const s of R.suns || []) s.shadow.autoUpdate = true;
     // while inside, the world answers for this room
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), lid: (x, z, y) => R.lid ? R.lid(x, z, y) : null, grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }
