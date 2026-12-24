@@ -18,7 +18,7 @@ export const LAWN_GLSL = SEASON_GLSL + `
 export const seasonOf = d => ((((d - new Date(d.getFullYear(), 3, 15)) / 864e5 / 365.25 * 4) % 4) + 4) % 4;
 // how busy the animals are: made up, highest just after sunrise and before sunset
 const ACT = [[0, .02], [5.2, .05], [6.6, .9], [8.5, 1], [11, .55], [14, .45], [16.5, .85], [18.2, .9], [19.6, .25], [21, .03], [24, .02]];
-export const lively = (h, weather) => curve(ACT, h) * ({ drizzle: .5, rain: .22, storm: 0, severe: 0, snow: .3, fog: .7 }[weather] ?? 1);
+export const lively = (h, weather) => curve(ACT, h) * ({ drizzle: .5, rain: .22, snow: .3, fog: .7 }[weather] ?? 1);
 
 export async function loadNature(base) {
   const [m, b] = await Promise.all([fetch(base + 'nature.json').then(r => r.json()), fetch(base + 'nature.bin').then(r => r.arrayBuffer())]), T = new THREE.TextureLoader(), tex = n => T.loadAsync(base + n).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }), out = {};

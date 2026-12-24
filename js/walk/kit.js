@@ -19,6 +19,6 @@ export function kitMaterial(world, x = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, ...x });
   m.onBeforeCompile = s => { s.uniforms.uNight = world.u.night; s.uniforms.uSnow = world.u.snow;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying float vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = glow;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vG; uniform float uNight, uSnow;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vG * (.08 + 3.2 * uNight); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .87, .92), uSnow * smoothstep(.6, .9, (vec4(normal, 0.) * viewMatrix).y));'); };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vG; uniform float uNight, uSnow;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vG * (.08 + 3.2 * uNight * mix(1., .3, smoothstep(60., 320., length(vViewPosition)))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .87, .92), uSnow * smoothstep(.6, .9, (vec4(normal, 0.) * viewMatrix).y));'); };
   return m;
 }

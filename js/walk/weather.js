@@ -1,19 +1,18 @@
-// Weather for the walk: the safety demo's system (safety/js/weather.js, used as it is) plus snow, light rain, high cloud,
+// Weather for the walk: the base in skybase.js plus snow, light rain, high cloud,
 // a layered sunset, covered walks that keep the rain off, and one fog colour toward the sun and another away from it.
 import * as THREE from 'three';
-import { Weather, STATES, sunDir, centralOffset } from '../../safety/js/weather.js';
+import { Weather, STATES, sunDir, centralOffset } from './skybase.js';
 export { STATES, centralOffset, sunDir };
 
 // rows this page adds. high: thin broken cloud far up, the kind that catches a sunset
-const plain = { hail: 0, strokes: 0, green: 0, funnel: 0, debris: 0 };
 Object.assign(STATES, {
-  high: { ...plain, cover: .56, dark: 0, base: 2700, fog: .0009, rain: 0, wind: 3, gust: .3, from: 170, expo: 1 },
-  drizzle: { ...plain, cover: 1, dark: .4, base: 800, fog: .0019, rain: .2, wind: 3.5, gust: .4, from: 150, expo: .93 },
-  snow: { ...plain, cover: .95, dark: .06, base: 900, fog: .0046, rain: 0, wind: 2.2, gust: .3, from: 350, expo: 1, snow: 1 },
+  high: { cover: .56, dark: 0, base: 2700, fog: .0009, rain: 0, wind: 3, gust: .3, from: 170, expo: 1 },
+  drizzle: { cover: 1, dark: .4, base: 800, fog: .0019, rain: .2, wind: 3.5, gust: .4, from: 150, expo: .93 },
+  snow: { cover: .95, dark: .06, base: 900, fog: .0046, rain: 0, wind: 2.2, gust: .3, from: 350, expo: 1, snow: 1 },
 });
 for (const s of Object.values(STATES)) s.snow ??= 0;
-export const NAMES = ['clear', 'partly', 'high', 'overcast', 'fog', 'drizzle', 'rain', 'storm', 'snow', 'severe'];
-export const known = w => NAMES.includes(w) ? w : { cloudy: 'overcast', tornado: 'severe', sunset: 'high' }[w] || null;
+export const NAMES = ['clear', 'partly', 'high', 'overcast', 'fog', 'drizzle', 'rain', 'snow'];
+export const known = w => NAMES.includes(w) ? w : { cloudy: 'overcast', storm: 'rain', thunderstorm: 'rain', severe: 'rain', tornado: 'rain', sunset: 'high' }[w] || null;
 
 const R = Math.PI / 180, C = h => new THREE.Color(h), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const swap = (s, a, b) => { if (!s.includes(a)) { console.warn('weather: the sky shader changed, skipped', a.slice(0, 50)); return s; } return s.replace(a, b); };
@@ -41,10 +40,9 @@ void main(){`;
 
 export class Sky extends Weather {
   constructor(scene, world, low, renderer) {
-    // the safety world's wind and rain values live beside the walk's own, so neither changes the other's meaning
+    // the base's wind and rain values live beside the walk's own, so neither changes the other's meaning
     const own = Object.create(world); own.u = { ...world.u, wind: { value: 0 }, gust: { value: 0 }, windDir: { value: new THREE.Vector2(1, 0) } };
-    super(scene, own, low, renderer); this.real = world; this.onThunder = null;
-    this.sound.on = false; this.sound = { set() {}, thunder: m => this.onThunder?.(m) };       // js/walk/sound.js does the sound here
+    super(scene, own, low, renderer); this.real = world;
     const U = this.u, m = this.dome.material; Object.assign(U, { dusk: { value: 0 }, dayl: { value: 1 }, moon: { value: new THREE.Vector3(0, -1, 0) }, moonSun: { value: new THREE.Vector3(0, 1, 0) }, moonUp: { value: 0 }, eq: { value: new THREE.Matrix3() } });
     let f = m.fragmentShader; f = swap(f, 'void main(){', DUSK);
     f = swap(f, 'k += glow * (pow(c, 6.)', `float az = clamp(dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)) * .5 + .5, 0., 1.); vec3 bd = band(y, az); k = mix(k, bd, dusk * .94);
@@ -55,7 +53,7 @@ export class Sky extends Weather {
       vec3 lt = mix(vec3(.95,.44,.42), vec3(2.3,.74,.22), nz), sh = mix(vec3(.30,.28,.40), vec3(.42,.22,.27), nz); cl = mix(cl, mix(sh, lt, un * (.35 + .65 * az)) * dayl, dusk * .93); }
     cl *= 1. - dark * .55`);
     f = swap(f, 'mix(cl, low, far * .75)', 'mix(cl, mix(low, bd, dusk), far * .75)'); m.fragmentShader = f; m.needsUpdate = true;
-    this.cover(world); this.makeSnow(low); this.fogA = new THREE.Color(); this.fogB = new THREE.Color(); this.phase = 0; this.soft = matchMedia('(prefers-reduced-motion: reduce)').matches ? .2 : 1;
+    this.cover(world); this.makeSnow(low); this.fogA = new THREE.Color(); this.fogB = new THREE.Color(); this.phase = 0;
   }
   get weather() { return this.name; }
   set weather(w) { this.to(w, 0); }
@@ -109,8 +107,7 @@ export class Sky extends Weather {
 
   update(t, eye, cam) {
     const dt = this.lastT ? clamp(t - this.lastT, 0, .1) : .016; super.update(t, eye, cam);
-    // flashes light the clouds and the ground but never white out the screen; softer still if the visitor asked for less motion
-    const f = Math.min(1, this.flash) * this.soft; this.u.flash.value = f * .5; this.hemi.intensity = this.hemiI + f * 1.5;
+    this.hemi.intensity = this.hemiI;
     const S = this.cur, W = this.real.u, raining = S.rain > .04;
     if (!raining && this.wet > 0) this.wet = Math.max(0, this.wet - dt / 240);                     // dries in about four minutes here, not ten
     W.wet.value = this.wet; W.rain.value = S.rain;

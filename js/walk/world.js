@@ -7,6 +7,7 @@ import { Solids } from './solid.js';
 import { padAt, openPad } from './covered.js';
 import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
+import { Surface } from './surface.js';
 
 const RAD = Math.PI / 180;
 // ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer
@@ -26,7 +27,7 @@ export class World {
     m.onBeforeCompile = s => { s.uniforms.uSnow = this.u.snow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .87, .92), uSnow * smoothstep(.45, .8, (vec4(normal, 0.) * viewMatrix).y));'); };
   }
-  setStreets(head, buf) { buildStreets(this, head, buf); }
+  setStreets(head, buf) { this.slabs = new Surface(this); buildStreets(this, head, buf); }
   toXZ([lng, lat]) { return [(lng - this.lng0) * this.mx, -(lat - this.lat0) * this.my]; }
   toLngLat(x, z) { return [this.lng0 + x / this.mx, this.lat0 - z / this.my]; }
 
@@ -131,7 +132,8 @@ ${LAWN_GLSL}
     }
     return null;
   }
-  stand(x, z) { return Math.max(this.height(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
+  ground(x, z) { const g = this.height(x, z); return this.slabs ? this.slabs.y(x, z, g) : g; }      // the terrain or the paving laid on it
+  stand(x, z) { return Math.max(this.ground(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
   // underside of the lowest roof above height y: covered walks, porches and canopies; null under the open sky
   lid(x, z, y) {
     let h = null; for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && r.top - .4 > y && (h === null || r.top - .4 < h)) h = r.top - .4; }

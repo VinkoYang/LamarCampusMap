@@ -60,11 +60,10 @@
 <section id="talk" hidden aria-live="polite"></section>
 <div id="wheel" hidden role="group" aria-label="Moves"></div>
 <section id="card" hidden aria-label="Building"></section>
-<div id="stick" aria-hidden="true"><i></i></div>
+<div id="stick" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"/></svg></b><span>Running. Touch to stop</span></div>
 <div id="pads"><button id="b-run" aria-pressed="false" data-t>run</button><button id="b-jump" aria-label="Jump">↑</button></div>
 <div id="photo-bar" hidden><button id="ph-shot" class="pri" data-t>Take photo</button><button id="ph-pose" data-t>Pose</button><label><span data-t>Zoom</span><input id="ph-zoom" type="range" min="12" max="95" value="47"></label><button id="ph-x" data-t>Leave photo mode</button></div>
 <section id="lesson" hidden aria-live="polite" aria-label="First steps"></section>
-<p id="drill" role="status" hidden><b data-t>Simulation</b> <span data-t>This is not a real warning</span></p>
 <div id="toast" role="status"></div>
 
 <section id="map" hidden aria-label="Campus map">
@@ -81,7 +80,7 @@
     <h1><span data-t>Lamar campus</span><br><span data-t>in 3D</span></h1>
     <p class="dev">Developed by Wenhao Yang</p>
     <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-t>walk</span> <kbd>Shift</kbd> <span data-t>run</span> <kbd>V</kbd> <span data-t>change view</span> <kbd>E</kbd> <span data-t>use</span></p>
-    <p class="keys touch" data-t>Left thumb walks, right thumb looks around</p>
+    <p class="keys touch" data-t>Left thumb walks, right thumb looks around. Push up to the lock to keep running</p>
     <div class="ready">
       <button id="explore"><b data-t>Explore freely</b><span data-t>No route, go anywhere</span></button>
       <div class="from"><label><span data-t>Start from</span><select id="from"></select></label><button id="on-map" data-t>Pick a spot on the map</button></div>

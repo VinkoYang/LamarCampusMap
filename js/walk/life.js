@@ -6,7 +6,7 @@ import { sweep } from './squirrel.js';
 import { mixSeason } from './nature.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(0, 0, 0, 'YXZ'), C = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a)), wet = w => /rain|storm|severe|drizzle|snow/.test(w || '');
+const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a)), wet = w => /rain|drizzle|snow/.test(w || '');
 
 // ── a dog: body rings, legs that swing at the shoulder and hip, a wagging tail ──
 const COATS = [['#b98a4e', '#e8d6b4'], ['#2a2522', '#4a3b30'], ['#efe6d6', '#ffffff'], ['#7a4a2a', '#c9a06a']];

@@ -81,7 +81,7 @@ export function landmarks(K, by) {
     // west porch
     const c = by['setzer-student-center'], V = face([-123.8, 400.7], [-133.6, 381.2]), v = V.len, q = c.g;
     prism(V.box(3, v - 3, -.4, .25), q, q + 8.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.8, storey: 2.9, win: .5, cap: DK });
-    for (const u of [3.2, 8.4, v - 9.4, v - 4.2]) for (const n of [1.2, 7.4]) prism(V.box(u, u + 1.1, n, n + 1.1), q - .4, q + 10.2, { wall: W, type: 4, bay: 2, storey: 2.4, smooth: 1, cap: W });
+    for (const u of [1.2, 8.4, v - 9.4, v - 2.3]) for (const n of [1.2, 7.4]) prism(V.box(u, u + 1.1, n, n + 1.1), q - .4, q + 10.2, { wall: W, type: 4, bay: 2, storey: 2.4, smooth: 1, cap: W });
     prism(V.box(0, v, -3, 11), q + 10.2, q + 10.8, { wall: '#44484b', type: 3, smooth: 1, cap: '#8b8f91' }, 1);
     for (let u = .6; u < v; u += 1.6) prism(V.box(u, u + .25, -2.6, 10.6), q + 9.85, q + 10.2, { wall: '#5a554f', type: 3, smooth: 1, cap: '#5a554f' }, 1);
   }

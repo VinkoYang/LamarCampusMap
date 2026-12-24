@@ -16,7 +16,7 @@ export const ways = { pose, list: [{ n: 'front', x: X(645), z: 0, face: Math.PI 
 
 export function setzer(Room, { cnv, speck, planks }, low) {
   const R = new Room(low), k = R.k, S = new Kit(); R.title = ['Setzer Student Center', 'Setzer 学生中心']; R.box = [X(1094), Z(64), X(540), 0]; R.exit = [1e4, 1e4, 0]; R.acts = []; R.lids = []; R.lit = { up: M };
-  R.exits = [{ n: 'front', name: 'Front door', x: X(645), z: -1, out: { x: -21.6, z: -348.7, yaw: Math.atan2(.892, .452) }, start: [X(645), -2.6], face: Math.PI }, { n: 'west', name: 'West porch', x: X(637), z: Z(66) + 1, out: { x: -127.9, z: -397.6, yaw: Math.atan2(-.9135, -.4067) }, start: [X(637), Z(66) + 2.6], face: 0 }]; R.start = R.exits[0].start;
+  R.spotsOf = { food: [X(900), Z(385)], ballroom: [X(717), Z(1002)], rooms: [X(776), Z(630)] }; R.exits = [{ n: 'front', name: 'Front door', x: X(645), z: -1, out: { x: -21.6, z: -348.7, yaw: Math.atan2(.892, .452) }, start: [X(645), -2.6], face: Math.PI }, { n: 'west', name: 'West porch', x: X(637), z: Z(66) + 1, out: { x: -127.9, z: -397.6, yaw: Math.atan2(-.9135, -.4067) }, start: [X(637), Z(66) + 2.6], face: 0 }]; R.start = R.exits[0].start;
 
   // ── surfaces, one mesh each ──
   const wrap = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }, std = o => new THREE.MeshStandardMaterial({ roughness: .9, ...o });

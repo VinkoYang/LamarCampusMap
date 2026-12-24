@@ -44,7 +44,7 @@ export class Active {
     if (this.busy) return; this.busy = true; const i = s.L.length, no = this.S.indexOf(s) * 3 + i, p = await Person.make(SPORT[no % SPORT.length], this.scene); p.dress(no * 71 + 5, WEAR); p.J = this.J(); p.H = p.a.hip * .985; p.clock = 0; const [x, z] = s.spots[i], lead = i === 0; p.pos.set(x, this.w.stand(x, z) + (s.kind === 'yoga' ? .04 : 0), z); p.yaw = lead ? s.yaw + Math.PI : s.yaw; p.pose = p.last = s.kind === 'yoga' ? yoga(lead ? .05 : -.02 * i) : DRILL[['squat', 'jacks', 'lunge', 'squat'][i % 4]]; p.poseK = 1; p.flat = true; s.L.push(p); this.busy = false;
   }
   update(time, dt, P, cam) {
-    const W = this.w, h = W.hour ?? 14, fair = !/rain|storm|severe|snow|drizzle/.test(W.weather || ''); this.peds.length = 0; let ch = false;
+    const W = this.w, h = W.hour ?? 14, fair = !/rain|snow|drizzle/.test(W.weather || ''); this.peds.length = 0; let ch = false;
     for (const s of this.S) {
       const d = Math.hypot(s.x - P.x, s.z - P.z), on = fair && d < 120 && s.hours.some(([a, b]) => h > a && h < b); if (on !== !!s.on) { s.on = on; ch = true; } if (on && s.L.length < s.spots.length) this.fill(s);
       for (const p of s.L) { p.root.visible = on; if (!on) continue; this.peds.push(p.pos); if (cam && (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz < -4 && d > 12) { p.root.visible = false; continue; } p.clock = time; p.mesh.castShadow = d < 45; p.update(dt); }

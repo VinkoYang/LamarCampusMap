@@ -13,7 +13,7 @@ export function buildStreets(world, head, buf) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(new THREE.BufferAttribute(arr(i, Uint32Array), 1));
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.group.add(m); return m;
   };
-  flat('av', 'ai', .015, paving(world, true)); flat('cv', 'ci', .05, paving(world, false));
+  for (const m of [flat('av', 'ai', .015, paving(world, true)), flat('cv', 'ci', .05, paving(world, false))]) world.slabs.add(m);
 
   // kerbs: a low light strip on the edge of the asphalt
   const kn = arr('kn', Uint16Array), kv = arr('kv', Int16Array), P = [], N = [], I = []; let o = 0;
@@ -54,7 +54,7 @@ export function buildStreets(world, head, buf) {
   // parked cars
   const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const lum = Array.from({ length: m }, (_, k) => cc[3 * k] + cc[3 * k + 1] + cc[3 * k + 2]).sort((a, b) => a - b), cut = [lum[m * .36 | 0] / 3, lum[m * .66 | 0] / 3];
   for (let k = 0; k < m; k++) {
-    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
+    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.ground(x, z)) continue;
     const v = [cc[3 * k], cc[3 * k + 1], cc[3 * k + 2]], L = (v[0] + v[1] + v[2]) / 3, G = TONES[L > cut[1] ? 'light' : L > cut[0] ? 'mid' : 'dark'], fixed = type === 'police' || type === 'taxi';
     cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
   }
@@ -99,7 +99,7 @@ function paving(world, asphalt) {
           float cs = .26 + .13 * float(l); vec2 c = q / cs + float(l) * 7.3, id = floor(c); float ph = uTime * (1.3 - .25 * float(l)) + h2(id + 3.1 * float(l)) * 11., tt = fract(ph);
           float on = step(h2(id + floor(ph) * 1.7), uRain * 1.1); vec2 o = vec2(h2(id + floor(ph) * 2.3), h2(id - floor(ph) * 1.3)) * .5 + .25;
           float r = length(fract(c) - o) * cs, x = r - tt * cs * .55; gRip += on * exp(-x * x * 9000.) * (1. - tt) * (1. - tt) * fine; }
-        float sn = uSnow * smoothstep(${asphalt ? '.40, .62' : '.18, .5'}, vn(q * .5) * .6 + vn(q * 3.) * .4 + .1); col = mix(col, vec3(.80, .83, .88), sn * ${asphalt ? '.75' : '.92'});
+        float sn = uSnow * smoothstep(${asphalt ? '.22, .52' : '.18, .5'}, ${asphalt ? 'vn(q * .16) * .35 + vn(q * 1.7) * .4 + vn(q * 6.) * .25 + .1' : 'vn(q * .5) * .6 + vn(q * 3.) * .4 + .1'}); col = mix(col, vec3(.80, .83, .88), sn * ${asphalt ? '.86' : '.92'});
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.95, .42, uWet), .06, gPud);')
       // wet tar has a weak sheen; standing water shows the sky by the angle you look at it, never brighter than the sky

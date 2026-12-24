@@ -19,9 +19,9 @@ export class CarLights {
     const W = this.w, night = Math.max(W.u.night.value, Math.min(.55, W.u.rain.value * 1.6)), blink = t * 1.5 % 1 < .55; let n = 0, b = 0;
     const put = (x, y, z, s, r, g, bl) => { if (n >= CAP) return; M.makeScale(s, s, s).setPosition(x, y, z); this.glow.setMatrixAt(n, M); this.glow.setColorAt(n++, C.setRGB(r, g, bl)); };
     for (const c of cars) {
-      const dx = cam.x - c.x, dz = cam.z - c.z, d = Math.hypot(dx, dz); if (d > 330) continue; const A = this.at[c.kind], f = (dx * c.ux + dz * c.uz) / Math.max(d, 1), k = 1 + Math.min(1.6, d / 90), sp = Math.sin(c.pitch), P = ([x, y, z], s) => [c.x + c.ux * x - c.uz * z * s, c.y + .02 + y + sp * x, c.z + c.uz * x + c.ux * z * s];
+      const dx = cam.x - c.x, dz = cam.z - c.z, d = Math.hypot(dx, dz); if (d > 330) continue; const dim = 1 - .75 * Math.max(0, Math.min(1, (d - 60) / 220)); const A = this.at[c.kind], f = (dx * c.ux + dz * c.uz) / Math.max(d, 1), k = 1 + Math.min(.5, d / 160), sp = Math.sin(c.pitch), P = ([x, y, z], s) => [c.x + c.ux * x - c.uz * z * s, c.y + .02 + y + sp * x, c.z + c.uz * x + c.ux * z * s];
       for (const s of [1, -1]) {
-        const on = blink && c.sig === s; if (f > .05) { const [x, y, z] = P(A.h, s); if (night > .06) { const e = night * Math.min(1, f * 1.6); put(x, y, z, .95 * k, 1.5 * e, 1.35 * e, 1.1 * e); } if (on) put(x, y - .04, z, .7 * k, 1.5, .62, .03); }
+        const on = blink && c.sig === s; if (f > .05) { const [x, y, z] = P(A.h, s); if (night > .06) { const e = night * Math.min(1, f * 1.6); put(x, y, z, .95 * k, 1.5 * e * dim, 1.35 * e * dim, 1.1 * e * dim); } if (on) put(x, y - .04, z, .7 * k, 1.5, .62, .03); }
         if (f < .15) { const [x, y, z] = P(A.t, s); if (c.brake) put(x, y, z, .75 * k, 1.35, .05, .03); else if (night > .06) put(x, y, z, .42 * k, .7 * night, .02, .015); if (on) put(x, y + .03, z, .75 * k, 1.5, .62, .03); }
       }
       if (night > .1 && d < 150 && b < 60) { const L = 17, m = A.h[0] + L / 2 - .3; M.makeBasis(new THREE.Vector3(c.ux * L, sp * L, c.uz * L), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-c.uz * 8, 0, c.ux * 8)).setPosition(c.x + c.ux * m, c.y + .07 + sp * m, c.z + c.uz * m); this.beam.setMatrixAt(b, M); this.beam.setColorAt(b++, C.setRGB(.34, .31, .25).multiplyScalar(Math.min(1, night))); }
