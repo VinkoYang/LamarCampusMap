@@ -1,11 +1,12 @@
 // Movement captured from real people: CMU Graphics Lab Motion Capture Database, turned into our skeleton by tools/build_moves.py. Loaded when somebody nearby first needs it.
 import * as THREE from 'three';
+import { file } from './load.js';
 
-let moves; const Qa = new THREE.Quaternion(), Qb = new THREE.Quaternion(), A = new THREE.Vector3();
-export const captured = () => moves ||= Promise.all([fetch('data/walk/people/moves.json').then(r => r.json()), fetch('data/walk/people/moves.bin').then(r => r.arrayBuffer())]).then(([m, b]) => {
+const sets = {}; const Qa = new THREE.Quaternion(), Qb = new THREE.Quaternion(), A = new THREE.Vector3();
+export const captured = (set = 'moves') => sets[set] ||= Promise.all([file(`data/walk/people/${set}.json`, 'json'), file(`data/walk/people/${set}.bin`, 'arrayBuffer')]).then(([m, b]) => {
   const W = m.joints.length * 4, M = {}, R = new Float32Array(b, 0, m.clips[0].at / 4), rest = Array.from({ length: R.length / 4 }, (_, j) => new THREE.Quaternion().fromArray(R, 4 * j)), at = new Int16Array(rest.length).fill(-1); m.joints.forEach((j, i) => { at[j] = i * 4; });
-  for (const c of m.clips) M[c.name] = { ...c, W, rest, at, T: (c.frames - 1) / c.fps, P: new Float32Array(b, c.at, c.frames * 3), Q: new Int16Array(b, c.at + c.frames * 12, c.frames * W) }; M.shake.gap -= .06; return M;      // a little nearer than they were, so that short arms reach too
-}).catch(e => { moves = null; throw e; });
+  for (const c of m.clips) M[c.name] = { ...c, W, rest, at, T: (c.frames - 1) / c.fps, P: new Float32Array(b, c.at, c.frames * 3), Q: new Int16Array(b, c.at + c.frames * 12, c.frames * W) }; if (M.shake) M.shake.gap -= .06; return M;      // a little nearer than they were, so that short arms reach too
+}).catch(e => { sets[set] = null; throw e; });
 
 // A pose for Person: the clip at p.clock seconds. lag = seconds behind the others, rate = a touch slower or faster, arms = only the arms, over whatever the legs do, then(p, k) = a last touch such as closing the hands
 export function play(c, { lag = 0, rate = 1, arms = null, then = null } = {}) {

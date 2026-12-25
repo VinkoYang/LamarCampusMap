@@ -1,6 +1,7 @@
 """What people do outdoors, from motion capture: data/walk/people/moves.bin and moves.json.
 
-usage: python tools/build_moves.py BVH_DIR
+usage: python tools/build_moves.py BVH_DIR [mine]
+mine: the visitor's own moves (MINE below) instead, whole bodies, in mine.bin and mine.json
 BVH_DIR holds the files named in MOVES (.bvh) of the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, free to use),
 BVH conversion by Bruce Hahne: https://github.com/una-dinosauria/cmu-mocap (data/006/06_02.bvh and so on)
 Each bone of our people takes the direction and roll of the matching captured bone. Only the joints that move are kept (moves.json: joints); the rest stay as in the bind pose (rest).
@@ -17,6 +18,16 @@ MOVES = [('jacks', [('22_16', .85, 3.45)], 30, {}), ('squat', [('22_14', .5, 5.8
     ('dribble', [('06_02', 1.8, 4.75)], 24, {}), ('kick', [('10_02', 1.75, 4.5)], 24, dict(once=1, at=[1.17])), ('toss', [('143_20', 2.5, 4.9)], 24, dict(once=1, at=[.65, 1.65])), ('pitch', [('124_01', 1.4, 5.2)], 24, dict(once=1, at=[2.31])), ('bat', [('124_07', 1.2, 4.4)], 24, dict(once=1, at=[1.63])),
     ('sweep', [('14_16', 5, 30)], 12, {}), ('wipe', [('13_20', 3, 29)], 12, {}), ('violin', [('80_36', 2.6, 11.9)], 20, {}), ('explain', [('19_08', .8, 17.2)], 15, {}), ('biglaugh', [('13_14', 3, 9)], 15, {}), ('yawn', [('143_30', .25, 2.9)], 20, dict(once=1)), ('eat', [('79_15', .5, 6.6)], 15, {}), ('clap', [('80_43', 1.55, 4.9)], 30, {}), ('cheer', [('143_25', 3.35, 4.5)], 30, {}), ('wave', [('143_25', .4, 3.35)], 24, {}),
     ('shake', [('18_01', .7, 1.95)], 24, dict(once=1, meet=1.2, pair='19_01')), ('highfive', [('20_11', .75, 1.6)], 30, dict(once=1, meet=1.1, pair='21_11'))]
+
+#   hold   the part (seconds into the clip) that goes to and fro while the pose is held
+#   air    off the ground from, to (seconds in the file): the height of the flight is taken out, because the page makes its own
+#   ahead  the body turns between these seconds, so that the right arm points straight ahead in the held part
+#   mirror left and right changed over
+MINE = [('wave', [('14_25', .5, 3.3)], 24, dict(once=1, hold=[1, 1.9])), ('cheer', [('143_25', 3.35, 4.5)], 30, {}), ('clap', [('80_43', 1.55, 4.9)], 30, {}), ('point', [('14_26', 13.6, 15.2)], 24, dict(once=1, hold=[.95, 1.45], ahead=[.1, .6])), ('selfie', [('79_78', 1.5, 9)], 15, {}),
+    ('charleston', [('93_03', .5, 3.1)], 30, {}), ('twist', [('141_12', 1, 4)], 30, {}), ('macarena', [('143_35', .5, 9.6)], 20, {}),
+    ('lawn', [('111_12', .3, 4.2)], 24, dict(once=1)), ('jump', [('13_39', 1.05, 2.7)], 30, dict(once=1, air=1)), ('leap', [('49_04', 1.1, 2.1)], 30, dict(once=1, air=1)), ('leap2', [('49_04', 1.1, 2.1)], 30, dict(once=1, air=1, mirror=1))]
+NAME = 'moves'
+if 'mine' in sys.argv[2:]: MOVES, NAME = MINE, 'mine'
 
 def axis(a, k):
     c, s = np.cos(a), np.sin(a); M = np.zeros(a.shape + (3, 3)); i, j, l = [(0, 1, 2), (1, 2, 0), (2, 0, 1)][k]
@@ -61,8 +72,11 @@ def fk(G, hip):
     P = [hip]
     for i in range(1, len(J)): P.append(P[PA[i]] + G[PA[i]] @ OFF[i])
     return np.array(P)
-def piece(f, a, b, fps, frame=None):      # frame: (rotation, origin) shared by two people
-    N, off, G, P = bvh(f'{src}/{f}.bvh'); t = np.arange(round(a * 120), round(b * 120), 120 / fps).round().astype(int); G, P = G[:, t], P[:, t]
+def mirrored(N, off, G, P):
+    S = np.array([-1, 1, 1]); o = lambda n: n.replace('Left', '~').replace('Right', 'Left').replace('~', 'Right') if 'Left' in n or 'Right' in n else {'L': 'R', 'R': 'L'}[n[0]] + n[1:] if n[1:] in ('HipJoint', 'Thumb', 'Thumb_end') else n
+    return {o(n): i for n, i in N.items()}, off * S, G * np.outer(S, S), P * S
+def piece(f, a, b, fps, frame=None, flip=False):      # frame: (rotation, origin) shared by two people
+    N, off, G, P = (mirrored if flip else lambda *x: x)(*bvh(f'{src}/{f}.bvh')); t = np.arange(round(a * 120), round(b * 120), 120 / fps).round().astype(int); G, P = G[:, t], P[:, t]
     hd = G[N['Hips'], 0][:, 2]; Y = axis(np.array(-np.arctan2(hd[0], hd[2])), 1) if frame is None else frame[0]; G = Y @ G; P = (P - (0 if frame is None else frame[1])) @ Y.T      # the first frame looks ahead
     ln = lambda *n: sum(np.linalg.norm(off[N[k]]) for k in n); k = (np.linalg.norm(OFF[I['L Calf']]) + np.linalg.norm(OFF[I['L Foot']])) / ln('LeftLeg', 'LeftFoot'); W = np.zeros((len(J), len(t), 3, 3))
     for i, n in enumerate(J):
@@ -97,7 +111,7 @@ for name, parts, fps, X in MOVES:
     for ps, fr in zip(files, frames):
         Q = H = None
         for p in ps:
-            W, h = piece(*p, fps, fr); q = local(W)
+            W, h = piece(*p, fps, fr, 'mirror' in X); q = local(W)
             if Q is None: Q, H = q, h; continue
             n = fps; u = (np.arange(1, n + 1) / (n + 1))[:, None]; e = u * u * (3 - 2 * u); Q = np.concatenate([Q, slerp(Q[-1:], q[:1], e[..., None]), q]); H = np.concatenate([H, H[-1] + (h[0] - H[-1]) * e, h])
         Qs.append(Q); Hs.append(H)
@@ -105,6 +119,17 @@ for name, parts, fps, X in MOVES:
     for i, (Q, H) in enumerate(done):
         c = dict(name=name + ('2' if i else ''), frames=len(Q), fps=fps, at=len(blob))
         if X.get('once'): c['once'] = 1
+        if 'hold' in X: c['hold'] = X['hold']
+        if 'ahead' in X:
+            G = []
+            for i in range(len(J)): m = mat(Q[:, i]); G.append(m if PA[i] < 0 else G[PA[i]] @ m)
+            Y = fk(G, H); k = round(sum(X['hold']) / 2 * fps); v = Y[I['R Hand'], k] - Y[I['R UpperArm'], k]; u = np.clip((np.arange(len(H)) / fps - X['ahead'][0]) / (X['ahead'][1] - X['ahead'][0]), 0, 1); a = -np.arctan2(v[0], v[2]) * u * u * (3 - 2 * u); T = axis(a, 1)
+            Q = Q.copy(); Q[:, 0] = quat(T @ G[0]); H = np.einsum('tij,tj->ti', T, H - H[k] * [1, 0, 1]); print('   turned', np.degrees(a[-1]).round(1))
+        if 'air' in X:      # both feet up = the longest stretch with the lower foot off the ground
+            G = []
+            for i in range(len(J)): m = mat(Q[:, i]); G.append(m if PA[i] < 0 else G[PA[i]] @ m)
+            Y = fk(G, H); low = np.min([np.minimum(Y[I[s + 'Foot'], :, 1] - BP[I[s + 'Foot'], 1], Y[I[s + 'Toe0'], :, 1] - BP[I[s + 'Toe0'], 1]) for s in ('L ', 'R ')], 0); up = low > .03; e = np.flatnonzero(np.diff(np.r_[0, up, 0])); k = np.argmax(e[1::2] - e[::2]); a, b = e[2 * k] - 1, e[2 * k + 1]
+            a = max(a, 0); b = min(b, len(H) - 1); t = np.arange(len(H)) / fps; H = H.copy(); H[:, 1] -= np.where((t > a / fps) & (t < b / fps), 4.905 * (t - a / fps) * (b / fps - t), 0); H[:, [0, 2]] -= np.linspace(0, 1, len(H))[:, None] * (H[-1] - H[0])[[0, 2]]; c['air'] = [round(a / fps, 3), round(b / fps, 3)]; print('   air', c['air'], 'feet', low.round(2), 'hip', (H[:, 1] / HIP).round(2))
         if 'at' in X:      # aim = where the ball goes, as an angle from straight ahead to the left: the way the hand or the toe moves at that moment
             c['hit'] = X['at']; k = I[{'kick': 'R Toe0', 'toss': 'L Hand'}.get(name, 'R Hand')]; G = []      # the one who tosses is left-handed
             for i in range(len(J)): m = mat(Q[:, i]); G.append(m if PA[i] < 0 else G[PA[i]] @ m)
@@ -112,4 +137,4 @@ for name, parts, fps, X in MOVES:
         if gap: c['gap'] = round(float(gap * .0562), 3); c['hit'] = [round(X['meet'] - parts[0][1], 3)]
         clips.append(c); blob += (H / HIP).astype('<f4').tobytes() + np.round(Q[:, KEEP] * 32767).astype('<i2').tobytes(); print('##', c['name'], len(Q), round(len(Q) / fps, 1), 's, hip', H.min(0).round(2), H.max(0).round(2), 'loop error', round(float(err), 4), gap and c['gap'])
         blob += b'\0' * (-len(blob) % 4)
-open(OUT + 'moves.bin', 'wb').write(blob); json.dump(dict(joints=KEEP, clips=clips), open(OUT + 'moves.json', 'w'), separators=(',', ':')); print(len(blob))
+open(OUT + NAME + '.bin', 'wb').write(blob); json.dump(dict(joints=KEEP, clips=clips), open(OUT + NAME + '.json', 'w'), separators=(',', ':')); print(len(blob))

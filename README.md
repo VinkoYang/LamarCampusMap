@@ -28,7 +28,7 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 在浏览器里走 Lamar 校园,第三人称(看着自己的角色)和第一人称随时切换。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
 
 - 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;J 校园手册(参观路线、任务、收集);H 操作说明;Esc 菜单。手机:左拇指走,右拇指看;摇杆推到上方的锁再松手就一直跑,点左侧停。
-- 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;八种天气、连续的四季、一键晚霞。界面只用英文。9 个任务、20 只藏起来的红雀;Setzer、Cherry 和 Boomtown 四间屋子可以进去(门开着,从外面看得见里面;室内的小地图是平面图);走近一群人能听到交谈(浏览器自带语音,可关)。
+- 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;走近打太极、跳舞、传球、打棒球的人可以加入(`joinin.js`),有 4 个任务专门带人过去;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;八种天气、连续的四季、一键晚霞。界面只用英文。13 个任务、20 只藏起来的红雀;Setzer、Cherry 和 Boomtown 四间屋子可以进去(门开着,从外面看得见里面;室内的小地图是平面图);走近一群人能听到交谈(浏览器自带语音,可关)。
 - 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
 - 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|partly|high|overcast|fog|drizzle|rain|snow&season=spring|summer|autumn|winter`;`#xy=<东>,<北>,<朝向>` 从任意一点开始;`#scene=sunset|mist|rain|snow` 直接进一个场景。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
 - 魔球(orbs-1,`js/walk/orbs.js`):53 个 360 实拍点(室外 50,Cherry 室内 3)。走进球里切到照片,视线方向不变;Esc、E 或 W 出来;照片里按住 C 和 3D 叠着看。离得近的三对点(029/028、058/057、060/061)只显示前一个,另一个在照片里用箭头跳。深链接 `walk.html#pano=022`。小图 60 m 内加载、90 m 外释放;大图 6 m 内预加载,最多留 2 张,手机和 `?low` 缩到 2048。照片直接画到屏幕上,不经过灯光、雾和色调映射。
@@ -79,7 +79,7 @@ python tools/build_walk.py ../../04_data/osm_raw_2026-12-22.json naip.tif a94522
 python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif      (约 3 分钟:路面、停车场、标线、车)
 ```
 
-注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。后加的 41 人用 `tools/add_people.py` 并入,在 `people.json` 里标 `extra`:访客都能选;其中 17 个像学生的也走在路上(`people.js` 的 `outdoors()`,手机每次随机取 22 种形象);改了人物要用 `tools/portraits.js` 重做头像图。健身、瑜伽、草坪活动(`scenes.js`)、见面握手击掌(`crowd.js`)等动作来自 CMU 动作捕捉库(免费使用),由 `tools/build_moves.py` 转成 `moves.bin`,走近时才下载。
+注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。后加的 41 人用 `tools/add_people.py` 并入,在 `people.json` 里标 `extra`:访客都能选;其中 17 个像学生的也走在路上(`people.js` 的 `outdoors()`,手机每次随机取 22 种形象);改了人物要用 `tools/portraits.js` 重做头像图。健身、瑜伽、草坪活动(`scenes.js`)、见面握手击掌(`crowd.js`)等动作来自 CMU 动作捕捉库(免费使用),由 `tools/build_moves.py` 转成 `moves.bin`,走近时才下载。玩家自己的动作(招手、欢呼、鼓掌、指、跳舞、坐草地、跳)是另一份全身动作:`python tools/build_moves.py BVH目录 mine` 生成 `mine.bin`,由 `mymoves.js` 播放并平滑衔接;走和跑仍是 Rocketbox 的。自拍库里没有,是取别人拍摄时的身体加代码摆的手臂。室内指路在 `indoorway.js`,直接用楼层平面图的格子找路。
 
 素材来源(都是 CC0):车模按美国常见车型自建,校车和 ZIP 公交也是自建;草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 

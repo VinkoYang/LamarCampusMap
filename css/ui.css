@@ -94,3 +94,15 @@ kbd { border: 0; border-radius: 5px; padding: 2px 6px; background: rgba(255, 255
 /* a phone on its side: the panel left, the people right */
 @media (max-height: 520px) and (pointer: coarse) { #gate { flex-direction: row; align-items: stretch; gap: 10px; padding: 10px; } #gate .plate { width: 54%; max-height: none; margin: 0; overflow: auto; padding: 16px 18px; } #gate h1 { font-size: 30px; } .pick-who { flex: 1; margin: auto -10px 0 0; } .pick-who .row button { width: 62px; height: 78px; } #from-list .sheet { height: 94dvh; } }
 @media (hover: none) { #walks button::after { opacity: .7; } }
+
+/* The job box and the building sign can be put away: a small icon on the left edge, open again with a click */
+#job { padding-right: 46px; } #near { cursor: pointer; } #near span { flex: 1; }
+:is(#job, #near, #trip) .fold { width: 44px; height: 44px; min-height: 0; padding: 0; background: none; color: inherit; display: grid; place-items: center; } #job .fold { position: absolute; right: 2px; top: 2px; } #near .fold { flex: none; align-self: flex-start; }
+:is(#job, #near, #trip) .fold::before { content: ''; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translateX(3px) rotate(45deg); }
+:is(#job, #near, #trip).min { left: 0; right: auto; width: auto; min-width: 48px; min-height: 48px; padding: 0; border-radius: 0 12px 12px 0; }
+#job.min :is(small, b, p, div) { display: none; } #job.min .fold { position: static; width: 48px; height: 48px; } #job.min .fold::before { content: '★'; width: auto; height: auto; border: 0; transform: none; color: #F2B632; font-size: 24px; line-height: 1; } #job.min time { font-size: 17px; margin: -6px 0 7px; text-align: center; }
+#near.min :is(span, .fold) { display: none; } #near.min i { min-width: 48px; min-height: 48px; padding: 0 8px; font-size: 19px; }
+@media (max-width: 760px) { #near small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } #near span { padding: 8px 0 9px 12px; } }
+#trip .fold { order: 9; margin: 0; } #trip.min { transform: none; } #trip.min > :not(.fold) { display: none; } #trip.min .fold { width: auto; min-width: 56px; height: 48px; padding: 0 10px; } #trip.min .fold::before { content: attr(data-m); width: auto; height: auto; border: 0; transform: none; font-size: 16px; font-weight: 700; white-space: nowrap; }
+@media (min-width: 761px) { #trip.min { top: calc(300px + var(--t)); } #near.min { bottom: 26px; } #trip .fold { align-self: center; } }
+@media (max-width: 760px) { #trip:not(.min) .fold { position: absolute; right: 0; top: 0; } #trip:not(.min) div { padding-right: 46px; } #trip b { font-size: 19px; } }
