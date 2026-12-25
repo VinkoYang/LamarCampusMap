@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/walk.css">
+  <link rel="stylesheet" href="css/ui.css">
   <script type="importmap">{ "imports": { "three": "./js/vendor/three.module.js" } }</script>
 </head>
 <body class="loading">
@@ -29,15 +30,16 @@
 <div id="compass" aria-hidden="true"><canvas width="560" height="56"></canvas></div>
 
 <aside id="tools" aria-label="View controls">
-  <button id="b-map" aria-pressed="false"><kbd>M</kbd><span data-t>Map</span></button>
-  <button id="b-view"><kbd>V</kbd><span data-t>View</span></button>
-  <button id="b-moves" aria-pressed="false"><kbd>Q</kbd><span data-t>Moves</span></button>
-  <button id="b-sky" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span data-t>Time</span></button>
-  <button id="b-log" aria-pressed="false" aria-controls="log"><kbd>J</kbd><span data-t>Jobs</span></button>
-  <button id="b-photo"><kbd>P</kbd><span data-t>Photo</span></button>
-  <button id="b-fly" aria-pressed="false"><kbd>F</kbd><span data-t>Fly</span></button>
-  <button id="b-names" aria-pressed="false"><kbd>N</kbd><span data-t>Names</span></button>
-  <button id="b-menu" aria-pressed="false"><kbd>Esc</kbd><span data-t>Menu</span></button>
+  <button id="b-map" data-ic="map" aria-pressed="false"><kbd>M</kbd><span data-t>Map</span></button>
+  <button id="b-view" data-ic="eye"><kbd>V</kbd><span data-t>View</span></button>
+  <button id="b-moves" class="ex" data-ic="move" aria-pressed="false"><kbd>Q</kbd><span data-t>Moves</span></button>
+  <button id="b-sky" data-ic="clock" aria-pressed="false" aria-controls="sky"><kbd>T</kbd><span data-t>Time</span></button>
+  <button id="b-log" class="ex" data-ic="book" aria-pressed="false" aria-controls="log"><kbd>J</kbd><span data-t>Jobs</span></button>
+  <button id="b-photo" class="ex" data-ic="camera"><kbd>P</kbd><span data-t>Photo</span></button>
+  <button id="b-fly" class="ex" data-ic="fly" aria-pressed="false"><kbd>F</kbd><span data-t>Fly</span></button>
+  <button id="b-names" class="ex" data-ic="tag" aria-pressed="false"><kbd>N</kbd><span data-t>Names</span></button>
+  <button id="b-more" aria-expanded="false" data-ic="more"><span>More</span></button>
+  <button id="b-menu" data-ic="menu" aria-pressed="false"><kbd>Esc</kbd><span data-t>Menu</span></button>
 </aside>
 <section id="sky" hidden aria-label="Time, season and weather"></section>
 
@@ -61,7 +63,7 @@
 <div id="wheel" hidden role="group" aria-label="Moves"></div>
 <section id="card" hidden aria-label="Building"></section>
 <div id="stick" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"/></svg></b><span>Running. Touch to stop</span></div>
-<div id="pads"><button id="b-run" aria-pressed="false" data-t>run</button><button id="b-jump" aria-label="Jump">↑</button></div>
+<div id="pads"><button id="b-run" aria-pressed="false" data-t>run</button><button id="b-jump" aria-label="Jump" data-ic="up"></button></div>
 <div id="photo-bar" hidden><button id="ph-shot" class="pri" data-t>Take photo</button><button id="ph-pose" data-t>Pose</button><label><span data-t>Zoom</span><input id="ph-zoom" type="range" min="12" max="95" value="47"></label><button id="ph-x" data-t>Leave photo mode</button></div>
 <section id="lesson" hidden aria-live="polite" aria-label="First steps"></section>
 <div id="toast" role="status"></div>
@@ -77,19 +79,20 @@
 <section id="gate">
   <div class="plate">
     <div class="top"><p class="where" data-t>Beaumont, Texas</p></div>
-    <h1><span data-t>Lamar campus</span><br><span data-t>in 3D</span></h1>
+    <h1><span data-t>Lamar campus</span> <br><span data-t>in 3D</span></h1>
     <p class="dev">Developed by Wenhao Yang</p>
     <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-t>walk</span> <kbd>Shift</kbd> <span data-t>run</span> <kbd>V</kbd> <span data-t>change view</span> <kbd>E</kbd> <span data-t>use</span></p>
     <p class="keys touch" data-t>Left thumb walks, right thumb looks around. Push up to the lock to keep running</p>
     <div class="ready">
       <button id="explore"><b data-t>Explore freely</b><span data-t>No route, go anywhere</span></button>
-      <div class="from"><label><span data-t>Start from</span><select id="from"></select></label><button id="on-map" data-t>Pick a spot on the map</button></div>
+      <div class="from"><button id="from" aria-haspopup="listbox" aria-expanded="false" data-ic="pin"><span><small>Start from</small><b></b></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button id="on-map" data-ic="map" title="Pick a spot on the map" aria-label="Pick a spot on the map"><span>Map</span></button></div>
       <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
     </div>
     <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p><p class="instead"><a href="walk.html?pictures">See pictures instead</a></p>
-    <p class="src">Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Walls are modelled by eye from photographs. People, traffic, buses, animals, weather, benches, lamps, road signs and flagpoles are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence.</p>
+    <div class="src">Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.<details><summary>Where the rest comes from</summary><p>Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Walls are modelled by eye from photographs. People, traffic, buses, animals, weather, benches, lamps, road signs and flagpoles are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence.</p></details></div>
   </div>
   <div class="pick-who"><span id="who-h" data-t>Choose who you walk as</span><button data-by="-1" tabindex="-1" aria-label="Scroll back">‹</button><div class="row" role="radiogroup" aria-labelledby="who-h"></div><button data-by="1" tabindex="-1" aria-label="Scroll on">›</button></div>
+  <div id="from-list" hidden></div>
 </section>
 <noscript>This page needs JavaScript. The 2D map is at index.html.</noscript>
 <script>
