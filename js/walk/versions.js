@@ -2,6 +2,7 @@
 // V0.n is given out only when work goes to main: the number after the one on origin/main. A branch names its own versions after itself (orbs-1, interiors-3),
 // here, in sw.js and in tags; on merging they become one V0.n entry. See README.
 export const VERSIONS = [
+  ['interiors-8', '2026-12-25', ['Dade Phelan Building: the main door is on the north side, near the car park']],
   ['interiors-7', '2026-12-25', ['Dade Phelan Building: walk into both floors, with the lobby stair, the Hatchery, the training and event center, labs and offices']],
   ['interiors-6', '2026-12-25', ['Gray Library: the open stair between levels 2 and 3 can be walked all the way']],
   ['interiors-5', '2026-12-25', ['Four more buildings to walk into: Science and Technology, Mary and John Gray Library, Plummer and Montagne Center', 'Floor plan you can zoom, with a quick way to any room', 'Parking lots fill in the morning and empty after five']],

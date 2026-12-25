@@ -1,6 +1,7 @@
 // Inside the Dade Phelan Building, both floors. Opened in 2017 as the Center for Innovation, Commercialization and Entrepreneurship (CICE).
 // THE PLAN IS ILLUSTRATIVE. No floor plan was found: where each room lies, its size and shape, the inner walls, the corridors, the second stair, the elevator
-// and the place of every door, the two outer doors included, are made up to fit the true outline (tools/build_phelan.py lists the sources).
+// and the place of every inner door are made up to fit the true outline (tools/build_phelan.py lists the sources). The main door is on the north side towards
+// the east, from memory and from the paving in the aerial photo; its exact spot and the west door are not checked.
 // From sources: the outline and the two storeys (lidar); how many rooms of each kind there are (opening news, 2017); rooms 104, 113 and 118 by number; the names
 // Sun Room and Board Room; two wet chemical and two mechanical labs.
 // By eye from the video tour (Lamar University, 2021): the lobby with its tall windows, pale tiles, dark wood panels, screen, stair with glass sides and black granite
@@ -107,6 +108,10 @@ function make(Room, D, low) {
   // the roof of the one-storey north wing, as seen from the windows upstairs
   { const q = Z(0, 'event')[0]; S.box((q.x0 + q.x1) / 2, q.h + .4, (q.z0 + q.z1) / 2 - .02, q.x1 - q.x0 + .2, .1, q.z1 - q.z0 + .2, '#a3a49f'); }
 
+  // the brick sides of the wing and of the north-east corner, as seen from the windows beside them. Kept out of the view from the street, which has the real walls
+  { const side = (x, z0, z1, d, bays) => { const q = (e, a, b, y0, y1, c) => wallQuad([x + d * e, a], [x + d * e, b], y0, y1, [x + d * 9, (a + b) / 2], c, O); q(0, z0, z1, -.3, 4, '#a15a42'); q(.02, z0, z1, 4, 4.35, '#e6dfd0'); for (let i = 0; i < bays; i++) { const w = (z1 - z0) / bays, a = z0 + w * i + .5, b = a + w - 1; q(.02, a, b, 0, 3.9, '#e6e1d6'); q(.04, a + .3, b - .3, .55, 3.7, '#3b4650'); for (let j = 1; j < 3; j++) { const m = a + .3 + (b - a - .6) * j / 3; q(.06, m - .03, m + .03, .55, 3.7, DARK); } q(.06, a + .3, b - .3, 2.2, 2.26, DARK); } };
+    side(29.14, -12.3, 2.27, 1, 3); side(12.76, -12.3, .12, -1, 3); side(34.33, .1, 2.27, -1, 0); }
+
   // ── glass ──
   const pane = (c, a) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: a, depthWrite: false, side: THREE.DoubleSide }), sheetOf = (L, m) => { const P = [], I = []; for (const g of L) { const q = P.length / 3; for (const p of g) P.push(...p); I.push(q, q + 1, q + 2, q, q + 2, q + 3); } const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); e.setIndex(I); const o = new THREE.Mesh(e, m); R.scene.add(o); return o; }, corners = g => [[g.a[0], g.y0, g.a[1]], [g.b[0], g.y0, g.b[1]], [g.b[0], g.y1, g.b[1]], [g.a[0], g.y1, g.a[1]]];
   sheetOf(glassRail, pane('#b9d3d2', .2)); R.hide.push(sheetOf(glassOut.map(corners), pane('#a9c6d4', .08)));
@@ -156,9 +161,10 @@ function make(Room, D, low) {
     S.box(e - .05, 1.9, 16.4, .06, .8, 1.3, DARK).box(e - .085, 1.9, 16.4, .01, .72, 1.22, '#4f7a94', .4); plate(0, q.x1 + .08, 2.55, 14.6, Math.PI / 2, 'IDEA HATCHERY 104', 2.1, .3, '#4f8a12'); }
   // training rooms
   const rows = (n, X, L, ry, front) => { for (const x of X) for (const z of L) { const o = folding(x, z, ry, n); for (const u of [-.45, .45]) o.chair(u, -.62, 0, mesh); } if (front) { const o = spot(...front, n); o.box(0, 1.75, .04, 2.2, 1.24, .05, DARK, 0, S); o.box(0, 1.75, .07, 2.1, 1.14, .01, '#31475a', .25, S); o.box(0, 1.6, .012, 3.8, 1.5, .02, '#fbfbf8', .03, S); } };
-  rows(0, [14.6, 17], [3.1, 4.9, 6.7], Math.PI, [15.75, .2 + T / 2, 0]); rows(0, [33.6, 36.1], [4.7, 6.3], 0, [35, 9.6 - T / 2, Math.PI]); rows(0, [2.2, 4.6], [21, 22.7], -Math.PI / 2 * 0, null);
+  rows(0, [14.6, 17], [3.1, 4.9, 6.7], Math.PI, [15.75, .2 + T / 2, 0]); rows(0, [36.4, 37.9], [2.5, 4.8, 7.1], -Math.PI / 2, [34.4 + T / 2, 5, Math.PI / 2]);
+  k.box(29.62, .42, 6, .5, .08, 1.9, OAK).box(29.62, .2, 6, .38, .38, 1.6, '#5f6163'); R.block(29.62, 6, .5, 1.9, -.4, .4); for (const d of [-.5, .5]) R.seats.push({ x: 29.62, z: 6 + d, y: 0, ry: Math.PI / 2 }); R.plant(33.8, 3, 1.6);     // the entrance hall rows(0, [2.2, 4.6], [21, 22.7], -Math.PI / 2 * 0, null);
   { const o = spot(9.6 - T / 2, 22.6, -Math.PI / 2); o.box(0, 1.7, .04, 2, 1.12, .05, DARK, 0, S); o.box(0, 1.7, .07, 1.9, 1.02, .01, '#31475a', .25, S); }
-  plate(0, 16.6, 2.5, 9.68, 0, 'TRAINING ROOM', 1.9); plate(0, 31, 2.5, 9.68, 0, 'TRAINING ROOM', 1.9); plate(0, 7.9, 2.5, 19.32, Math.PI, 'TRAINING ROOM', 1.9);
+  plate(0, 16.6, 2.5, 9.68, 0, 'TRAINING ROOM', 1.9); plate(0, 35.6, 2.5, 9.68, 0, 'TRAINING ROOM', 1.9); plate(0, 7.9, 2.5, 19.32, Math.PI, 'TRAINING ROOM', 1.9);
   // laboratories: black tops, grey cabinets, a sink under the window
   const cabinets = (x, z, ry, w, upper = 1) => { const o = spot(x, z, ry); o.box(0, .43, .3, w, .86, .56, '#8c9196'); o.box(0, .885, .31, w + .02, .05, .64, '#1f2123'); const N = Math.round(w / .6); for (let i = 0; i < N; i++) { const u = -w / 2 + w * (i + .5) / N; o.box(u, .4, .585, w / N - .03, .7, .012, '#9a9fa4'); o.box(u + .16, .66, .6, .1, .015, .02, '#d4d7d9'); if (upper) { o.box(u, 1.85, .16, w / N - .01, .75, .32, '#858b90'); o.box(u, 1.85, .325, w / N - .1, .62, .01, '#aebcc4', .06); } } o.block(0, .3, w, .6, upper ? 1.2 : .9); return o; };
   const island = (x, z, ry, w = 2.6, rack = 1) => { const o = spot(x, z, ry); o.box(0, .43, 0, w - .2, .86, 1.1, '#8c9196'); o.box(0, .89, 0, w, .06, 1.35, '#1f2123'); if (rack) { for (const h of [1.25, 1.6]) o.box(0, h, 0, w - .5, .03, .34, '#55595d'); for (const s of [-1, 1]) o.box(s * (w / 2 - .26), 1.26, 0, .04, .7, .34, '#55595d'); for (let i = 0; i < 9; i++) o.cyl(-w / 2 + .5 + i * (w - 1) / 8, i % 2 ? 1.27 : 1.62, rnd(-.08, .08), .04, .035, rnd(.1, .2), any(['#dfe8ea', '#c9822e', '#8fb7c9', '#e9e7df', '#7a3a24'])); } o.block(0, 0, w, 1.3, 1.2); return o; }, stool = (x, z) => { k.cyl(x, .6, z, .17, .17, .05, '#b98a55', 0, 16).cyl(x, 0, z, .2, .03, .6, '#2f3133', 0, 10); R.solid.round(x, z, .16, -.4, .5); };
@@ -184,7 +190,7 @@ function make(Room, D, low) {
 
   // ── names for the plan and for the search: [text on the plan, x, z, floor, full name] ──
   const nth = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
-  R.names = [['Lobby', 3, 5.6, 0], ['Event Center', 20.95, -8.7, 0, 'Training and Event Center 113'], ['113 A', 16.2, -.8, 0, 'Training Room 113 A'], ['113 B', 25.7, -.8, 0, 'Training Room 113 B'], ['Hatchery', 7.6, 14.9, 0, 'Idea Hatchery 104'], ['Training', 15.7, 8.3, 0, 'Training Room, by the lobby'], ['Training', 31.6, 3.4, 0, 'Training Room, north-east'], ['Training', 6.9, 21.9, 0, 'Training Room, south-west'],
+  R.names = [['Lobby', 3, 5.6, 0], ['Event Center', 20.95, -8.7, 0, 'Training and Event Center 113'], ['113 A', 16.2, -.8, 0, 'Training Room 113 A'], ['113 B', 25.7, -.8, 0, 'Training Room 113 B'], ['Hatchery', 7.6, 14.9, 0, 'Idea Hatchery 104'], ['Training', 15.7, 8.3, 0, 'Training Room, by the lobby'], ['Entrance', 31.8, 6.4, 0, 'Entrance hall, north side'], ['Training', 36.2, 8.6, 0, 'Training Room, north-east'], ['Training', 6.9, 21.9, 0, 'Training Room, south-west'],
     ['Equipment Lab', 22.8, 14.2, 0, 'Equipment Lab 118'], ['Computing Lab', 30.4, 16.6, 0], ['Wet Lab', 11.6, 20.6, 0, 'Wet Lab, west'], ['Wet Lab', 19, 20.6, 0, 'Wet Lab, east'], ['Mech Lab', 28.8, 20.4, 0, 'Mechanical Lab, west'], ['Mech Lab', 36, 20.4, 0, 'Mechanical Lab, east'],
     ['Gallery', 8.6, 9.2, 1, 'Gallery over the lobby'], ['Board Room', 18.4, 8.7, 1], ['Sun Room', 36.6, 7.9, 1], ['Simulation Lab', 23.3, 17, 1],
     ...Z(1, 'suite').map((q, i) => ['Office', 15.2, (q.z0 + q.z1) / 2 + .2, 1, `Office by the Board Room, ${nth[i]} from the window`]), ['Offices', 31.6, 8.2, 1, 'Shared office, north side'], ...Z(1, 'inner').map((q, i) => ['Office', (q.x0 + q.x1) / 2 - .4, 16.3, 1, `Office, middle row, ${nth[i]} from the west`]), ...Z(1, 'office').map((q, i) => ['Office', q.x0 + 1.1, 21.3, 1, `Office, south side, ${nth[i]} from the west`])];
@@ -198,7 +204,7 @@ function make(Room, D, low) {
   // ── people ──
   const walk = (y, L) => R.spots.push({ x: L[0][0], z: L[0][1], y, path: [...L.map((p, i) => [p[0], p[1], i % 2 ? 0 : 1.5]), ...L.slice(1, -1).reverse().map(p => [p[0], p[1], 0])] }), sit = (n, q, m, o = {}) => { const L = R.seats.filter(s => !s.t && (s.y > UP - 1) === !!n && s.x > q.x0 && s.x < q.x1 && s.z > q.z0 && s.z < q.z1), s = L[Math.floor(L.length * m)]; if (s) { s.t = 1; R.spots.push({ x: s.x, z: s.z, y: s.y, yaw: s.ry, pose: 'sit', ...o }); } };
   R.spots.push({ x: 5.4, z: 7.6, y: 0, yaw: .9, pal: 1, idle: 'talk' }, { x: 6.5, z: 8.2, y: 0, yaw: -2, pal: 1 }); walk(0, [[14, 10.7], [35, 10.7]]); walk(UP, [[2, 18.4], [35, 18.4]]);
-  sit(0, Z(0, 'hatch')[0], .3, { pal: 1, idle: 'talk' }); sit(0, Z(0, 'event')[0], .4); sit(1, Z(1, 'sun')[0], .2, { pal: 1, idle: 'talk' }); sit(1, Z(1, 'sun')[0], .2, { pal: 1 }); sit(0, Z(0, 'event')[0], .7); sit(0, Z(0, 'train')[3], .5, { idle: 'text' }); sit(1, Z(1, 'sim')[0], .4); sit(1, Z(1, 'gallery')[0], 0, { idle: 'text' });
+  sit(0, Z(0, 'hatch')[0], .3, { pal: 1, idle: 'talk' }); sit(0, Z(0, 'event')[0], .4); sit(1, Z(1, 'sun')[0], .2, { pal: 1, idle: 'talk' }); sit(1, Z(1, 'sun')[0], .2, { pal: 1 }); sit(0, Z(0, 'event')[0], .7); sit(0, Z(0, 'train')[2], .5, { idle: 'text' }); sit(1, Z(1, 'sim')[0], .4); sit(1, Z(1, 'gallery')[0], 0, { idle: 'text' });
   const base = R.update; R.update = (t, dt, P, n) => { const y = P.y > UP - 1 ? UP : 0; sun.position.set(P.x + 2, y + 14, P.z + 3); sun.target.position.set(P.x, y, P.z); base.call(R, t, dt, P, n); }; R.tick = n => { R.hemi.intensity = 2.05 + .3 * (1 - n); far.material.color.setScalar(.06 + .94 * (1 - n) * (1 - .3 * (R.dull || 0))); };
   return R;
 }
