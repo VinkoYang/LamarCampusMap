@@ -1,5 +1,8 @@
-// Test versions of the 3D campus. Every checkpoint gets the next V0.n; the newest is first. Git tags: v0.n (earlier ones: v3-cpN).
+// Test versions of the 3D campus, the newest first. Git tags: v0.n (earlier ones: v3-cpN).
+// V0.n is given out only when work goes to main: the number after the one on origin/main. A branch names its own versions after itself (orbs-1, interiors-3),
+// here, in sw.js and in tags; on merging they become one V0.n entry. See README.
 export const VERSIONS = [
+  ['V0.21', '2026-12-24', ['Start page: all 22 people in a row with their pictures. Swipe, drag or scroll, and tap one', 'The chosen person stands in full view above the row']],
   ['V0.20', '2026-12-24', ['No more stops when you turn round or walk up to something for the first time: shaders, pictures and rooms are made ready before you start', 'Four times as many people on phones', 'The speed test runs across the campus and lists every jerk']],
   ['V0.19', '2026-12-24', ['Speed test in the menu, so no special address is needed']],
   ['V0.18', '2026-12-24', ['A quarter to two fifths fewer drawing steps per frame on phones, with the same picture', 'A test page, walk.html?test, that tells what slows this device down']],

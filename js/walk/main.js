@@ -24,7 +24,7 @@ import { Planes } from './planes.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
-import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import * as warm from './warm.js'; import { Plan } from './plan.js'; import { Crossings } from './crossings.js'; import { Shelters } from './shelters.js'; import { Active } from './active.js'; import { VERSION, VERSIONS } from './versions.js'; import { MORE } from './interiors.js';
+import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import * as warm from './warm.js'; import { WhosWho } from './whoswho.js'; import { Plan } from './plan.js'; import { Crossings } from './crossings.js'; import { Shelters } from './shelters.js'; import { Active } from './active.js'; import { VERSION, VERSIONS } from './versions.js'; import { MORE } from './interiors.js';
 import { Gladys } from './gladys.js';
 import { Game } from './game.js';
 import { Hear } from './hear.js';
@@ -116,8 +116,9 @@ function nearNodes(b) {              // a building the 2D map lacks: join it to 
 function rackSpot(p) {                // beside the first door, clear of walls and cars
   for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z) && !(p.id === 'cherry-engineering' && Math.hypot(X + 35.6, Z + 67.7) < 9)) return { x: X, z: Z, yaw: a }; } } return null;
 }
+let people, pickNo = 0;
 async function choose(i) {
-  const L = roster(); i = (i + L.length) % L.length; const p = await Person.make(L[i], rooms?.now?.scene || scene); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); $('who').textContent = `${i + 1} / ${L.length}`; if (body.classList.contains('gate')) me.do('wave');
+  const L = roster(), no = ++pickNo; people ||= new WhosWho(document.querySelector('.pick-who'), L, choose); people.set(i); const p = await Person.make(L[i], rooms?.now?.scene || scene); if (no !== pickNo) return p.dispose(); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); if (body.classList.contains('gate')) me.do('wave');
 }
 function gate() {
   const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)), op = p => `<option value="${esc(p.id)}"${p.id === startAt ? ' selected' : ''}>${esc(p.name)}</option>`; $('from').innerHTML = top.map(op).join('') + `<optgroup label="${t('All buildings')}">${rest.map(op).join('')}</optgroup>`;
@@ -126,7 +127,6 @@ function gate() {
 let startAt = STARTS[0][0]; $('from').onchange = e => { startAt = e.target.value; goTo(startAt); }; $('explore').onclick = () => { endRoute(); play(); };
 $('on-map').onclick = () => { body.classList.add('picking'); showMap(true); };
 $('walks').onclick = $('map-walks').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.w === 'tour') { showMap(false); if (!st.playing) goTo('wayne-a-reaud-building'); play(); game.tour(st.playing && game.S.tour.length < 11 ? undefined : 0); return; } const [, a, l] = WALKS[+b.dataset.w]; showMap(false); if (st.mode !== 'foot') leave(); startRoute(places.get(a), l.map(id => places.get(id)).filter(Boolean), true); play(); };
-$('who-prev').onclick = () => choose(me.i - 1); $('who-next').onclick = () => choose(me.i + 1);
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.has('season')) { const i = ['spring', 'summer', 'autumn', 'winter'].indexOf(h.get('season')); if (i >= 0) season(i); }
@@ -618,9 +618,12 @@ document.addEventListener('visibilitychange', () => { last = 0; });
 
 // ── camera ──
 const head = new THREE.Vector3(), CALM = matchMedia('(prefers-reduced-motion: reduce)');
+// how much of the height is free above the row of people, so that the chosen one stands on top of it from head to foot
+let freeAt = 0, freeH = 1;
+function gateFree() { const n = performance.now(); if (n - freeAt > 300) { freeAt = n; const t = document.querySelector('.pick-who').getBoundingClientRect(); freeH = t.height ? Math.min(1, Math.max(.24, t.top / innerHeight)) : 1; } return freeH; }
 function camera(dt, time) {
   if (!st.playing) {                 // start page: the chosen person, beside the panel
-    const a = st.yaw + Math.sin(time * .25) * .14, wide = innerWidth > 820, d = wide ? 3.9 : 4.6; cam.position.set(st.p.x + Math.sin(a) * d, st.p.y + 1.35, st.p.z + Math.cos(a) * d); const hf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); cam.rotation.set(wide ? -.07 : -.30, a + (wide ? Math.atan(Math.tan(hf) * .44) : 0), 0); st.face = a; return;
+    const a = st.yaw + Math.sin(time * .25) * .14, wide = innerWidth > 820, T = 2 * Math.tan(cam.fov * Math.PI / 360), free = gateFree(), d = Math.max(3.9, 1.85 / T / (free - .08)), mid = Math.min(.5, free - .03 - .925 / T / d); cam.position.set(st.p.x + Math.sin(a) * d, st.p.y + 1.35, st.p.z + Math.cos(a) * d); const hf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); cam.rotation.set(-Math.atan((.5 - mid) * T) - Math.atan(.43 / d), a + (wide ? Math.atan(Math.tan(hf) * .44) : 0), 0); st.face = a; return;
   }
   if (st.photo) { photoMove(dt); cam.rotation.set(st.pitch, st.yaw, 0); return; }
   if (st.fly) { const y = W.stand(st.p.x, st.p.z) + st.alt; st.fy = st.fy === undefined ? y : st.fy + (y - st.fy) * Math.min(1, dt * 5); cam.position.set(st.p.x, st.fy, st.p.z); cam.rotation.set(st.pitch, st.yaw, 0); return; } st.fy = undefined;

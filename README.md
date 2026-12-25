@@ -52,6 +52,12 @@ V0.17 新增的示意内容:雪地车辙和旧脚印的位置(车道和步道来
 
 版本:现在都是测试版,每次更新叫 V0.n,内容写在 `js/walk/versions.js`(菜单里的 What changed 页),提交打标签 `v0.n`。V0.15 就是 `v3-cp15`。
 
+几个 AI 同时改时的版本号:
+- `V0.n` 只在合进 main 时才定,取 `origin/main` 上最新号加 1。先 `git fetch`,再看 `git show origin/main:js/walk/versions.js`。
+- 分支里用自己的名字编号,如 `orbs-1`、`interiors-3`、`safety-2`。`versions.js` 第一行、`sw.js` 的 `VERSION`(`orbs-1-日期`)、git 标签都用它,不用 `V0.n`。
+- 合并时把分支的几条并成一条 `V0.n`,`sw.js` 的 `VERSION` 改成 `v0.n-日期`,标签打 `v0.n`。
+- main 上已有的条目和标签不改、不重用。
+
 重新生成(原始数据约 330 MB,不进仓库):
 
 ```

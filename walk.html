@@ -89,7 +89,7 @@
     <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p><p class="instead"><a href="walk.html?pictures">See pictures instead</a></p>
     <p class="src">Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Walls are modelled by eye from photographs. People, traffic, buses, animals, weather, benches, lamps, road signs and flagpoles are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence.</p>
   </div>
-  <div class="pick-who"><span data-t>Choose who you walk as</span><div><button id="who-prev" data-ta="Previous person" aria-label="Previous person">‹</button><output id="who"></output><button id="who-next" data-ta="Next person" aria-label="Next person">›</button></div></div>
+  <div class="pick-who"><span id="who-h" data-t>Choose who you walk as</span><button data-by="-1" tabindex="-1" aria-label="Scroll back">‹</button><div class="row" role="radiogroup" aria-labelledby="who-h"></div><button data-by="1" tabindex="-1" aria-label="Scroll on">›</button></div>
 </section>
 <noscript>This page needs JavaScript. The 2D map is at index.html.</noscript>
 <script>
