@@ -22,7 +22,7 @@ import { Planes } from './planes.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Traffic } from './traffic.js';
-import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import { Plan } from './plan.js'; import { MORE } from './interiors.js';
+import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import { Plan } from './plan.js'; import { PlanMap } from './planmap.js'; import { MORE } from './interiors.js';
 import { Gladys } from './gladys.js';
 import { Game } from './game.js';
 import { Hear } from './hear.js';
@@ -435,6 +435,11 @@ function makeMini() {
 const MAPC = { land: '#dfe3cf', tree: 'rgba(128,164,104,.30)', lot: '#cfcfc9', field: '#9cc489', court: '#8fb3cf', track: '#cf8f7c', water: '#8fc1da', path: '#f6f1e4', road: '#ffffff', lane: '#f7f6f1', edge: '#a9a79b', hall: '#b98f7c', house: '#c9c2b4' };
 const poly2 = (c, L, k) => { c.beginPath(); L.forEach((p, i) => c[i ? 'lineTo' : 'moveTo']((p[0] + 1000) * k, (p[1] + 1000) * k)); };
 function arrow(c, a, s, f = '#C8102E', e = '#fff') { c.save(); c.rotate(a); c.scale(s, s); c.fillStyle = f; c.strokeStyle = e; c.lineWidth = 5; c.beginPath(); c.moveTo(0, -17); c.lineTo(12, 13); c.lineTo(0, 6); c.lineTo(-12, 13); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+// indoors you stand in room metres; on the campus maps you are where the building is
+const roomNow = () => rooms?.now || null, onMap = () => { const o = roomNow(), e = o?.m?.elements; if (!o) return { x: st.p.x, z: st.p.z, face: st.face }; if (!e) return { x: rooms.back.x, z: rooms.back.z, face: rooms.back.yaw }; const a = Math.sin(st.face), b = Math.cos(st.face); return { x: e[0] * st.p.x + e[8] * st.p.z + e[12], z: e[2] * st.p.x + e[10] * st.p.z + e[14], face: Math.atan2(e[0] * a + e[8] * b, e[2] * a + e[10] * b) }; };
+const sheetOf = o => o.sheet ||= new Plan(o, W.b.find(b => b.id === (o.id === 'setzer' ? 'setzer-student-center' : o.id))?.ring);
+const goInside = (x, y, z) => { closeTalk(); closeCard(); if (st.mode !== 'foot') leave(); st.p.set(x, y, z); st.v = 0; st.vy = 0; st.air = false; me.pos.copy(st.p); sound.play.step(); };      // another spot in the same building, at once
+const planMap = new PlanMap($('mini'), { st, room: roomNow, sheet: () => sheetOf(rooms.now), redraw: () => drawMini(), wide: on => wide(on), go: goInside, campus: z => { showMap(true, true); const p = onMap(); mv.z = Math.min(4.5, z); mv.x = p.x; mv.y = p.z; drawMap(); } });
 const wide = (on = !$('mini').classList.contains('open')) => $('mini').classList.toggle('open', on);
 const MS = 352, MR = MS / 2;   // small map: a disc, you in the middle, the way you look is up
 const blips = [];       // { x, z, icon, color, edge } set by the game; edge ones stay on the rim when far
@@ -444,8 +449,8 @@ function zoomMini() { if (rooms?.now) { spanIn = RANGE_IN[(RANGE_IN.indexOf(span
 $('mini-r').onclick = zoomMini;
 function drawMini() {
   if (rooms?.now) {
-    const o = rooms.now, p = o.sheet ||= new Plan(o, W.b.find(b => b.id === (o.id === 'setzer' ? 'setzer-student-center' : o.id))?.ring), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${want} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
-    p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full); return;
+    const o = rooms.now, p = sheetOf(o), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${want} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
+    p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full && planMap.frame([mapC, MK])); return;
   } if ($('mini').width !== MS) $('mini').width = $('mini').height = MS;
   const want = span[way()], label = `${want} m`; seenR += (want - seenR) * .3; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
   const z = MR / seenR / MK, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK, m = mini;
@@ -463,7 +468,7 @@ function drawMini() {
   k.globalAlpha = 1;
 }
 const mv = { x: 0, y: 0, z: 1, d: null }, big = $('map-c');
-function showMap(on = $('map').hidden) { if (on && rooms?.now) return wide(); $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; drawMap(); }
+function showMap(on = $('map').hidden, far) { if (on && rooms?.now && !far) return wide(); $('map').hidden = !on; $('b-map').setAttribute('aria-pressed', on); mv.pin = null; $('map-go').hidden = true; const pick = body.classList.contains('picking'); $('map-tip').textContent = t(pick ? 'Click anywhere to start there. Drag to move, scroll to zoom.' : 'Click a building to see it. Drag to move, scroll to zoom.'); if (!on) { body.classList.remove('picking'); $('view').focus({ preventScroll: true }); return; } document.exitPointerLock?.(); wheel(false); $('sky').hidden = true; const b = big.getBoundingClientRect(); mv.z = Math.min(b.width, b.height) / 900; mv.x = st.p.x * .6; mv.y = st.p.z * .6; if (far) return; drawMap(); }
 function drawMap() {
   const b = big.getBoundingClientRect(), D = Math.min(2, devicePixelRatio), c = big.getContext('2d'); if (big.width !== (b.width * D | 0)) { big.width = b.width * D; big.height = b.height * D; } const z = mv.z * D, k = z / MK, ox = big.width / 2 - (mv.x + 1000) * z, oy = big.height / 2 - (mv.y + 1000) * z, X = x => ox + (x + 1000) * z, Y = y => oy + (y + 1000) * z;
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = MAPC.land; c.fillRect(0, 0, big.width, big.height); c.drawImage(mapC, ox, oy, mapC.width * k, mapC.height * k); c.lineJoin = 'round';
@@ -474,26 +479,30 @@ function drawMap() {
   for (const p of [...places.values()].sort((a, b) => (b.b.box[2] - b.b.box[0]) * (b.b.box[3] - b.b.box[1]) - (a.b.box[2] - a.b.box[0]) * (a.b.box[3] - a.b.box[1]))) { const x = X(p.b.c[0]), y = Y(-p.b.c[1]), w = c.measureText(p.short).width; if (put.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < 17 * D)) continue; put.push([x, y, w]); c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(p.short, x, y + 4 * D); c.fillStyle = '#1B1716'; c.fillText(p.short, x, y + 4 * D); }
   for (const b of blips) { const x = X(b.x), y = Y(b.z); c.beginPath(); c.arc(x, y, 12 * D, 0, 6.3); c.fillStyle = b.color; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5 * D; c.stroke(); c.fillStyle = b.ink || '#fff'; c.font = `800 ${16 * D}px "Big Shoulders Display", sans-serif`; c.fillText(b.icon, x, y + 5.5 * D); }
   if (mv.pin) { const x = X(mv.pin[0]), y = Y(mv.pin[1]); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 3 * D; c.beginPath(); c.arc(x, y - 22 * D, 11 * D, Math.PI * .85, Math.PI * .15); c.lineTo(x, y); c.closePath(); c.stroke(); c.fill(); }
-  c.translate(X(st.p.x), Y(st.p.z)); arrow(c, Math.PI - st.face, D);
+  { const p = onMap(); c.translate(X(p.x), Y(p.z)); arrow(c, Math.PI - p.face, D); }
 }
 big.addEventListener('pointerdown', e => { mv.d = { x: e.clientX, y: e.clientY, m: 0 }; big.setPointerCapture(e.pointerId); });
 big.addEventListener('pointermove', e => { if (!mv.d) return; const dx = e.clientX - mv.d.x, dy = e.clientY - mv.d.y; mv.d.x = e.clientX; mv.d.y = e.clientY; mv.d.m += Math.abs(dx) + Math.abs(dy); if (mv.d.m - (mv.d.s || 0) > 46) { mv.d.s = mv.d.m; sound.ui('drag'); } mv.x -= dx / mv.z; mv.y -= dy / mv.z; drawMap(); });
 big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (body.classList.contains('picking')) { if (q && D < 1) goTo(q.id); else land(x, z); showMap(false); play(); return; } if (q && D < 6) { mv.pin = null; $('map-go').hidden = true; card(q); } else { mv.pin = [x, z]; $('card').hidden = true; $('map-go').hidden = false; } drawMap(); });
 $('map-go').onclick = () => { const p = mv.pin; if (!p) return; land(...p); showMap(false); };
-big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); drawMap(); }, { passive: false });
-$('mini').onclick = () => rooms?.now ? wide() : showMap(); $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
+big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); if (e.deltaY < 0 && backToPlan()) return; drawMap(); }, { passive: false });
+// zoomed in on the building you are in: its floor plan again
+function backToPlan() { const o = roomNow(); if (!o) return false; const p = onMap(), r = sheetOf(o).mid[2], b = big.getBoundingClientRect(); if (mv.z < Math.min(4.7, Math.min(b.width, b.height) / 2.3 / r) || Math.hypot(p.x - mv.x, p.z - mv.y) > r + 60) return false; showMap(false); wide(true); drawMini(); return true; }
+$('mini').onclick = () => { if (planMap.ate) { planMap.ate = false; return; } if (!rooms?.now) showMap(); else if (!planMap.open) wide(true); }; $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); if (!backToPlan()) drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
 
 // ── search ──
 const q = $('q'), hits = $('hits'); let cur = 0;
 function find() {
   const t = norm(q.value).split(/\s+/).filter(Boolean), L = [...places.values()].filter(p => p.access.length && t.every(w => p.hay.includes(w) || p.ref === w)).sort((a, b) => a.name.localeCompare(b.name));
   if (t.length) L.sort((a, b) => norm(b.name).startsWith(t[0]) - norm(a.name).startsWith(t[0]));
-  cur = 0; hits.hidden = false; hits.innerHTML = L.map((p, i) => `<button role="option" data-id="${esc(p.id)}" class="${i ? '' : 'on'}"><b>${esc(p.name)}</b><span>${formatDist(Math.hypot(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z))}</span></button>`).join('') || `<p>${t('No building matches. Rooms and people are in the 2D map search.')}</p>`;
+  const me0 = onMap(), o = roomNow(), own = o ? [...new Map((o.names || []).map(n => [`${n[4] || n[0]}`, n]))].map(([name, n]) => ({ name, n })).filter(r => t.every(w => norm(r.name).includes(w))) : [], floors = o && sheetOf(o).sheet.length > 1; if (own.length) hits.own = own;
+  const inner = own.map((r, i) => `<button role="option" data-in="${i}" class="${i ? '' : 'on'}"><b>${esc(r.name)}</b><span>${floors ? `Floor ${(r.n[3] || 0) + 1}` : 'Here'}</span></button>`).join('');
+  cur = 0; hits.hidden = false; hits.innerHTML = (inner ? `<h4>In this building</h4>${inner}${L.length ? '<h4>On campus</h4>' : ''}` : '') + L.map((p, i) => `<button role="option" data-id="${esc(p.id)}" class="${i || inner ? '' : 'on'}"><b>${esc(p.name)}</b><span>${formatDist(Math.hypot(p.b.c[0] - me0.x, -p.b.c[1] - me0.z))}</span></button>`).join('') || inner || `<p>No building matches. Rooms and people are in the 2D map search.</p>`;
 }
 q.oninput = q.onfocus = find;
 q.onkeydown = e => { const L = [...hits.querySelectorAll('button')]; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); L[cur]?.classList.remove('on'); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % (L.length || 1); L[cur]?.classList.add('on'); L[cur]?.scrollIntoView({ block: 'nearest' }); } if (e.key === 'Enter') L[cur]?.click(); if (e.key === 'Escape') shut(); e.stopPropagation(); };
 const shut = () => { hits.hidden = true; q.value = ''; q.blur(); $('view').focus({ preventScroll: true }); };
-hits.onclick = e => { const b = e.target.closest('button'); if (b) { shut(); card(places.get(b.dataset.id)); } };
+hits.onclick = e => { const b = e.target.closest('button'); if (b?.dataset.in) { const r = hits.own[+b.dataset.in], q = planMap.near(r.n[1], r.n[2], r.n[3] || 0); shut(); wide(false); if (q) { goInside(q.x, q.y, q.z); toast(r.name); } return; } if (b) { shut(); card(places.get(b.dataset.id)); } };
 
 // groups of people talk among themselves, dancers have music
 let beatT = 0, beatK = 0;
