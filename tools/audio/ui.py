@@ -112,7 +112,7 @@ def candidates():
 
 
 # which candidate (0, 1 or 2) of each kind goes into the site
-PICK = {'pass': 0, 'pick': 0, 'open': 0, 'close': 0, 'page': 0, 'arrive': 0, 'shutter': 0, 'begin': 0}
+PICK = {'pass': 0, 'pick': 1, 'open': 0, 'close': 0, 'page': 0, 'arrive': 2, 'shutter': 1, 'begin': 0}  # chosen by the PI 2026-12-25
 
 
 # How loud each candidate plays on the page (times the master volume). Measured in Chrome with an OfflineAudioContext through the
