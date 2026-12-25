@@ -79,7 +79,7 @@ async function boot() {
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
     const inside = [...units.map(u => u.room ? `${u.name}, room ${u.room}` : u.name), ...(k.departments || []).filter(d => !units.some(u => norm(u.name).includes(norm(d)) || norm(d).includes(norm(u.name))))];
-    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), access: graph.access[b.id] || nearNodes(b), get desc() { return INTRO[b.id] ? tx(INTRO[b.id]) : k.desc || ''; } });
+    places.set(b.id, { id: b.id, name: b.name, short: b.short || b.name, b, ref: k.ref || b.ref, inside, hay: norm(`${b.name} ${b.short} ${(k.aliases || []).join(' ')} ${inside.join(' ')} ${units.flatMap(u => u.aliases || []).join(' ')}`), get access() { return graph.access[b.id] || (joined[b.id + (noSteps && !!nodesXZ)] ||= nearNodes(b)); }, get desc() { return INTRO[b.id] ? tx(INTRO[b.id]) : k.desc || ''; } });
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
@@ -95,7 +95,7 @@ async function boot() {
   outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
   for (const h of MORE) Promise.resolve(h.load?.()).then(D => { const m = h.pose(W, D); for (const e of h.list(D)) inside.open(rooms.door(h.id, 0, 0, 2.6, h.name, low => h.make(Room, D, low), { n: e.n, color: h.color }), m, e); }).catch(e => console.warn(h.id, e));
-  ears = new Hear($('say'), sound); ears.on = cfg.voice === 'on'; game = new Game({ W, scene, st, sound, toast, blips, say, sky, zh, $, esc, places, ids: roster(), rooms: () => rooms, me: () => me, playing: () => st.playing && !st.fly, busy: () => !!talk || !$('menu').hidden || !$('map').hidden || !$('log').hidden || !st.playing, endTalk: closeTalk, endRoute, route: p => startRoute(null, [p]), begin: c => { closeCard(); talk = c; c.talk = true; st.v = 0; c.idle0 = c.p.idle; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); }, point: (x, y, name) => ({ id: '', name, short: name, access: nearNodes({ c: [x, y], ring: [x - .5, y - .5, x + .5, y - .5, x + .5, y + .5, x - .5, y + .5] }) }) });
+  ears = new Hear($('say'), sound); ears.on = cfg.voice === 'on'; game = new Game({ W, scene, st, sound, toast, blips, say, sky, zh, $, esc, places, ids: roster(), rooms: () => rooms, me: () => me, playing: () => st.playing && !st.fly, busy: () => !!talk || !$('menu').hidden || !$('map').hidden || !$('log').hidden || !st.playing, endTalk: closeTalk, endRoute, route: p => startRoute(null, [p]), begin: c => { closeCard(); talk = c; c.talk = true; st.v = 0; c.idle0 = c.p.idle; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); }, point: (x, y, name) => ({ id: '', name, short: name, get access() { return nearNodes({ c: [x, y], ring: [x - .5, y - .5, x + .5, y - .5, x + .5, y + .5, x - .5, y + .5] }); } }) });
   W.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.material.map && o.geometry.attributes.position?.count > 300 && o.geometry.attributes.color && !o.material.transparent && !o.parent.position.lengthSq() && !o.rotation.y) W.slabs.add(o, .4, 1.2); });      // porches and low slabs
   tracks = new Tracks(W, traffic, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]]), low);
   lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
@@ -109,9 +109,16 @@ async function behind() {
   const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
   for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); if (rooms.made[d.key || d.id]) continue; rooms.build(d, me?.id, false); await pause(200); }
 }
-function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points
+function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points. Without stairs and lawns: also to the closest ones that way can reach
   const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z)) L.push([W.edge(b, x, z), i, q]); });
-  return L.sort((a, c) => a[0] - c[0]).slice(0, 4).filter(l => l[0] < 40).map(l => [l[1], ...l[2]]);
+  L.sort((a, c) => a[0] - c[0]); const N = L.slice(0, 4).filter(l => l[0] < 40); if (noSteps && nodesXZ) { const ok = easyNodes(); for (const l of L) { if (l[0] > 70 || N.length > 7) break; if (ok[l[1]] && !N.includes(l)) N.push(l); } } return N.map(l => [l[1], ...l[2], l[0]]);
+}
+// the network points that can be reached from most of the campus without stairs or lawns
+let easy = null; const joined = {};
+function easyNodes() {
+  if (easy) return easy; const o = { stepFree: true, paved }, mark = new Int32Array(graph.n).fill(-1); let best = [0, -1], k = 0;
+  for (let s = 0; s < graph.n; s++) { if (mark[s] >= 0) continue; const Q = [s]; mark[s] = k; let c = 0; while (Q.length) { const u = Q.pop(); c++; for (const id of graph.adj[u]) { const e = graph.edges[id], v = e.a === u ? e.b : e.a; if (mark[v] < 0 && isFinite(graph.edgeWeight(e, o))) { mark[v] = k; Q.push(v); } } } if (c > best[0]) best = [c, k]; k++; }
+  return easy = Array.from(mark, m => m === best[1]);
 }
 function rackSpot(p) {                // beside the first door, clear of walls and cars
   for (const [, lng, lat] of p.access) { const [x, z] = W.toXZ([lng, lat]); for (const d of [5, 7, 9]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!W.at(X, Z, 2.2) && !W.blocked(X, Z) && W.grassAt(X, Z) && !(p.id === 'cherry-engineering' && Math.hypot(X + 35.6, Z + 67.7) < 9)) return { x: X, z: Z, yaw: a }; } } return null;
@@ -360,7 +367,7 @@ function say(text, opts) { $('talk').hidden = false; $('talk').innerHTML = `<p><
 $('talk').onclick = e => { const b = e.target.closest('button'); if (b) $('talk').opts[+b.dataset.i]?.[1](); };
 function askWay() { const L = ['mary-john-gray-library', 'setzer-student-center', 'cherry-engineering', 'brooks-shivers-dining-hall', 'science-technology-building', 'wimberly', 'sheila-umphrey-recreational-sports-center'].map(i => places.get(i)).filter(p => p && W.edge(p.b, here().x, here().z) > 25).slice(0, 5); say(t('Where to?'), [...L.map(p => [p.name, () => tell(p), 1]), ['Back', () => say(zh() ? '还想知道什么？' : 'Anything else?', main())]]); }
 function tell(p) {
-  const h = here(), r = graph.route(W.toLngLat(h.x, h.z), p.access, ways()), dx = p.b.c[0] - h.x, dz = -p.b.c[1] - h.z; if (!rooms?.now) { talk.aim = Math.atan2(dx, dz); talk.p.do('point', 3.5); } if (!r) return say(t('No walking route to this building'), main()); const m = walkMinutes(r.length), D = formatDist(r.length), w = dirWord(dx, dz);
+  const h = here(), r = walkTo(W.toLngLat(h.x, h.z), p)?.r, dx = p.b.c[0] - h.x, dz = -p.b.c[1] - h.z; if (!rooms?.now) { talk.aim = Math.atan2(dx, dz); talk.p.do('point', 3.5); } if (!r) return say(t('No walking route to this building'), main()); const m = walkMinutes(r.length), D = formatDist(r.length), w = dirWord(dx, dz);
   say(zh() ? `${p.name} 在${w}，走过去大约 ${m} 分钟（${D}）。` : `${p.name} is to the ${w}, about ${m} min on foot (${D}).`, [['Show the dots', () => { closeTalk(); startRoute(null, [p]); }], [chat.tr(['Ask something else', '问点别的']), () => say(zh() ? '好啊，问吧。' : 'Sure, go ahead.', main()), 1], ['Thanks!', bye]]);
 }
 function thatOne() { const p = seen && seen.id ? seen : [...places.values()].sort((a, b) => W.edge(a.b, st.p.x, st.p.z) - W.edge(b.b, st.p.x, st.p.z))[0]; if (!p) return say(t('I am not sure which one you mean.'), main()); talk.aim = Math.atan2(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z); talk.p.do('point', 3); const i = p.inside.slice(0, 2).join(zh() ? '、' : ' and '); say(zh() ? `那是 ${p.name}。${i ? `里面有 ${i}。` : ''}` : `That is the ${p.name.replace(/^The /, '')}.${i ? ` Inside you will find ${i}.` : ''}`, [['Ask the way', askWay], [chat.tr(['Ask something else', '问点别的']), () => say(zh() ? '好啊，问吧。' : 'Sure, go ahead.', main()), 1], ['Thanks!', bye]]); }
@@ -381,11 +388,13 @@ function paved(e) {
 }
 $('map-free').checked = noSteps; $('map-free').onchange = e => { noSteps = e.target.checked; localStorage.setItem('stepFree', noSteps ? '1' : '0'); const r = st.route; if (r?.list) { const auto = st.auto; startRoute(null, r.list.slice(r.list.length - left(r))); if (st.route) { st.auto = auto; syncTrip(); } } drawMap(); };
 const left = r => Math.max(1, r.ends.filter(e => e > r.s + 6).length);      // places of the walk still ahead
+// a walk to a place. If none keeps clear of stairs and lawns, the ordinary one, and rough = true
+function walkTo(a, p) { const T = p.access, r = graph.route(a, T, ways()); if (r || !noSteps) return r && { r, T }; const q = graph.route(a, T, {}); return q && { r: q, T, rough: true }; }
 function startRoute(from, list, stand) {
   goOut();
   const legs = []; let a = from ? from.access : W.toLngLat(st.p.x, st.p.z);
-  for (const p of list) { const r = graph.route(a, p.access, ways()); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
-  const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1], list, free: noSteps }); { let q = 0; route.ends = legs.map(l => q += l.route.length); }
+  let rough = false; for (const p of list) { const f = walkTo(a, p); if (!f) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } const r = f.r; rough ||= !!f.rough; legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = f.T.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = f.T; } if (rough) toast(t('No way without stairs or lawns here. This one may have some'));
+  const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1], list, free: noSteps && !rough }); { let q = 0; route.ends = legs.map(l => q += l.route.length); }
   let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(2, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.stand(x, z) + .08, z)); }
   discs.count = k; discs.instanceMatrix.needsUpdate = true; st.auto = false;
   if (stand) { if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); const [x, z] = W.toXZ(route.coords[0]), [bx, bz] = W.toXZ(pointAlong(route.coords, route.cum, 12)); st.p.set(x, 0, z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = Math.atan2(x - bx, z - bz); st.face = st.yaw + Math.PI; st.pitch = -.05; W.placeTrees(x, z, true); }
@@ -400,7 +409,7 @@ function trip() {
   } else r.off = 0;
   const left = r.length - r.s, n = r.m.find(m => m.at > r.s + 3) || r.m[r.m.length - 1];
   if (left < 6 && r.off < 15) { toast(zh() ? `到了：${r.to.name}` : `You have arrived at ${r.to.name}`); endRoute(); if (st.mode === 'foot') me.do('cheer'); return; }
-  $('trip-left').textContent = zh() ? `${r.to.short}：${formatDist(left)}，${walkMinutes(left)} 分钟` : `${formatDist(left)}, ${walkMinutes(left)} min to ${r.to.short}${r.free ? ', no stairs' : ''}`;
+  $('trip-fold').dataset.m = formatDist(left); $('trip-left').textContent = zh() ? `${r.to.short}：${formatDist(left)}，${walkMinutes(left)} 分钟` : `${formatDist(left)}, ${walkMinutes(left)} min to ${r.to.short}${r.free ? ', no stairs' : ''}`;
   $('trip-turn').textContent = r.off > 30 ? t('Off the route: follow the red dots back') : zh() ? `${n.at - r.s > 8 ? `${formatDist(n.at - r.s)} 后` : ''}${turnText(n.text)}` : `${n.text}${n.at - r.s > 8 ? ` in ${formatDist(n.at - r.s)}` : ''}`;
 }
 $('trip-auto').onclick = () => { if (!st.route) return; if (st.mode === 'sit' || st.mode === 'bus') leave(); st.auto = !st.auto; if (st.auto && st.fly) toggleFly(); syncTrip(); };
@@ -446,13 +455,21 @@ const told = new Map(); let tip = null;
 function nearby(now) {
   const quiet = cfg.tips === 'off' || st.route || talk || fr || st.fly || st.photo || st.mode === 'bus' || !$('card').hidden || !$('menu').hidden || !$('map').hidden, P = st.p;
   if (tip && (quiet || now > tip.end || (tip.p && W.edge(tip.p.b, P.x, P.z) > 45))) { tip = null; $('near').classList.remove('on'); } if (tip || quiet || game?.touring >= 0 || now < (nearby.wait || 0)) return;
-  const sp = SPOTS.find(s => Math.hypot(s[2] - P.x, -s[3] - P.z) < s[4] && now - (told.get(s[0]) ?? -1e9) > 240); if (sp) { told.set(sp[0], now); nearby.wait = now + 14; tip = { p: null, end: now + 11 }; $('near').innerHTML = `<i>LU</i><span><b>${esc(tx(sp[1]))}</b><small>${esc(tx(sp[5]))}</small></span>`; $('near').classList.add('on'); return; }
+  const sp = SPOTS.find(s => Math.hypot(s[2] - P.x, -s[3] - P.z) < s[4] && now - (told.get(s[0]) ?? -1e9) > 240); if (sp) { told.set(sp[0], now); nearby.wait = now + 14; tip = { p: null, end: now + 11 }; $('near').innerHTML = `<i>LU</i><span><b>${esc(tx(sp[1]))}</b><small>${esc(tx(sp[5]))}</small></span>${shutTip()}`; $('near').classList.add('on'); return; }
   let q = null, D = 25; for (const p of places.values()) { const b = p.b.box; if (P.x < b[0] - 25 || P.x > b[2] + 25 || -P.z < b[1] - 25 || -P.z > b[3] + 25 || now - (told.get(p.id) ?? -1e9) < 240) continue; const d = W.edge(p.b, P.x, P.z); if (d > D) continue; const x = Math.max(b[0], Math.min(b[2], P.x - Math.sin(st.yaw) * 12)) - P.x, z = -Math.max(b[1], Math.min(b[3], -(P.z - Math.cos(st.yaw) * 12))) - P.z, l = Math.hypot(x, z) || 1; if (seen !== p && (-Math.sin(st.yaw) * x - Math.cos(st.yaw) * z) / l < .5) continue; D = d; q = p; }
   if (!q) return; told.set(q.id, now); nearby.wait = now + 14; tip = { p: q, end: now + 9 }; const ft = Math.round(q.b.top * 3.281), n = q.inside.length;
   const line = q.desc || (n ? zh() ? `里面有 ${q.inside.slice(0, 2).join('、')}${n > 2 ? ` 等 ${n} 个单位` : ''}。` : `Inside: ${q.inside.slice(0, 2).join('; ')}${n > 2 ? `, and ${n - 2} more` : ''}.` : q.b.src === 'lidar' ? zh() ? `楼高 ${ft} 英尺，激光雷达实测。` : `${ft} ft tall, measured by lidar.` : '');
-  $('near').innerHTML = `<i>${esc(q.ref || 'LU')}</i><span><b>${esc(q.name)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span>`; $('near').classList.add('on');
+  $('near').innerHTML = `<i>${esc(q.ref || 'LU')}</i><span><b>${esc(q.name)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span>${shutTip()}`; $('near').classList.add('on');
 }
-$('near').onclick = () => { if (tip) { if (tip.p) card(tip.p); tip = null; $('near').classList.remove('on'); } };
+// The sign can be put away to the left edge, where it stays a small icon until you open it. The choice is kept
+const shutTip = () => `<button class="fold" aria-label="${zh() ? '收起' : 'Put away'}"></button>`;
+const smallTip = on => { $('near').classList.toggle('min', on); keep('tip-min', on ? 1 : ''); $('near').setAttribute('role', on ? 'button' : 'group'); if (tip) tip.end = performance.now() / 1000 + 12; }; if (keep('tip-min')) smallTip(true);
+const smallTrip = on => { $('trip').classList.toggle('min', on); keep('trip-min', on ? 1 : ''); $('trip-fold').setAttribute('aria-label', on ? 'Show the route' : 'Put away'); }; smallTrip(!!keep('trip-min')); $('trip-fold').onclick = () => { smallTrip(!$('trip').classList.contains('min')); $('view').focus({ preventScroll: true }); };
+// on a phone the boxes stand below one another: the route, the job, the sign of a building
+const stack = ['trip', 'job', 'near'].map($); function pile() {
+  const phone = innerWidth <= 820 || innerHeight <= 520; let y = 0; for (const e of stack) { if (!phone) { e.style.top = ''; continue; } if (e.hidden || getComputedStyle(e).display === 'none') continue; if (!y) y = $('mini').offsetTop + $('mini').offsetHeight + 8; if (e.id !== 'near' || innerWidth <= 760) { e.style.top = `${y}px`; e.style.bottom = 'auto'; } y += e.offsetHeight + 8; }
+} { const o = new ResizeObserver(pile); stack.forEach(e => o.observe(e)); const m = new MutationObserver(pile); stack.forEach(e => m.observe(e, { attributes: true, attributeFilter: ['hidden', 'class'] })); m.observe(body, { attributes: true, attributeFilter: ['class'] }); addEventListener('resize', pile); }
+$('near').onclick = e => { const n = $('near'); if (n.classList.contains('min')) { smallTip(false); return; } if (e.target.closest('.fold')) { smallTip(true); $('view').focus({ preventScroll: true }); return; } if (tip) { if (tip.p) card(tip.p); tip = null; $('near').classList.remove('on'); } };
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
@@ -501,7 +518,7 @@ $('mini-r').onclick = zoomMini;
 function drawMini() {
   if (rooms?.now) {
     const o = rooms.now, p = sheetOf(o), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${want} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
-    p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full && planMap.frame([mapC, MK])); return;
+    p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full && planMap.frame([mapC, MK]), game?.indoors(sheetOf)); return;
   } if ($('mini').width !== MS) $('mini').width = $('mini').height = MS;
   const want = span[way()], label = `${want} m`; seenR += (want - seenR) * .3; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
   const z = MR / seenR / MK, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK, m = mini;

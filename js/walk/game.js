@@ -4,12 +4,13 @@ import { Person } from './people.js';
 import { Kit, kitMaterial } from './kit.js';
 import { INTRO, SPOTS, TOUR, tx } from './guide.js';
 import { QUESTS, BIRDS, GRADES } from './quests.js';
+import { IndoorWay } from './indoorway.js';
 
 const KEY = 'walk-game', YEL = '#f2b632', RED = '#c8102e';
 export class Game {
   // api: W scene st sound toast blips say(text, options) begin(c) endTalk route(place) endRoute places point(x, y, name) rooms sky zh ids me() $ esc playing()
   constructor(api) {
-    Object.assign(this, api); this.S = { done: [], birds: [], tour: [], pts: 0, ...(JSON.parse(localStorage.getItem(KEY) || 'null') || {}) }; this.job = null; this.touring = -1; this.G = []; this.tick = 0;
+    Object.assign(this, api); this.S = { done: [], birds: [], tour: [], pts: 0, ...(JSON.parse(localStorage.getItem(KEY) || 'null') || {}) }; this.job = null; this.touring = -1; this.min = !!localStorage.getItem('job-min'); this.G = []; this.tick = 0;
     const W = this.W; this.spot = Object.fromEntries(SPOTS.map(([id, name, x, y, r, text]) => [id, { id, name, x, z: -y, r, text }]));
     // where a step happens: the door of a building, or a spot
     this.door = id => { const s = this.spot[id]; if (s) return { x: s.x, z: s.z }; const p = this.places.get(id); if (!p) return null; const a = p.access[0]; if (a) { const [x, z] = W.toXZ([a[1], a[2]]); return { x, z }; } return { x: p.b.c[0], z: -p.b.c[1] }; };
@@ -21,7 +22,7 @@ export class Game {
     this.birds = BIRDS.map((b, i) => { const a = b.length > 1 ? { x: b[0], z: -b[1] } : this.door(b[0]); if (!a) return null; const p = this.clear(a.x, a.z, b.length > 1 ? 0 : 3.2); return { i, id: b[b.length - 1], x: p.x, z: p.z, y: W.height(p.x, p.z) }; }).filter(Boolean);
     for (const b of this.birds) { b.m = new THREE.Mesh(bg, bm); b.m.castShadow = true; b.m.position.set(b.x, Math.max(b.y, W.stand(b.x, b.z)) + .44, b.z); b.m.scale.setScalar(1.25); b.m.visible = !this.S.birds.includes(b.i); this.scene.add(b.m); }
     this.givers = QUESTS.map((q, i) => { const d = this.door(q.giver[0]), p = this.clear(d.x, d.z, q.giver[1] ? 2.6 : 3); return { q, x: p.x, z: p.z, dx: d.x, dz: d.z, i }; });
-    this.hud = this.$('job'); this.hud.onclick = e => { const a = e.target.closest('[data-j]')?.dataset.j; if (a === 'drop') this.drop(); if (a === 'way') this.way(); if (a === 'next') this.tourNext(); }; this.log = this.$('log'); this.log.onclick = e => this.click(e); this.show();
+    this.hud = this.$('job'); this.hud.onclick = e => { const a = e.target.closest('[data-j]')?.dataset.j; if (a === 'drop') this.drop(); if (a === 'way') this.way(); if (a === 'min') { this.min = !this.min; localStorage.setItem('job-min', this.min ? '1' : ''); this.show(); this.$('view').focus({ preventScroll: true }); } if (a === 'next') this.tourNext(); }; this.log = this.$('log'); this.log.onclick = e => this.click(e); this.show();
   }
   keep() { localStorage.setItem(KEY, JSON.stringify(this.S)); }
   grade() { let g = GRADES[0]; for (const q of GRADES) if (this.S.pts >= q[0]) g = q; return g; }
@@ -34,7 +35,14 @@ export class Game {
     J.n++; J.at = null; J.left = null; const s = this.step; if (!s) return this.finish(); if (s.t) J.left = s.t; if (s.weather) this.sky.to(s.weather, 6);
     this.show(); if (s.at && !s.hint && !s.bike) this.way(); else this.endRoute();
   }
-  way() { if (this.rooms().now) { this.later = true; return; } const a = this.target(); if (!a) return; const s = this.step, n = (this.spot[s.at]?.name && tx(this.spot[s.at].name)) || this.places.get(s.at)?.name || ''; if (Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) > 30) this.route(this.point(a.x, -a.z, n)); }
+  // indoors: the way to the person of this step, or to the door that is best for the next place. sheet(room) = its floor plan
+  indoors(sheet) {
+    const R = this.rooms().now, s = this.step, L = this.inner ||= new IndoorWay(); if (!R || !s) { L.clear(); return null; } let G, key;
+    if (s.room === R.id) { const C = R.people.filter(c => c.job === s.who); if (!C.length) return null; G = C.map(c => ({ x: c.p.pos.x, z: c.p.pos.z, y: c.p.pos.y, r: 2.6 })); key = `${s.who} ${C.length}`; }
+    else { const a = s.room ? this.rooms().doors.find(d => d.id === s.room) : this.target(); if (!a) { L.clear(); return null; } G = (R.exits || []).map(e => { const d = this.rooms().doors.find(d => d.id === R.id && d.n === e.n) || a; return { x: e.start[0], z: e.start[1], y: 0, r: .5, cost: Math.hypot(d.x - a.x, d.z - a.z) }; }); key = 'out'; }
+    L.aim(R, sheet(R), G, `${R.id} ${this.job.q.id} ${this.job.n} ${key}`); if (L.grow) return null; if ((L.tick = (L.tick || 0) + 1) % 2) { L.trace(this.st.p); L.floor(R.scene); } return L;
+  }
+  way() { if (this.rooms().now) { this.later = !this.step.room; this.toast(this.inner?.key && !this.inner.grow && !this.inner.path ? this.zh() ? '从这里走不到，先回到走廊' : 'No way from here. Go back to a hall first' : this.zh() ? '跟着地上的红点走，小地图上也有路线' : 'Follow the red dots on the floor. The small map shows the way too'); return; } const a = this.target() || this.rooms().doors.find(d => d.id === this.step.room); if (!a) return; if (Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) <= 30) this.toast(this.zh() ? '就在附近，找黄色的光圈' : 'It is close by. Look for the yellow light'); const s = this.step, n = (this.spot[s.at]?.name && tx(this.spot[s.at].name)) || this.places.get(s.at)?.name || a.name || ''; if (Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) > 30) this.route(this.point(a.x, -a.z, n)); }
   finish() { const q = this.job.q, first = !this.S.done.includes(q.id); this.job = null; this.endRoute(); if (first) { this.S.done.push(q.id); this.add(q.pts); } this.keep(); this.sound.play.win?.(); this.banner(tx(q.name), first ? `+${q.pts}` : '', q.end ? tx(q.end) : ''); this.me().do('cheer'); this.show(); }
   fail(why) { const q = this.job.q; this.drop(true); this.banner(tx(q.name), this.zh() ? '没赶上' : 'Out of time', why); this.sound.play.lose?.(); }
   drop(quiet) { const J = this.job; if (!J) return; if (J.p) J.p.p.dispose(); if (J.q.steps.some(s => s.weather) && J.n >= 0 && this.sky.name !== 'clear') this.sky.to('clear', 6); this.job = null; this.endRoute(); this.show(); if (!quiet) this.toast(this.zh() ? '任务放下了，随时可以再接' : 'Job dropped. You can take it again'); }
@@ -65,6 +73,7 @@ export class Game {
   tourAt() { const id = TOUR[this.touring]; this.arrived = true; this.endRoute(); this.sound.play.step?.(); if (!this.S.tour.includes(id)) { this.S.tour.push(id); this.add(15); this.keep(); if (this.S.tour.length === TOUR.length) this.banner(this.zh() ? '官方路线走完了' : 'Tour complete', '+15', this.zh() ? '11 站都去过了' : 'All 11 stops'); } this.show(); }
   // ── every frame ──
   update(t, dt, P, cam) {
+    this.inner?.grow?.(6);
     const inside = !!this.rooms().now, s = this.step, J = this.job; this.mark.visible = false;
     if (J && s) { const a = this.target(), d = a ? Math.hypot(a.x - P.x, a.z - P.z) : 1e9;
       if (J.left !== null && !this.busy()) { J.left -= dt; if (J.left <= 0) return this.fail(this.zh() ? '再去接一次吧' : 'Ask for it again any time'); if ((J.left | 0) !== J.sec) { J.sec = J.left | 0; const e = this.hud.querySelector('time'); if (e) { e.textContent = this.clock(J.left); e.className = J.left < 15 ? 'hot' : ''; } } }
@@ -93,9 +102,9 @@ export class Game {
   clock(s) { return `${s / 60 | 0}:${String(Math.floor(s % 60)).padStart(2, '0')}`; }
   // ── on screen ──
   show() {
-    const h = this.hud, z = this.zh(), s = this.step, E = this.esc; h.hidden = !s && this.touring < 0; if (h.hidden) return;
-    if (s) { h.innerHTML = `<small>${E(tx(this.job.q.name))} ${this.job.n + 1}/${this.job.q.steps.length}</small><b>${E(tx(s.say))}</b>${this.job.left !== null ? `<time>${this.clock(this.job.left)}</time>` : ''}<div>${s.at && !s.hint ? `<button data-j="way">${z ? '显示路线' : 'Show the way'}</button>` : ''}<button data-j="drop">${z ? '放下' : 'Drop it'}</button></div>`; return; }
-    const i = this.touring, id = TOUR[i], w = INTRO[id] || this.spot[id]?.text; h.innerHTML = `<small>${z ? '官方参观路线' : 'Campus tour'} ${i + 1}/${TOUR.length}</small><b>${E(this.tourName(i))}</b>${this.arrived ? `<p>${E(tx(w))}</p>` : `<p>${z ? '跟着红点走，或者点"自动走"。' : 'Follow the red dots, or press Walk for me.'}</p>`}<div><button data-j="next">${i === TOUR.length - 1 ? z ? '走完了' : 'Finish' : this.arrived ? z ? '下一站' : 'Next stop' : z ? '跳过' : 'Skip'}</button></div>`;
+    const h = this.hud, z = this.zh(), s = this.step, E = this.esc; h.hidden = !s && this.touring < 0; if (h.hidden) return; h.classList.toggle('min', !!this.min); const fold = `<button class="fold" data-j="min" aria-expanded="${!this.min}" aria-label="${this.min ? z ? '展开' : 'Show more' : z ? '收起' : 'Make smaller'}"></button>`;
+    if (s) { h.innerHTML = `${fold}<small>${E(tx(this.job.q.name))} ${this.job.n + 1}/${this.job.q.steps.length}</small><b>${E(tx(s.say))}</b>${this.job.left !== null ? `<time>${this.clock(this.job.left)}</time>` : ''}<div>${(s.at && !s.hint) || s.room ? `<button data-j="way">${z ? '显示路线' : 'Show the way'}</button>` : ''}<button data-j="drop">${z ? '放下' : 'Drop it'}</button></div>`; return; }
+    const i = this.touring, id = TOUR[i], w = INTRO[id] || this.spot[id]?.text; h.innerHTML = `${fold}<small>${z ? '官方参观路线' : 'Campus tour'} ${i + 1}/${TOUR.length}</small><b>${E(this.tourName(i))}</b>${this.arrived ? `<p>${E(tx(w))}</p>` : `<p>${z ? '跟着红点走，或者点"自动走"。' : 'Follow the red dots, or press Walk for me.'}</p>`}<div><button data-j="next">${i === TOUR.length - 1 ? z ? '走完了' : 'Finish' : this.arrived ? z ? '下一站' : 'Next stop' : z ? '跳过' : 'Skip'}</button></div>`;
   }
   open(on = this.log.hidden) {
     this.log.hidden = !on; if (!on) return; const z = this.zh(), E = this.esc, S = this.S, g = this.grade(), n = GRADES[GRADES.indexOf(g) + 1];
