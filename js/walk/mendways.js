@@ -6,6 +6,16 @@
 
 const REACH = 45, COST = 1.35, WORTH = 1.2, MOST = 8, OPEN = 5, ROAD = 2;
 
+// The Quad was laid out anew after the map was drawn: one wide walk runs from Wimberly to the statue (photos 016, 017, 018, 054; tools/photo_walks.py).
+// MOVE: [east, north] of a mapped node, then where it belongs. LINK: a walk the map does not have. GONE: ends of a mapped walk that is lawn now.
+const MOVE = [[129, 277.8, 129, 278.7], [110.6, 284.2, 110.6, 287.6], [92.3, 290.7, 92.3, 296.8], [88.8, 295.1, 80.6, 302.8], [70.4, 295.1, 70.4, 298]], LINK = [[[80.6, 302.8], [22.5, 328.6]]], GONE = [[92.3, 296.8], [77.3, 285.4], [62.3, 280], [47.3, 274.7], [32.4, 269.5]];
+export function newWalks(graph, W) {
+  const at = (x, y) => { let b = -1, m = 2; graph.coord.forEach((q, i) => { const [a, c] = W.toXZ(q), d = Math.hypot(a - x, c + y); if (d < m) { m = d; b = i; } }); return b; }, gap = e => { const [a, b] = W.toXZ(graph.coord[e.a]), [c, d] = W.toXZ(graph.coord[e.b]); return Math.hypot(a - c, b - d); };
+  const T = MOVE.map(([x, y, u, v]) => [at(x, y), W.toLngLat(u, -v)]), M = new Set(T.map(q => q[0])); for (const [i, q] of T) if (i >= 0) graph.coord[i] = q; for (const e of graph.edges) if (M.has(e.a) || M.has(e.b)) e.d = gap(e);
+  for (const L of LINK) { const [a, b] = L.map(q => at(...q)); if (a < 0 || b < 0) continue; const id = graph.edges.length, e = { a, b, kind: 0, cost: 1 }; e.d = gap(e); graph.edges.push(e); graph.adj[a].push(id); graph.adj[b].push(id); }
+  const G = new Set(GONE.map(q => at(...q))); for (const e of graph.edges) if (e.kind === 0 && G.has(e.a) && G.has(e.b)) { e.kind = OPEN; e.cost = COST; }
+}
+
 // shut(x, z): something stands here. xz: node positions in scene metres, extended along with graph.coord.
 // A generator: it yields after every node, so the work can be spread over many frames.
 export function* mendWays(graph, W, xz, shut) {

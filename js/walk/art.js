@@ -45,7 +45,7 @@ export function art(C) {
 
   // ── Blooming, James Surls, 2017: stainless steel and bronze on a round bed of flat stones (IMG_5159). u, h and d in metres, read off the photograph ──
   {
-    const [x, y] = [79.4, 280.9], g0 = C.y(x, y), F = frame(x, y, 36, g0 + .12, .74), G = frame(x, y, 36), ST = '#9a9da0', BR = '#3b3a35', q = (px, py, d = 0) => [(px - 382) / 150, (585 - py) / 150, d];
+    const [x, y] = [72.2, 294.1], g0 = C.y(x, y), F = frame(x, y, 36, g0 + .12, .74), G = frame(x, y, 36), ST = '#9a9da0', BR = '#3b3a35', q = (px, py, d = 0) => [(px - 382) / 150, (585 - py) / 150, d];
     const pipe = (pts, r = .035) => F.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V3(...p))), Math.max(6, pts.length * 5), r, 7), I, ST), ball = (p, r = .055) => F.ball(...p, r, BR);
     const petal = (c, a, l, t = 0) => { const m = new THREE.Matrix4().makeRotationFromEuler(E.set(0, t, a, 'ZYX')), off = V3(l * .62, 0, 0).applyMatrix4(m); F.geo(new THREE.SphereGeometry(1, 12, 8), m.multiply(M2.makeScale(l / 2, .075 + l * .035, .05)).setPosition(c[0] + off.x, c[1] + off.y, c[2] + off.z), BR); };
     // three legs, each of two pipes that join; the trunk; the branches

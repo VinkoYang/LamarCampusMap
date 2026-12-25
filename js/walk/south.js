@@ -99,7 +99,7 @@ export function southWalls(K, by) {
     for (const [y0, y1, h] of [[265, 265.8, 3.05], [258.4, 263, 2.55], [252.7, 255, 3.05]]) { prism(box(42.45, y0, 42.75, y1), g - .3, g + h, pl('#d9c7ab')); K.world.solid?.line(42.6, -y0, 42.6, -y1, .16); } prism(box(42.5, 265.4, 45.3, 265.7), g - .3, g + 3.05, pl('#d9c7ab')); K.world.solid?.line(42.6, -265.55, 45.2, -265.55, .16);
     for (const y of [.5, .95]) prism(box(42.55, 255, 42.6, 258.4), g + y, g + y + .05, pl('#a9adab')); for (const y of [256.1, 257.3]) prism(box(42.55, y - .025, 42.6, y + .025), g - .1, g + 1, pl('#a9adab')); K.world.solid?.line(42.58, -255, 42.58, -258.4, .06);
     // the Quad side: a band of dark windows on each floor, the entrance in the middle (photo 017)
-    { const A = [128, 269.7], B = [41.7, 268.4], F = face(A, B), P = [87.8, 289.6], z = q => ray(P, q, A, B); for (const [a, c] of [[131, 139], [146, 152.5], [154.5, 164.5], [179.5, 190.5], [193, 201], [204, 209], [214, 219]]) { prism(F.box(z(a), z(c), -.1, .06), g + 1.15, g + 2.75, { ...glass(1.4, 1.6), trim: '#4b4640' }); prism(F.box(z(a), z(c), -.1, .06), g + 3.5, g + 4.5, { ...glass(1.4, 1), trim: '#4b4640' }); }
+    { const A = [128, 269.7], B = [41.7, 268.4], F = face(A, B), P = [80.6, 302.8], z = q => ray(P, q, A, B); for (const [a, c] of [[131, 139], [146, 152.5], [154.5, 164.5], [179.5, 190.5], [193, 201], [204, 209], [214, 219]]) { prism(F.box(z(a), z(c), -.1, .06), g + 1.15, g + 2.75, { ...glass(1.4, 1.6), trim: '#4b4640' }); prism(F.box(z(a), z(c), -.1, .06), g + 3.5, g + 4.5, { ...glass(1.4, 1), trim: '#4b4640' }); }
       prism(F.box(z(171.3), z(177.8), -.1, .07), g, g + 4.6, { ...glass(1.1, 2.3), trim: '#3a3733' }); }
   }
 }

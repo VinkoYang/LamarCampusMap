@@ -2,6 +2,7 @@
 // V0.n is given out only when work goes to main: the number after the one on origin/main. A branch names its own versions after itself (orbs-1, interiors-3),
 // here, in sw.js and in tags; on merging they become one V0.n entry. See README.
 export const VERSIONS = [
+  ['V0.32', '2026-12-25', ['The Quad as it is now: one wide walk from Wimberly past the brick circle to the statue', 'The dining hall shows its upper roof and tower at their real height', 'Crape myrtles stand bare in winter', 'Walks and lawns by Hayes, University Studies and the dining hall follow the photos']],
   ['V0.31', '2026-12-25', ['The person who gives you a job stays there after you take it', 'Gray Library: from the windows of levels 3 to 8 you see the brick stair towers and the roof of the lobby, and a gap in the tower walls is closed']],
   ['V0.30', '2026-12-25', ['Closer to the photos: the dining hall with its name walls and flower bed, the Geology and Psychology entrances, Chemistry, the Setzer brick court and the main gate', 'Twin trash and recycling bins, ball lamps and lanterns where they really stand', 'The Science Auditorium looks as it should again']],
   ['V0.29', '2026-12-25', ['Jobs that end with the person who gave them now end with that same person, and nobody stands inside somebody else']],
