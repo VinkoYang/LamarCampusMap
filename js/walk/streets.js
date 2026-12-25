@@ -17,18 +17,21 @@ export function buildStreets(world, head, buf) {
   for (const m of [flat('av', 'ai', .015, paving(world, true)), flat('cv', 'ci', .05, paving(world, false))]) world.slabs.add(m);
 
   // kerbs: a low light strip on the edge of the asphalt
+  // painted red along the drive between the gate and the shelter (photo 015, IMG_5147-5150); how far it runs is by eye
+  const RC = [], reds = world.redKerbs = [], red = (x, y) => { const u = (x - 172) * .819 + (y - 284) * .574, n = (x - 172) * -.574 + (y - 284) * .819; return u > 0 && u < 68 && Math.abs(n) < 15; };
   const kn = arr('kn', Uint16Array), kv = arr('kv', Int16Array), P = [], N = [], I = []; let o = 0;
   for (const n of kn) {
     for (let k = 0; k < n; k++) {
       const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), x = kv[o + 2 * k] / U, y = kv[o + 2 * k + 1] / U; let dx = (kv[o + 2 * b] - kv[o + 2 * a]), dy = kv[o + 2 * b + 1] - kv[o + 2 * a + 1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
       const q = P.length / 3, g = world.height(x, -y), w = .09;
-      for (const [s, h, ny] of [[1, -.05, 0], [1, .13, 0], [1, .13, 1], [-1, .13, 1], [-1, .13, 0], [-1, -.05, 0]]) { P.push(x - dy * w * s, g + h, -(y + dx * w * s)); N.push(ny ? 0 : -dy * s, ny, ny ? 0 : -dx * s); }
+      for (const [s, h, ny] of [[1, -.05, 0], [1, .13, 0], [1, .13, 1], [-1, .13, 1], [-1, .13, 0], [-1, -.05, 0]]) { P.push(x - dy * w * s, g + h, -(y + dx * w * s)); N.push(ny ? 0 : -dy * s, ny, ny ? 0 : -dx * s); RC.push(...(red(x, y) ? [.52, .045, .05] : [.485, .462, .402])); }
+      if (red(x, y)) reds.push([x, y, dx, dy, g]);
       if (k) for (const j of [0, 2, 4]) I.push(q - 6 + j, q + j, q + j + 1, q - 6 + j, q + j + 1, q - 5 + j);
     }
     o += 2 * n;
   }
-  const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); kg.setIndex(I);
-  const km = new THREE.MeshStandardMaterial({ color: 0xb9b5aa, roughness: .95, side: THREE.DoubleSide }); world.snowy(km); const kerb = new THREE.Mesh(kg, km); kerb.receiveShadow = true; world.group.add(kerb);
+  const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(RC, 3)); kg.setIndex(I);
+  const km = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }); world.snowy(km); const kerb = new THREE.Mesh(kg, km); kerb.receiveShadow = true; world.group.add(kerb);
 
   // painted lines
   const mp = arr('mp', Int16Array), mw = arr('mw', Uint8Array), n = mp.length / 4, p = new Float32Array(12 * n), c = new Float32Array(12 * n), nn = new Float32Array(12 * n), ix = new Uint32Array(6 * n);

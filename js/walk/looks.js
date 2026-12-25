@@ -15,7 +15,7 @@ export const LOOKS = {
   'dade-phelan-building': { wall: '#a15a42', trim: stone, cap: stone, type: T.TALL, bay: 5, storey: 4.6, win: .7 },
   'science-technology-building': { custom: 1, wall: '#9f5842', trim: steel, cap: '#8d9194' },
   'plummer': { custom: 1, wall: '#a9573a', trim: white, cap: white, hole: court },
-  'science-auditorium': { wall: '#b0694c', trim: white, cap: white, type: T.FRAMES, bay: 5.2, storey: 6, win: .5, eave: 1.8 },
+  'science-auditorium': { wall: '#b0694c', trim: white, cap: white, type: T.BLANK, eave: 1.3 },
   'texas-success-initiative-developmental-studies': { ...mid, type: T.BLANK, cap: '#46525a' },
   'wimberly': { wall: cream, trim: '#8b8272', cap: white, type: T.RIBBON, bay: 3.2, win: .5, storey: 3.6, smooth: 1 },
   'lucas-engineering': { wall: '#d9c7ab', trim: '#8b8272', cap: '#565a5c', type: T.BLANK, smooth: 1 },
@@ -92,6 +92,8 @@ export function landmarks(K, by) {
     sign('RICHARD W. SETZER', F.at(L / 2 - 1.55, .06), F.at(L / 2 + 1.55, .06), g + 4.12, .3, '#2a2624'); sign('STUDENT CENTER', F.at(L / 2 - 1.9, .06), F.at(L / 2 + 1.9, .06), g + 3.62, .42, '#2a2624');
     // the bookstore's front (IMG_5162, IMG_5167, photo 022): a pair of doors under a flat canopy at the court end, a brick pier, then
     // windows with dark panels above them up to the brick at the far end. Bearings in photo 022 give the pier and the door
+    // the brick court beside it (IMG_5167, IMG_5168): a black gutter along the top of the walls and two black downpipes, sizes by eye
+    for (const [A, B, L] of [[[-16.3, 361.5], [-28.2, 367.5], [1.1, 7.4]], [[-28.2, 367.5], [-30.5, 363.1], []]]) for (const f of [face(A, B), face(B, A)]) { const bl = { wall: '#1c1e20', type: 3, smooth: 1, cap: '#2a2c2e' }, w = f.at(f.len / 2, 1); if (Math.hypot(w[0] + 21, w[1] - 360) > Math.hypot(f.at(f.len / 2, -1)[0] + 21, f.at(f.len / 2, -1)[1] - 360)) continue; prism(f.box(-.1, f.len + .1, -.2, 1.42), g + 4.95, g + 5.42, bl, 1); for (const v of L) { const u = v; prism(f.box(u, u + .15, 0, .16), g - .3, g + 4.8, bl); prism(f.box(u - .08, u + .23, 0, .24), g + 4.6, g + 4.96, bl); } }
     { const S = face([-16.3, 361.5], [-6.4, 378.9]), l = S.len, dk = { wall: '#34383b', type: 3, smooth: 1, cap: '#4a4f52' }, bk = { wall: '#a45b43', type: 3, cap: '#4a4c4e' }, u0 = 3.25, u1 = l - .75, n = 8, zg = g + 2.95, top = g + 4.65;
       prism(S.box(0, l, -.3, .06), top - .02, g + 5.1, dk); prism(S.box(-.3, l + .3, -1, .5), g + 4.95, g + 5.3, { ...dk, wall: '#292c2e' }, 1);
       for (const [a, c] of [[0, .45], [2.44, u0], [u1, l]]) prism(S.box(a, c, -.3, .22), g - .4, top, bk);
