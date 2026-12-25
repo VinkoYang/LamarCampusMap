@@ -44,12 +44,12 @@ export async function measure({ view = {}, warm = 30, len = 60, extra = {} } = {
   const place = () => { D.land(home.x, home.z, home.yaw); st.pitch = (view.pitch || 0) * Math.PI / 180; st.stick = [0, 0]; };
 
   // walking: towards one point after another, there and back, always at the walking pace of the page
-  const W = view.walk || [], way = { i: 0, dir: 1, metres: 0, stuck: 0, t: 0, x: 0, z: 0, d: 0 };
+  const W = view.walk || [], way = { i: 0, dir: 1, metres: 0, stuck: 0, t: 0, x: 0, z: 0, ax: 0, az: 0, d: 0 };
   function steer(dt) {
     const [e, no] = W[way.i], dx = e - st.p.x, dz = -no - st.p.z, d = Math.hypot(dx, dz), next = () => { if (W.length < 2) return; if (!W[way.i + way.dir]) way.dir *= -1; way.i += way.dir; };
     const want = Math.atan2(-dx, -dz), turn = Math.atan2(Math.sin(want - st.yaw), Math.cos(want - st.yaw)); st.yaw += Math.max(-1.6 * dt, Math.min(1.6 * dt, turn)); st.stick = Math.abs(turn) > 1.2 ? [0, 0] : [0, -.9];
-    way.metres += Math.hypot(st.p.x - way.x, st.p.z - way.z); way.d += Math.hypot(st.p.x - way.x, st.p.z - way.z); way.x = st.p.x; way.z = st.p.z;
-    if ((way.t += dt) > 3) { if (way.d < .6) { way.stuck++; next(); } way.t = way.d = 0; }
+    way.metres += Math.hypot(st.p.x - way.x, st.p.z - way.z); way.d = Math.max(way.d, Math.hypot(st.p.x - way.ax, st.p.z - way.az)); way.x = st.p.x; way.z = st.p.z;
+    if ((way.t += dt) > 3) { if (way.d < .6) { way.stuck++; next(); } way.t = way.d = 0; way.ax = st.p.x; way.az = st.p.z; }      // trembling against a wall covers metres too, but gets nowhere
     if (d < 1.5) next();
   }
   // one frame, noting what renderer.info says after each render() call in it, next to what WebGL was really asked for
@@ -61,7 +61,7 @@ export async function measure({ view = {}, warm = 30, len = 60, extra = {} } = {
     if (o && gap) { o.gaps.push(gap); o.t += gap / 1000; o.work.push(work); o.calls.push(n.calls); o.tris.push(n.tris); o.parts.push(n.parts); }
   });
   const part = async (seconds, walk) => {
-    place(); await wait(3); way.x = st.p.x; way.z = st.p.z; o = { t: 0, gaps: [], work: [], calls: [], tris: [], parts: [], walk }; const q = o; running = true;
+    place(); await wait(3); way.x = way.ax = st.p.x; way.z = way.az = st.p.z; o = { t: 0, gaps: [], work: [], calls: [], tris: [], parts: [], walk }; const q = o; running = true;
     const end = performance.now() + seconds * 3000; while (q.t < seconds) { if (document.hidden || performance.now() > end) throw new Error('The page is not being drawn: it is hidden, or the screen is off or locked'); await wait(.05); } o = null; running = false; st.stick = [0, 0]; if (D.orbs?.on || D.rooms.now) throw new Error('The walk led into a 360 photo or a building');
     const g = sorted(q.gaps), w = sorted(q.work), c = sorted(q.calls), t = sorted(q.tris);
     return { seconds: round(q.t), frames: g.length, fps: round(g.length / q.t), frameMs: { median: round(at(g, .5)), p95: round(at(g, .95)), p99: round(at(g, .99)), max: round(g.at(-1)) }, scriptMs: { median: round(at(w, .5)), p95: round(at(w, .95)), max: round(w.at(-1)) },
