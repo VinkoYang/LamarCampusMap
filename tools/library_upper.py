@@ -219,6 +219,7 @@ def furnish(lv, seat, tops, rooms, cell, sx, sy):
         else: P['arm'].append(q[:2])
     P['arm'] = [q if len(q) == 3 else (*q, look(*q, *min(P['round'], key=lambda c: far(c, q)))) if P['round'] and min(far(c, q) for c in P['round']) < 14 else (*q, 0) for q in P['arm']]
     HAND = BYHAND.get(lv, {}); mine = lambda x, y: any(q[0] < x - sx < q[2] and q[1] < y - sy < q[3] for q in HAND.get('out', []))
+    P['arm'] = [q for q in P['arm'] if not mine(q[0], q[1])]
     for t in T:
         if mine((t[0] + t[2]) / 2, (t[1] + t[3]) / 2) or any(far(((t[0] + t[2]) / 2, (t[1] + t[3]) / 2), q) < 13 for q in P['round']): continue
         w, h = t[2] - t[0], t[3] - t[1]; k = cell((t[0] + t[2]) / 2, (t[1] + t[3]) / 2)
@@ -254,12 +255,14 @@ def furnish(lv, seat, tops, rooms, cell, sx, sy):
     inside = lambda c: cell(c[0], c[1]) in 'cuoA' and not any(gap(c[0], c[1], t) < .6 for t in flat)
     P['chair'] = [c for c in P['chair'] if inside(c)]
     for k in ('case', 'table'): P[k] += [(q[0] + sx, q[1] + sy, q[2] + sx, q[3] + sy) for q in HAND.get(k, [])]
-    P['sofa'] += [(q[0] + sx, q[1] + sy, q[2]) for q in HAND.get('sofa', [])]; return P
+    for k in ('sofa', 'chair'): P[k] += [(q[0] + sx, q[1] + sy, q[2]) for q in HAND.get(k, [])]
+    return P
 
 
 # what the reader cannot tell by itself, in points of level 1: areas left to hand, and what stands there
 def _p(lv, *q): return tuple(round((v + (30, 210)[i % 2]) / 2.6 + (40, 90)[i % 2] - SHIFT[lv][i % 2], 1) for i, v in enumerate(q))
-BYHAND = {2: {'out': [_p(2, 620, 255, 690, 430), _p(2, 338, 250, 407, 358)], 'square': [_p(2, 372, 294), _p(2, 372, 322)]},
+BYHAND = {2: {'out': [_p(2, 620, 255, 690, 430), _p(2, 338, 250, 407, 358)], 'table': [(189.8, 274.6, 197.4, 282), (189.8, 282.8, 197.4, 291.9)],       # two consultation rooms, a table on each side of the wall
+              'chair': [(193.1, 273, 0), (188.6, 279.5, 1.57), (198.7, 279.5, -1.57), (193.1, 293.2, 3.14), (188.6, 287, 1.57), (198.7, 287, -1.57)]},
           7: {'out': [_p(7, 703, 255, 795, 585)], 'case': [_p(7, 704, 270, 713, 305), _p(7, 704, 314, 716, 362), _p(7, 704, 372, 713, 406), _p(7, 741, 463, 785, 480), _p(7, 741, 563, 785, 580)], 'table': [_p(7, 753, 515, 774, 528)], 'sofa': [(*_p(7, 763, 492), 0), (*_p(7, 763, 552), 3.14)]}}
 
 
