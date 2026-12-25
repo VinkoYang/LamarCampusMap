@@ -2,7 +2,7 @@
 // World frame: X = east, Y = up (NAVD88 metres), Z = -north.
 import * as THREE from 'three';
 import { buildBuildings } from './buildings.js';
-import { buildStreets, placeCars, carAt } from './streets.js';
+import { buildStreets, placeCars, parkCars, carAt } from './streets.js';
 import { Solids } from './solid.js';
 import { padAt, openPad } from './covered.js';
 import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
@@ -174,7 +174,7 @@ ${LAWN_GLSL}
   buildTrees(buf, kit) { this.tree = new Trees(this, buf, kit); }
   // 0 evergreen (live oak), 1 turns colour and thins out, 2 the few that stand nearly bare in winter, 3 pine. Species are not surveyed.
   kindOfTree(i) { const h = this.trees[5 * i + 3], r = this.trees[5 * i + 4], q = (i * .754877) % 1; return h / r > 4.2 && h > 11 ? 3 : q < .74 ? 0 : q < .96 ? 1 : 2; }
-  placeTrees(x, z, force) { if (!force && this.tp && Math.hypot(x - this.tp[0], z - this.tp[1]) < 8) return; this.tp = [x, z]; placeCars(this, x, z); this.tree.place(x, z); }
+  placeTrees(x, z, force) { const cars = parkCars(this, x, z, force); if (!force && this.tp && Math.hypot(x - this.tp[0], z - this.tp[1]) < 8) { if (cars) placeCars(this, ...this.tp); return; } this.tp = [x, z]; placeCars(this, x, z); this.tree.place(x, z); }
 }
 
 export function inRing(r, x, y) {

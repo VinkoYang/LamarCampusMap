@@ -1,6 +1,7 @@
 // Roads, parking lots, walks, kerbs, paint and parked cars. Data from tools/build_streets.py.
 import * as THREE from 'three';
 import { kindOf, paintOf, zero, done, TONES } from './vehicles.js';
+import { curve } from './traffic.js';
 
 const NOISE = `float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`;
@@ -51,17 +52,34 @@ export function buildStreets(world, head, buf) {
   world.paint = mm; world.zebra = []; for (let k = 0; k < n; k++) if (mw[2 * k] === 50) world.zebra.push([(mp[4 * k] + mp[4 * k + 2]) / 2 / U, -(mp[4 * k + 1] + mp[4 * k + 3]) / 2 / U]);
   const paint = new THREE.Mesh(mg, mm); paint.receiveShadow = true; paint.renderOrder = 1; world.group.add(paint);
 
-  // parked cars
+  // parked cars: where they stand is from the aerial photo, which counts as a full weekday morning
+  const homes = head.lots.filter((_, i) => HOME.includes(head.names[i])), inLot = (r, x, y) => { let q = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) q = !q; return q; };
   const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const lum = Array.from({ length: m }, (_, k) => cc[3 * k] + cc[3 * k + 1] + cc[3 * k + 2]).sort((a, b) => a - b), cut = [lum[m * .36 | 0] / 3, lum[m * .66 | 0] / 3];
   for (let k = 0; k < m; k++) {
     const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
     const v = [cc[3 * k], cc[3 * k + 1], cc[3 * k + 2]], L = (v[0] + v[1] + v[2]) / 3, G = TONES[L > cut[1] ? 'light' : L > cut[0] ? 'mid' : 'dark'], fixed = type === 'police' || type === 'taxi';
-    cars.push({ x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
+    cars.push({ u: (k * .5698403) % 1, home: homes.some(l => inLot(l, x, -z)), x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
   }
   world.carMeshes = world.fleet.set(world.q.low ? 260 : 1200, false, !world.q.low);
+  kerb.onBeforeRender = (r, s, cam) => { world.eye = cam; };
   world.carHash = new Map(); for (const q of cars) { const k = Math.floor(q.x / 6) * 4096 + Math.floor(q.z / 6); (world.carHash.get(k) || world.carHash.set(k, []).get(k)).push(q); }
 }
 
+// How full the lots are by hour, as a share of the cars in the photo. Made up: people arrive from 8 to 10, leave from 5, and few cars stay the night.
+// Beside the residence halls most cars stay; which lots those are is judged by where they lie, not by their permits.
+const HOME = ['F-1', 'F-2', 'D-1'], WORK = [[0, .05], [6.5, .06], [7.5, .18], [8, .32], [9, .74], [10, 1], [13, 1], [15.5, .94], [17, .86], [18, .42], [19.5, .24], [21.5, .12], [23, .06], [24, .05]], STAY = [[0, .92], [7, .9], [10, .76], [15, .74], [18, .82], [21, .92], [24, .92]];
+const lapse = (a, b) => Math.abs(((a - b + 36) % 24) - 12), F = new THREE.Vector3();
+// Brings the parked cars up to the hour; true if any came or went. A car close by and in sight waits until you look away, for half an hour of the clock at most. `now`: you have just got here
+export function parkCars(world, x, z, now) {
+  if (!world.cars) return false; const h = world.hour ?? 14, d = world.parkedAt === undefined ? 24 : lapse(h, world.parkedAt); world.parkWait = (world.parkWait || 0) + 1; if (!now && d < .008 && !(world.parkDue && world.parkWait > 20)) return false;
+  if (d > .3) now = true; world.parkedAt = h; world.parkWait = 0; world.parkDue = 0; const work = curve(WORK, h) * (world.weekend ? .4 : 1), stay = curve(STAY, h), e = world.eye; if (e) e.getWorldDirection(F); let any = false;
+  for (const c of world.cars) {
+    const gone = c.u > (c.home ? stay : work); if (gone === !!c.gone) { c.due = undefined; continue; } const a = c.x - x, b = c.z - z, r = Math.hypot(a, b);
+    if ((!gone && r < 3.5) || (!now && r < 140 && (r < 8 || !e || (a * F.x + b * F.z) / r > .35 * Math.hypot(F.x, F.z)) && lapse(h, c.due ??= h) < .5)) { world.parkDue++; continue; }
+    c.gone = gone; c.due = undefined; any = true;
+  }
+  return any;
+}
 export function placeCars(world, x, z) {
   if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 45 : 120, n = zero(), cap = low ? 260 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
   for (const c of world.cars) {
@@ -74,7 +92,7 @@ export function placeCars(world, x, z) {
 export function carAt(world, x, z, pad) {
   if (!world.carHash) return null; const i = Math.floor(x / 6), j = Math.floor(z / 6);
   for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const c of world.carHash.get(a * 4096 + b) || []) {
-    const dx = x - c.x, dz = z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a); const h = world.fleet.half(c.type); if (Math.abs(dx * ca - dz * sa) < h[0] + pad && Math.abs(dx * sa + dz * ca) < h[1] + pad) return c;
+    if (c.gone) continue; const dx = x - c.x, dz = z - c.z, ca = Math.cos(c.a), sa = Math.sin(c.a); const h = world.fleet.half(c.type); if (Math.abs(dx * ca - dz * sa) < h[0] + pad && Math.abs(dx * sa + dz * ca) < h[1] + pad) return c;
   }
   return null;
 }
