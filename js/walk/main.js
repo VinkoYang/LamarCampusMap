@@ -41,8 +41,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const keep = (k, v) => { if (v !== undefined) localStorage.setItem('walk-' + k, v); return localStorage.getItem('walk-' + k); };
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
+// A phone that runs out of memory throws the page away and loads it again, over and over. The mark is taken off whenever the page is left in the usual way, so one that is still there means the last visit broke off: then a lighter campus
+function fell() { const s = v => { try { v ? sessionStorage.setItem('walk-open', v) : sessionStorage.removeItem('walk-open'); } catch { /* private window */ } }; let was = null; try { was = sessionStorage.getItem('walk-open') || sessionStorage.getItem('walk-chip'); } catch { /* the same */ } const on = was ? 'light' : 'yes'; s(on); addEventListener('pagehide', () => s(was ? 'light' : '')); addEventListener('pageshow', () => s(on)); document.addEventListener('visibilitychange', () => s(document.hidden && !was ? '' : on)); return !!was; }
 const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || 'many', sens: +(keep('sens') || 1), third: true, tips: keep('tips') || 'on', voice: keep('voice') || 'on' };
-const low = Q.has('low') || (!Q.has('high') && (cfg.q === 'low' || (touch && cfg.q !== 'high'))), CROWD = { none: 0, few: low ? 18 : 40, many: low ? 44 : 96 };
+const low = Q.has('low') || (!Q.has('high') && (cfg.q === 'low' || (touch && cfg.q !== 'high'))), frail = low && fell(), CROWD = { none: 0, few: frail ? 8 : low ? 18 : 40, many: frail ? 16 : low ? 44 : 96 };
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
 const WALKS = [['First day on campus', 'nancy-and-ken-evans-welcome-center', ['wimberly', 'setzer-student-center', 'mary-john-gray-library', 'brooks-shivers-dining-hall']], ['Engineering and science', 'cherry-engineering', ['lucas-engineering', 'maes', 'archer-building', 'hayes-biology', 'science-technology-building']],
   ['Arts and music', 'dishman-art-museum', ['art', 'james-m-jimmy-simmons-music-building', 'university-theatre-kvlu', 'communication']], ['Living and playing', 'sheila-umphrey-recreational-sports-center', ['brooks-shivers-dining-hall', 'gentry-hall-cardinal-village-i', 'combs-hall-cardinal-village-iii', 'wayne-a-reaud-building']]];
@@ -69,6 +71,8 @@ let R, scene, cam, W, sky, panel, graph, places = new Map(), content, me, crowd,
 async function boot() {
   apply(); if (/[#&](to|at|pano)=/.test(location.hash)) body.classList.add('linked');      // a link goes straight in: only show the progress bar
   R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  // the graphics chip gave up: load the page again, once a minute at most, otherwise say so
+  $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); R.setAnimationLoop(null); const go = () => { if (document.hidden) return; removeEventListener('visibilitychange', go, true); let at = Date.now(); try { at = +sessionStorage.getItem('walk-chip') || 0; sessionStorage.setItem('walk-chip', Date.now()); } catch { /* private window */ } if (Date.now() - at > 60000) location.reload(); else { body.classList.remove('gate'); body.classList.add('loading'); window.lost(); } }; addEventListener('visibilitychange', go, true); go(); });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
   const [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs, vh, vb, wood] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
@@ -93,8 +97,8 @@ async function boot() {
   life = new Life(W, campus.beds); W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
-  await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
-  closeWays(); crowd = new Crowd(W, scene, outdoors(low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
+  await step(loadPeople('data/walk/people/', W, low)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
+  closeWays(); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
   outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
   for (const h of MORE) Promise.resolve(h.load?.()).then(D => { const m = h.pose(W, D); for (const e of h.list(D)) inside.open(rooms.door(h.id, 0, 0, 2.6, h.name, low => h.make(Room, D, low), { n: e.n, color: h.color }), m, e); }).catch(e => console.warn(h.id, e));
@@ -113,6 +117,7 @@ async function boot() {
 // behind the start page, a little at a time: the people of the crowd, and the rooms that take long to build
 async function behind() {
   const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); while (rooms.now || !mend(4)) await pause(30); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
+  if (low) return;      // a phone has no memory to spare for eleven buildings: each is built when you come near its door
   for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); if (rooms.made[d.key || d.id]) continue; rooms.build(d, me?.id, false); await pause(200); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points. Without stairs and lawns: also to the closest ones that way can reach
@@ -173,8 +178,8 @@ function season(i, now) { st.year = i; if (now || !st.playing) W.u.season.value 
 function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) - 2; if (Math.abs(d) < .002) u.value = st.year; else u.value = (u.value + Math.sign(d) * Math.min(Math.abs(d), dt * .45) + 4) % 4; }
 
 // ── size and picture quality: follows the measured frame time ──
-const prMax = Math.min(devicePixelRatio, low ? 1.5 : 1.75), PMIN = Math.min(prMax, low ? .8 : .75);
-let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
+const prMax = Math.min(devicePixelRatio, frail ? 1 : low ? 1.5 : 1.75), PMIN = Math.min(prMax, low ? .8 : .75);
+let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = frail ? 1 : 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); cam.wide = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 1.15; if (sky?.snow) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
 function pace(dt) {                    // judged on the mean of 40 frames: aim for 45 a second or better, first with fewer pixels, then with less to draw
   if (dt > .2 || st.test) return; sum += dt; if (++count < 40) return; const m = sum / count; sum = count = 0;

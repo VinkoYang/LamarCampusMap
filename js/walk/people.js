@@ -5,9 +5,11 @@ import { stair, climb } from './feet.js';
 import { file, texture } from './load.js'; import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
-let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null;
+let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null, small = false;
 
-export async function loadPeople(url, world) {
+// small: pictures of people at half size, and only the graphics chip keeps them. For phones
+const half = t => { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(t.image, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
+export async function loadPeople(url, world, low) { small = !!low;
   base = url; let buf; [meta, buf] = await Promise.all([file(url + 'people.json', 'json'), file(url + 'anim.bin', 'arrayBuffer')]);
   parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
@@ -20,7 +22,7 @@ export const outdoors = (n = 99) => { const L = [...roster(), ...STUDENTS.filter
 export const ahead = id => asset(id).then(() => {}, () => {});
 function asset(id) {
   if (!assets.has(id)) assets.set(id, (async () => {
-    const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => texture(L, `${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+    const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => texture(L, `${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return small ? half(t) : t; });
     const [b, body, head, op] = await Promise.all([file(`${base}${id}.bin`, 'arrayBuffer'), tex('body'), tex('head'), tex('opacity')]);
     const n = m.n, ps = new Int16Array(b, 0, 4 * n), P = new Float32Array(3 * n); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[3 * i + k] = ps[4 * i + k] / 32767 * m.s + m.lo[k];
     let o = 8 * n; const g = new THREE.BufferGeometry(), at = (name, T, c, norm) => { const a = new T(b, o, c * n); o += a.byteLength; g.setAttribute(name, new THREE.BufferAttribute(a, c, norm)); };
@@ -33,7 +35,7 @@ function asset(id) {
     for (let i = 0; i < NJ; i++) { const a = m.bind.slice(7 * i, 7 * i + 7); bp.push(V().set(a[0], a[1], a[2])); bq.push(QN().set(a[3], a[4], a[5], a[6])); inv.push(new THREE.Matrix4().compose(bp[i], bq[i], V().set(1, 1, 1)).invert());
       const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
     const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id.includes('Female') ? 'f' : 'm' };
-    await feed([body, head, op]); study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
+    await feed([body, head, op]); study(a, body.image, meta.joints); if (small) for (const t of [body, head, op]) t.image.width = t.image.height = 1; const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
   })().catch(e => { assets.delete(id); throw e; }));      // may be asked for again later
   return assets.get(id);
 }
