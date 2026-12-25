@@ -50,12 +50,12 @@ function ramp(K, world, F, u, s, n, z) {
 export function padAt(world, x, y) {      // height of a landing or its steps, or -Infinity
   let h = -Infinity; for (const p of world.pads || []) {
     if (x < p.box[0] || x > p.box[2] || y < p.box[1] || y > p.box[3]) continue; const dx = x - p.ax, dy = y - p.ay, u = dx * p.ux + dy * p.uy, n = dx * p.uy - dy * p.ux; if (n < p.n0 || u < p.U0 || u > p.U1) continue;
-    if (n <= p.n1) { if (!p.poly || inRing(p.poly, x, y)) h = Math.max(h, p.z); } else if (u >= p.u0 + (p.tap || 0) * (n - p.n1) && u <= p.u1 && n < p.n1 + p.run * p.k) h = Math.max(h, p.z - (n - p.n1) / p.run * p.rise);
+    if (n <= p.n1) { if (!p.poly || inRing(p.poly, x, y)) h = Math.max(h, p.z); } else if (u >= p.u0 + (p.tap || 0) * (n - p.n1) && u <= p.u1 + (p.flare || 0) * (n - p.n1) && n < p.n1 + p.run * p.k) h = Math.max(h, p.z - (n - p.n1) / p.run * p.rise);
   } return h;
 }
 // the stair within m metres of a spot: { p: the landing, n: metres past its edge }, and the true height of the tread there (padAt gives the slope)
 export function stairAt(world, x, y, m = 0) {
-  for (const p of world.pads || []) { if (x < p.box[0] - m || x > p.box[2] + m || y < p.box[1] - m || y > p.box[3] + m) continue; const dx = x - p.ax, dy = y - p.ay, u = dx * p.ux + dy * p.uy, n = dx * p.uy - dy * p.ux - p.n1; if (n > -m && n < p.run * p.k + m && u >= p.u0 + (p.tap || 0) * Math.max(0, n) && u <= p.u1) return { p, n }; } return null;
+  for (const p of world.pads || []) { if (x < p.box[0] - m || x > p.box[2] + m || y < p.box[1] - m || y > p.box[3] + m) continue; const dx = x - p.ax, dy = y - p.ay, u = dx * p.ux + dy * p.uy, n = dx * p.uy - dy * p.ux - p.n1; if (n > -m && n < p.run * p.k + m && u >= p.u0 + (p.tap || 0) * Math.max(0, n) && u <= p.u1 + (p.flare || 0) * Math.max(0, n)) return { p, n }; } return null;
 }
 export function treadAt(world, x, y) { const s = stairAt(world, x, y); let h = Math.max(world.height(x, -y), padAt(world, x, y)); if (s && s.n > 0 && s.n < s.p.run * s.p.k) h = Math.max(world.height(x, -y), s.p.z - s.p.rise * (Math.floor(s.n / s.p.run) + (s.p.bare ? 0 : 1))); return h; }
 export const openPad = (world, x, y) => (world.pads || []).some(p => (p.poly && inRing(p.poly, x, y)) || (p.open && inRing(p.open, x, y)));
@@ -68,6 +68,7 @@ export function entrances(K, world, by) {
   E({ A: [-41, -214.4], B: [-12, -214.4], n0: 0, n1: 10.8, u0: 0, u1: 29, z: 5.72, k: 2, rails: [6, 14, 22], walls: 0 }); E({ A: [-41, -205], B: [-41, -225.2], n0: -1.4, n1: .3, u0: 0, u1: 20.2, z: 5.72, k: 2, rails: [12], walls: 0 });      // Science & Technology
   { const g = by['wayne-a-reaud-building'].g; E({ A: [87.3, -487], B: [105.5, -487], n0: -.4, n1: 9.6, u0: 5.6, u1: 12.6, z: g + .08, k: 2, walls: .5, side: false, color: '#c9bfae' }); }
   { const b = by['montagne-center'], P4 = [0, 1, 2, 3].map(i => [b.ring[2 * i], b.ring[2 * i + 1]]), far = f => P4.reduce((a, c) => f(c) > f(a) ? c : a), So = far(c => -c[1]), We = far(c => -c[0]), F = K.face(We, So), u0 = F.len - 16.3, u1 = F.len - .7;      // Montagne Center, same numbers as in looks.js
-    E({ A: We, B: So, n0: -8, n1: 0, u0, u1: u1 + .4, U0: u0, U1: F.len + 1.3, z: b.g + 4.1, k: 24, run: .32, rise: .17, tap: .98, bare: 1, walls: 0, rails: [u0 + 9.2, u0 + 12.6], poly: F.box(u0, u1, -7.6, 0), open: F.box(u0 + .3, u1 - .1, -1, .7) });
+    // the slope reaches into the side walls; where it stopped short of the treads, their risers counted as walls
+    E({ A: We, B: So, n0: -8, n1: 0, u0: u0 - .4, u1: u1 + .6, flare: .16, U0: u0, U1: F.len + 1.3, z: b.g + 4.1, k: 24, run: .32, rise: .17, tap: .98, bare: 1, walls: 0, rails: [u0 + 9.2, u0 + 12.6], poly: F.box(u0, u1 + .5, -7.6, 0), open: F.box(u0 + .3, u1 - .1, -1, .7) });
     for (const [a, c] of [[u0 - .1, u0 + 7.9], [F.len - .25, F.len + 1.05]]) { const q = F.at(a, 0), w = F.at(c, 8.1); world.solid.line(q[0], -q[1], w[0], -w[1], .3); } for (const u of [u0 + 3.2, (u0 + u1) / 2, u1 - 3.2]) { const q = F.at(u, -1.3); world.solid.round(q[0], -q[1], .55); } }
 }
