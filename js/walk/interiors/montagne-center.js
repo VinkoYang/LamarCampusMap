@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import { place } from '../window.js';
 import { light } from '../inside.js';
-import { hoops } from './montagne-hoops.js';
+import { hoops, ballLook } from './montagne-hoops.js';
 
 const ID = 'montagne-center', FT = .3048, TAN = Math.tan(Math.PI / 8), RED = '#b5202a', SEAT = '#c0202b', CREAM = '#ece5d6', FRAME = '#2f3336', PIPE = '#e4e2dc', LAMP = '#fffdf4', FONT = '"Big Shoulders Display", Impact, sans-serif';
 const load = async () => (await fetch(`data/walk/${ID}.json`)).json();
@@ -121,7 +121,10 @@ function make(Room, D, low) {
     const z = -(CZ + 1.55), scr = tex(1024, 96, (g, w, h) => { const q = g.createLinearGradient(0, 0, w, 0); q.addColorStop(0, '#c0152a'); q.addColorStop(.5, '#e8283c'); q.addColorStop(1, '#c0152a'); g.fillStyle = q; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [.2, .5, .8]) word(g, 'LAMAR CARDINALS', w * x, h * .54, h * .62, '#ffffff', w * .27); });
     bk.box(0, FL + .4, z, 9, .8, .7, '#1c1d1f').box(0, FL + .81, z, 9.1, .03, .8, '#26282b'); const o = new THREE.Mesh(new THREE.PlaneGeometry(8.9, .72), new THREE.MeshBasicMaterial({ map: scr })); o.position.set(0, FL + .42, z + .36); B.add(o); R.block(0, z, 9, .8, FL - .5, FL + 1); for (let i = -3; i <= 3; i++) bk.box(i * 1.2, FL + .95, z - .1, .34, .22, .02, '#1a1b1d').box(i * 1.2, FL + .83, z + .1, .34, .02, .22, '#2b2d30');
     R.k = bk; for (const s of [-1, 1]) for (let i = 0; i < 12; i++) R.chair(s * (6.3 + i * .62), z - .1, 0, i % 12 === 0 ? '#b5202a' : '#1d1e20', FL); for (let i = -3; i <= 3; i++) R.chair(i * 1.2, z - .85, 0, '#1d1e20', FL); R.k = k; for (const s of [-1, 1]) R.block(s * 9.7, z - .12, 7.3, .5, FL - .5, FL + .9); R.block(0, z - .87, 8, .5, FL - .5, FL + .9);
-    const x = CX + .2, y = FL; for (const h of [.35, .7, 1.05]) { bk.box(x, y + h, 6.6, .3, .03, 1.5, '#8b8e92'); for (let i = 0; i < 5; i++) bk.ball(x, y + h + .14, 6.05 + i * .27, .12, '#c8692e', 0); } for (const e of [-1, 1]) bk.box(x, y + .6, 6.6 + e * .74, .3, 1.2, .03, '#8b8e92'); R.block(x, 6.6, .4, 1.6, FL - .5, FL + 1.2); }
+    const x = CX + .2, y = FL, L = .80, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), spots = [], P = (dx, h, dz) => [x + dx, y + h, 6.6 + dz], st = '#5b6065';      // a steel frame on wheels: the balls lie on two rails
+    for (const e of [-1, 1]) { for (const s of [-1, 1]) { bk.tube(P(s * .17, .09, e * L), P(s * .17, 1.22, e * L), .014, st); bk.ball(...P(s * .17, .045, e * (L - .02)), .045, '#1b1c1e', 0); } for (const h of [.16, 1.22]) bk.tube(P(-.17, h, e * L), P(.17, h, e * L), .014, st); }
+    for (const h of [.24, .60, .96]) { for (const s of [-1, 1]) { bk.tube(P(s * .075, h, -L), P(s * .075, h, L), .011, st); bk.tube(P(s * .17, h + .1, -L), P(s * .17, h + .1, L), .008, st); } for (const e of [-1, 1]) bk.tube(P(-.17, h, e * L), P(.17, h, e * L), .011, st); for (let i = 0; i < 6; i++) spots.push(P(0, h + .107, (i - 2.5) * .252)); }
+    const balls = new THREE.InstancedMesh(...ballLook(), spots.length); spots.forEach((p, i) => balls.setMatrixAt(i, M4.compose(new THREE.Vector3(...p), Q.setFromEuler(new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6))), one))); balls.castShadow = !low; balls.computeBoundingSphere(); B.add(balls); R.block(x, 6.6, .4, 1.6, FL - .5, FL + 1.2); }
 
   // ── over the court: trusses, lamps, the four screens, banners and flags ──
   const DK = '#2c2e31'; for (let x = -30; x <= 30; x += 7.5) { const w = Math.min(10.795 + OPEN, 26.32 + OPEN * Math.SQRT2 - Math.abs(x)) - .1; if (Math.abs(x) > 17.4 + OPEN) continue; bk.box(x, 11.6, 0, .22, .26, 2 * w, DK).box(x, 14.7, 0, .22, .26, 2 * w, DK); const n = Math.round(w / 1.55), g = 2 * w / (2 * n); for (let i = 0; i < 2 * n; i++) { const z = -w + g * i, u = i % 2; bk.tube([x, u ? 14.7 : 11.6, z], [x, u ? 11.6 : 14.7, z + g], .06, DK, 4); } }
