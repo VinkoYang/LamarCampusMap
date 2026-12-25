@@ -176,4 +176,13 @@ body.still > :not(#still) { display: none; }
 #menu .vers small { font-weight: 400; opacity: .65; }
 #menu .vers ul { margin: 0; padding-left: 1.1rem; }
 #menu .vers li { margin: .2rem 0; line-height: 1.4; }
+/* inside a 360 photo: only the photo, its name and the way out */
+body.inphoto > :not(#view):not(#pano):not(#toast) { visibility: hidden; }
+#pano { position: fixed; inset: 0; z-index: 7; outline: 0; animation: panoin .3s .3s backwards; } @keyframes panoin { from { opacity: 0; } }
+#pano .pad { position: absolute; inset: 0; touch-action: none; cursor: grab; } #pano .pad:active { cursor: grabbing; }
+#pano .who { position: absolute; left: 12px; top: calc(12px + var(--t)); max-width: min(440px, calc(100vw - 24px)); padding: 11px 18px 12px; background: var(--glass); border-left: 5px solid var(--red); pointer-events: none; } #pano .who b { display: block; font: 700 24px/1.15 var(--display); letter-spacing: .3px; } #pano .who span { font-size: 14px; }
+#pano .row { position: absolute; left: 50%; bottom: calc(22px + var(--b)); transform: translateX(-50%); display: flex; gap: 3px; width: max-content; max-width: calc(100vw - 16px); } #pano .row button { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 13px 18px; background: var(--glass); font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; } #pano .row button:hover, #pano .row [aria-pressed=true] { background: var(--ink); } #pano .row .pri { background: var(--red); } #pano .row .pri:hover { background: var(--red-dk); }
+#pano p { position: absolute; left: 50%; bottom: calc(84px + var(--b)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); padding: 7px 14px; background: var(--glass); font-size: 14px; pointer-events: none; }
+#pano .ways button { position: absolute; top: 58%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; max-width: 200px; text-shadow: 0 1px 4px #000; } #pano .ways i { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #0E6E78; border: 3px solid #fff; font: 700 26px/1 var(--body); text-shadow: none; } #pano .ways em { font: 700 14px/1.2 var(--body); } #pano .ways button:hover i { background: #0a525a; }
+@media (max-width: 600px) { #act b { white-space: nowrap; } #pano .row button { padding: 12px 11px; font-size: 14px; } #pano .who b { font-size: 20px; } }
 @media (max-width: 520px) { #menu-in .row { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); } #menu-in .row > :last-child:nth-child(odd) { grid-column: 1 / -1; } }

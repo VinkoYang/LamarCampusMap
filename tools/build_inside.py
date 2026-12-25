@@ -18,29 +18,35 @@ R = lambda x0, y0, x1, y1: box(x0, y0, x1, y1)
 P = lambda *q: Polygon(list(zip(q[::2], q[1::2])))
 S = lambda x0, y0, x1, y1, w: LineString([(x0, y0), (x1, y1)]).buffer(w, cap_style=2)
 F1 = [S(108, 475, 448, 126, 16), P(440, 45, 478, 80, 498, 92, 478, 120, 452, 140, 425, 122, 446, 92, 424, 62), P(112, 420, 135, 395, 165, 425, 122, 470, 92, 496, 68, 470),
-      S(284, 296, 384, 396, 14), P(383, 385, 445, 322, 447, 392, 485, 396, 487, 500, 542, 513, 542, 545, 508, 548, 450, 605, 510, 662, 530, 665, 530, 780, 497, 780, 497, 706, 484, 695, 335, 550, 352, 505, 366, 470, 340, 440, 370, 405),
-      R(540, 513, 1092, 545), P(1018, 515, 1040, 474, 1068, 455, 1108, 492, 1092, 515), R(905, 513, 940, 1027), R(497, 776, 1300, 813), R(497, 690, 530, 1027), R(1265, 776, 1300, 1027), R(490, 992, 1552, 1027),
+      S(284, 296, 384, 396, 14), P(383, 385, 445, 322, 447, 392, 485, 396, 487, 500, 542, 513, 542, 545, 508, 548, 450, 605, 510, 662, 530, 665, 530, 780, 497, 780, 497, 706, 484, 695, 335, 550, 344, 540, 385, 487, 336, 438, 370, 405),
+      R(540, 509, 1092, 545), P(571, 511, 600, 475, 638, 511), P(905, 511, 958, 461, 1004, 511), P(1016, 515, 1018, 505, 1064, 459, 1070, 455, 1108, 492, 1092, 515), R(905, 513, 940, 1027), R(497, 776, 1300, 813), R(497, 690, 530, 1027), R(1265, 776, 1300, 1027), R(490, 992, 1552, 1027),
       P(1550, 1012, 1612, 975, 1665, 958, 1762, 912, 1700, 866, 1660, 848, 1625, 822, 1580, 822, 1560, 843, 1612, 843, 1612, 940, 1560, 940, 1548, 992), R(567, 1025, 640, 1103), R(1475, 1025, 1548, 1103)]
 F2 = [S(125, 418, 428, 119, 16), P(412, 118, 450, 72, 482, 60, 512, 88, 480, 116, 455, 100, 430, 135), P(100, 400, 126, 378, 160, 402, 130, 436, 86, 485, 62, 462), S(276, 262, 384, 384, 14),
-      P(365, 395, 385, 372, 448, 390, 487, 402, 487, 500, 542, 503, 542, 538, 385, 538, 388, 480, 345, 440), R(540, 503, 1108, 538), P(1020, 505, 1055, 445, 1085, 447, 1122, 486, 1108, 510),
+      P(365, 395, 385, 372, 448, 390, 487, 402, 487, 500, 542, 503, 542, 538, 347, 538, 387, 487, 333, 441), R(540, 499, 1108, 538), P(588, 501, 607, 466, 642, 501), P(920, 501, 974, 453, 1012, 501), P(376, 385, 443, 312, 443, 402, 380, 402), P(1020, 505, 1022, 497, 1070, 448, 1085, 447, 1122, 486, 1108, 510),
       R(687, 503, 718, 1036), R(687, 659, 950, 685), R(917, 503, 950, 1036), R(917, 776, 1420, 811), R(1379, 776, 1418, 1036), R(500, 998, 1760, 1036), P(1757, 925, 1932, 1106, 1757, 1106), R(572, 1034, 640, 1100), R(1497, 1034, 1570, 1104)]
 ROOMS = [{'1006': R(511, 549, 677, 659), '1401': R(532, 666, 708, 773), '1103': R(532, 817, 690, 902), '1601': R(532, 908, 738, 989), '1000': P(333, 553, 481, 695, 370, 808, 220, 662, 220, 606, 302, 530)},
          {'Student Lounge': R(449, 545, 684, 686), 'Study Hall': R(721, 750, 915, 809), 'Study Spot': R(1008, 1039, 1177, 1075)}]
 # openings between a corridor and a room: x, y, half width, direction
 GAPS = [[(660, 547, 9, 0), (697, 775, 9, 0), (531, 840, 9, 1), (727, 990, 9, 0), (396, 610, 11, 2)],
-        [(686, 600, 40, 1), (719, 780, 24, 1), (916, 780, 24, 1), (1092, 1037, 76, 0), (640, 541, 26, 0)]]
+        [(686, 600, 40, 1), (719, 780, 24, 1), (916, 780, 24, 1), (1092, 1037, 76, 0), (640, 541, 26, 0), (497, 541, 40, 0)]]
 # rooms the reader may meet, by name instead of number
 EXTRA = [[('MEN', 252, 402, 'wc'), ('WOMEN', 345, 388, 'wc'), ('WOMEN', 489, 440, 'wc'), ('MEN', 489, 480, 'wc'), ('MEN', 640, 1050, 'wc'), ('WOMEN', 640, 1090, 'wc')],
          [('WOMEN', 488, 425, 'wc'), ('MEN', 488, 478, 'wc'), ('WOMEN', 949, 835, 'wc'), ('MEN', 951, 870, 'wc'), ("DEAN'S SUITE", 687, 735, 'suite'), ('WELCOME SUITE', 719, 905, 'suite')]]
 # read by eye where the search goes wrong; None = no plate (rooms inside a suite, labels of spaces)
-FIX = [{'3104A': None, '198': None, '100': None, '105': None, '193': None, '104': None, '101': None, '102': None, '190': None, '1010': (1000, 546, 'lab'), '1403': (738, 775, 'lab')},
-       {'298C': None, '193': None, '2100': None, '2100A': None, '2100D': None, '2100E': None, '2100G': None, '2000A': None, '290': None, '293': None, '2630C': None, '3205': (393, 148, 'lab'), '2034': (950, 575, 'class')}]
+FIX = [{'1004': None, '3104A': None, '198': None, '100': None, '105': None, '193': None, '104': None, '101': None, '102': None, '190': None, '1010': (1000, 546, 'lab'), '1403': (738, 775, 'lab')},
+       {'298C': None, '193': None, '2100': None, '2100A': None, '2100D': None, '2100E': None, '2100G': None, '2000A': None, '290': None, '293': None, '2630C': None, '3212': None, '3205': (393, 148, 'lab'), '2034': (950, 575, 'class')}]
 # outside walls that are windows, and the spot where the plan sign hangs
-GLASS = [[(645, 513, 905, 513), (567, 1103, 640, 1103), (1475, 1103, 1548, 1103), (445, 322, 447, 392), (447, 392, 485, 396), (1762, 912, 1660, 848)],
-         [(645, 503, 917, 503), (1008, 1075, 1177, 1075), (572, 1100, 640, 1100), (1497, 1104, 1570, 1104), (1757, 925, 1932, 1106), (1757, 1106, 1932, 1106)]]
+GLASS = [[(638, 509, 905, 509), (600, 475, 638, 511), (905, 511, 958, 461), (567, 1103, 640, 1103), (1475, 1103, 1548, 1103), (445, 322, 447, 392), (447, 392, 485, 396), (1762, 912, 1660, 848)],
+         [(642, 499, 920, 499), (607, 466, 642, 501), (920, 501, 974, 453), (443, 312, 443, 402), (1008, 1075, 1177, 1075), (572, 1100, 640, 1100), (1497, 1104, 1570, 1104), (1757, 925, 1932, 1106), (1757, 1106, 1932, 1106)]]
 PLAN = [(905, 950), (590, 998)]
 # the wall each outside door is in
 OUT = {'g_x1': (82, 486), 'g_x2': (431, 52), 'x_atr': (466, 394), 'x_n': (1089, 473), 'x_sw': (603, 1103), 'x_se': (1511, 1103), 'x_sc': (1700, 872)}
+# what the walls, floor and ceiling are made of, from the photographs 059-061 and IMG_5182 (2026-12-24): brown brick, quarry tile and dark metal
+# slats in the lobby and the atrium, pale terrazzo and block elsewhere. The first ring that holds a point wins. Borders read off the photographs, about 0.5 m
+A1 = P(290, 300, 540, 300, 540, 548, 512, 553, 462, 605, 512, 655, 512, 664, 488, 697, 290, 520); A2 = P(290, 296, 541, 296, 541, 541, 290, 541); LOUNGE1 = P(290, 300, 443, 300, 443, 497, 395, 497, 360, 430, 290, 430); LOUNGE2 = P(290, 296, 441, 296, 441, 488, 392, 488, 350, 420, 290, 420)
+VOID = [P(332, 537, 452.7, 537, 452.7, 664.5)] * 2; LOBBY = [P(1008, 440, 1130, 440, 1130, 560, 1008, 560), P(1012, 430, 1140, 430, 1140, 545, 1012, 545)]
+WALLS = [[('tiles', P(290, 300, 441, 300, 441, 414, 290, 414)), ('brick', A1), ('brick', LOBBY[0])], [('tiles', P(290, 296, 437, 296, 437, 420, 290, 420)), ('brick', A2), ('brick', LOBBY[1])]]
+PAVER = [[A1.difference(LOUNGE1), LOBBY[0]], []]; SLATS = [[A1.difference(LOUNGE1).difference(VOID[0]), LOBBY[0]], [A2.difference(LOUNGE2), LOBBY[1]]]
 out = {'source': J['source'], 'checked': J['checked'], 'floors': []}
 
 def local(f, lon0lat0):
@@ -96,7 +102,11 @@ for L in (0, 1):
         if ok is None: continue
         x, y = a[0] + ux * ok, a[1] + uy * ok; keep.append((x, y)); X, Z = M(x, y); res.append([m, kind, X, Z, round(-uy, 3), round(ux, 3)])
     fl = {'open': rings, 'doors': res, 'rooms': {n: [c for q in list(orient(g).exterior.coords)[:-1] for c in M(*q)] for n, g in ROOMS[L].items()}, 'gaps': [[*M(x, y), round(w / k / r['s'], 2), d] for x, y, w, d in GAPS[L]], 'nodes': {n: M(p[0] * k, p[1] * k) for n, p in f['nodes'].items()}, 'paths': [[p.get('name', ''), *p['nodes']] for p in f['paths']], 'glass': [[*M(*g[:2]), *M(*g[2:])] for g in GLASS[L]], 'plan': [*M(*PLAN[L]), *M(0, 0), *M(im.shape[1], im.shape[0])]}
+    ringsOf = lambda g: [[[c for q in list(h.coords)[:-1] for c in M(*q)] for h in (p.exterior, *p.interiors)] for p in (orient(p) for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and p.area > 30)]
+    pav, sl = open_.intersection(unary_union(PAVER[L])), open_.intersection(unary_union(SLATS[L])); hole = VOID[L] if L == 0 else Polygon()
+    fl['skins'] = [[k, ringsOf(g)[0][0]] for k, g in WALLS[L]]; fl['floors'] = {'paver': ringsOf(pav), 'plain': ringsOf(open_.difference(pav))}; fl['lids'] = {'slat': ringsOf(sl), 'plain': ringsOf(open_.difference(sl).difference(hole))}
     if L == 0:
+        fl['void'] = ringsOf(VOID[0])[0][0]; fl['screen'] = [*M(335, 550), *M(484, 695)]; fl['vend'] = [-39.55, -24.1, .7, .714]      # the well, the glass front of 1000, the vending machines
         b = local(f, J['origin']); fl['exits'] = [[n, *M(*OUT[n]), *[round(v, 2) for v in b(*f['nodes'][n])], t] for n, t in f['doors'].items()]
     out['floors'].append(fl); print(L + 1, 'doors', len(res), 'read', sum(d[3] for d in doors), 'missing', ascii([m for m in labels if m not in [d[0] for d in res] and m not in skip]), 'rings', [len(q) // 2 for q in rings], 'bounds', [round(v) for v in Polygon(list(zip(rings[0][::2], rings[0][1::2]))).bounds])
     o = im.copy(); inv = lambda X, Z: (int((X * r['s'] + r['u0']) * k), int((Z * r['s'] * r['asp'] + r['v0']) * k))

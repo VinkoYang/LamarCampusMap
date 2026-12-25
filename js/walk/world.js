@@ -181,7 +181,7 @@ ${LAWN_GLSL}
   // ── trees ──
   buildTrees(buf, kit) { this.tree = new Trees(this, buf, kit); }
   // 0 evergreen (live oak), 1 turns colour and thins out, 2 the few that stand nearly bare in winter, 3 pine. Species are not surveyed.
-  kindOfTree(i) { const h = this.trees[5 * i + 3], r = this.trees[5 * i + 4], q = (i * .754877) % 1; return h / r > 4.2 && h > 11 ? 3 : q < .74 ? 0 : q < .96 ? 1 : 2; }
+  kindOfTree(i) { const h = this.trees[5 * i + 3], r = this.trees[5 * i + 4], q = (i * .754877) % 1, own = this.treeKind?.[i]; if (own !== undefined) return own; return h / r > 4.2 && h > 11 ? 3 : q < .90 ? 0 : q < .985 ? 1 : 2; }
   placeTrees(x, z, force) { const cars = parkCars(this, x, z, force); if (!force && this.tp && Math.hypot(x - this.tp[0], z - this.tp[1]) < 8) { if (cars) placeCars(this, ...this.tp); return; } this.tp = [x, z]; placeCars(this, x, z); this.tree.place(x, z); }
 }
 

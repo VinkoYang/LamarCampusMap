@@ -6,9 +6,9 @@ const brick = '#b06d50', dark = '#935341', cream = '#ddd2bb', stone = '#e6dfd0',
 const mid = { wall: brick, trim: white, cap: white, type: T.SLOTS, bay: 3.6, win: .95, storey: 4.1 };
 const village = { wall: '#a9613f', trim: stone, cap: stone, type: T.WINDOWS, bay: 3.3, win: .36, storey: 2.95 };
 export const LOOKS = {
-  'cherry-engineering': { ...mid, type: T.BLANK, edges: { 19: { type: T.SLOTS }, 20: { type: T.SLOTS }, 22: { type: T.SLOTS }, 27: { type: T.SLOTS, bay: 5.4 }, 9: { type: T.SLOTS }, 10: { type: T.SLOTS }, 14: { type: T.SLOTS }, 28: { type: T.SLOTS } } },
+  'cherry-engineering': { ...mid, type: T.BLANK, edges: { 19: { type: T.SLOTS }, 20: { type: T.SLOTS }, 22: { type: T.SLOTS }, 27: { type: T.SLOTS, bay: 5.4 }, 28: { type: T.SLOTS } } },
   'mary-john-gray-library': { custom: 1, wall: '#ab5a3f', trim: steel, cap: '#7b7f82' },
-  'setzer-student-center': { wall: '#a45b43', trim: stone, cap: stone, type: T.BLANK, storey: 5, bay: 4.3, win: .7, edges: { 5: { skip: 1 }, 6: { skip: 1 }, 9: { type: T.TALL }, 10: { type: T.TALL }, 12: { type: T.TALL }, 13: { type: T.TALL }, 16: { type: T.TALL } } },
+  'setzer-student-center': { wall: '#a45b43', trim: stone, cap: stone, type: T.BLANK, storey: 5, bay: 4.3, win: .7, edges: { 11: { type: T.TALL } } },
   'barnes-noble-at-lamar-university': { custom: 1, wall: '#a45b43', trim: stone, cap: '#4a4c4e' },
   'montagne-center': { custom: 1, wall: white, trim: '#b3142b', cap: white },
   'wayne-a-reaud-building': { custom: 1, wall: dark, trim: stone, cap: stone, type: T.WINDOWS, bay: 4.2, win: .27, storey: 4.7, base: 1.1 },
@@ -16,21 +16,24 @@ export const LOOKS = {
   'science-technology-building': { custom: 1, wall: '#9f5842', trim: steel, cap: '#8d9194' },
   'plummer': { custom: 1, wall: '#a9573a', trim: white, cap: white, hole: court },
   'science-auditorium': { wall: '#b0694c', trim: white, cap: white, type: T.FRAMES, bay: 5.2, storey: 6, win: .5, eave: 1.8 },
+  'texas-success-initiative-developmental-studies': { ...mid, type: T.BLANK, cap: '#46525a' },
   'wimberly': { wall: cream, trim: '#8b8272', cap: white, type: T.RIBBON, bay: 3.2, win: .5, storey: 3.6, smooth: 1 },
-  'lucas-engineering': { wall: cream, trim: '#8b8272', cap: white, type: T.RIBBON, bay: 3, win: .5, storey: 3.7, smooth: 1 },
+  'lucas-engineering': { wall: '#d9c7ab', trim: '#8b8272', cap: '#565a5c', type: T.BLANK, smooth: 1 },
   'h-c-galloway-college-of-business': { ...mid, type: T.RIBBON, win: .5, storey: 3.5 },
-  'family-consumer-sciences': { ...mid, wall: '#b7785a', type: T.RIBBON, win: .45 },
-  'maes': mid, 'education': mid, 'archer-building': mid, 'geology': mid, 'chemistry': { ...mid, wall: '#ab5d3f' }, 'hayes-biology': { ...mid, bay: 4.6 },
-  'social-behavioral-sciences': { ...mid, wall: '#b06a48', win: 1.2, bay: 4.4 }, 'mamie-mcfaddin-ward': { ...mid, bay: 5.5 }, 'carl-parker-building': { ...mid, bay: 5 },
+  'family-consumer-sciences': { wall: '#dccfb4', trim: '#c9bda3', cap: '#8b8880', type: T.BLANK, smooth: 1, bay: 6, storey: 5, win: .5 },
+  'maes': { ...mid, type: T.BLANK }, 'education': { ...mid, type: T.BLANK }, 'archer-building': mid, 'geology': mid, 'chemistry': { custom: 1, wall: '#ad6852', cap: '#7b8084' }, 'hayes-biology': { ...mid, bay: 4.6 },
+  'social-behavioral-sciences': { ...mid, wall: '#b06a48', win: 1.2, bay: 4.4 }, 'mamie-mcfaddin-ward': { ...mid, bay: 5.5 }, 'carl-parker-building': { wall: '#d5ccbd', trim: '#4a4e50', cap: '#cfc8ba', type: T.RIBBON, bay: 2.6, win: .4, storey: 5.4, smooth: 1, eave: .9 },
   'dishman-art-museum': { ...mid, type: T.BLANK, wall: '#a05f43' }, 'university-theatre-kvlu': { ...mid, type: T.BLANK }, 'theater-arts': { ...mid, type: T.BLANK }, 'rothwell-recital-hall': { ...mid, type: T.BLANK },
-  'james-m-jimmy-simmons-music-building': { ...mid, bay: 6 }, 'communication': { ...mid, bay: 5 }, 'speech-and-hearing': { ...mid, wall: '#a56245', bay: 5 },
-  'sheila-umphrey-recreational-sports-center': { wall: '#9d4e35', trim: stone, cap: '#5f8a93', type: T.WINDOWS, bay: 6, win: .38, storey: 5 },
+  'james-m-jimmy-simmons-music-building': { ...mid, bay: 6 }, 'communication': { ...mid, type: T.BLANK, cap: '#33373a' }, 'speech-and-hearing': { ...mid, wall: '#a56245', bay: 5 },
+  'health-human-performance-complex-building-a': { custom: 1, wall: '#a65f49', cap: '#7b8084' },
+  'sheila-umphrey-recreational-sports-center': { custom: 1, wall: '#9d4e35', trim: stone, cap: '#5f8a93', type: T.WINDOWS, bay: 6, win: .38, storey: 5 },
   'gentry-hall-cardinal-village-i': village, 'morris-hall-cardinal-village-ii': village, 'combs-hall-cardinal-village-iii': village, 'campbell-hall-cardinal-village-iv': village, 'monroe-hall-cardinal-village-v': village,
   'brooks-shivers-dining-hall': { custom: 1, ...village, type: T.TALL, bay: 4.6, storey: 4.6, win: .7 },
   'john-gray-center-a': { ...mid, wall: '#9b7a5d', type: T.WINDOWS, win: .4, storey: 3.4 }, 'john-gray-center-b': { ...mid, wall: '#9b7a5d', type: T.WINDOWS, win: .4, storey: 3.4 },
   'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
+import { SETZER } from './covered.js';
 import { halls, RINGS } from './halls.js';  import { ring, court } from './interiors/plummer-outside.js'; RINGS.plummer = ring(); import { montagneOutside } from './interiors/montagne-outside.js';
 // the lidar is older than the library's renovation: this is the outline of its new ground floor
 RINGS['mary-john-gray-library'] = [-83.9, 174.7, -52.1, 174.7, -52.1, 179.6, -47.6, 179.6, -47.6, 184.8, -40.2, 184.8, -40.2, 189.5, -37.65, 189.5, -37.65, 213.65, -40.2, 213.65, -40.2, 218.3, -47.6, 218.3, -47.6, 223.6, -52.2, 223.6, -52.2, 228.3, -84.2, 228.3, -84.2, 223.6, -88.8, 223.6, -88.8, 218.3, -96.5, 218.3, -96.5, 213.2, -92.9, 213.2, -92.9, 205.7, -95.1, 205.7, -95.1, 197.4, -92.9, 197.4, -92.9, 189.8, -96.5, 189.8, -96.5, 184.8, -88.8, 184.8, -88.8, 179.6, -83.9, 179.6];
@@ -61,11 +64,17 @@ export function landmarks(K, by) {
     prism(box(-41, 189.5, -37.65, 213.65), g - .5, g + 7.8, gl(1.45, 2.6)); prism(box(-46, 187.2, -32.4, 216), g + 7.7, g + 8.5, met, 1); prism(box(-46, 188.6, -33.8, 214.6), g + 8.5, g + 9.1, met);
     sign('MARY AND JOHN GRAY LIBRARY', [-32.38, 192.2], [-32.38, 211], g + 7.8, .58, '#ffffff'); sign('STARBUCKS', [-75.2, 174.6], [-69.4, 174.6], g + 3.4, .5, '#ffffff');
   }
+  { // ── Family & Consumer Sciences and Carl Parker, the sides toward the library plaza, from photos 051 and 052 ──
+    const w = (c, cap = '#8b8880') => ({ wall: c, type: 3, smooth: 1, cap }), gl = { use: 0, wall: '#2a2f32', trim: '#8f8a7c', type: 2, bay: 1.6, storey: 1.3, win: .5, cap: '#8b8880' }; let g = by['family-consumer-sciences'].g, h = by['family-consumer-sciences'].h;
+    prism(box(-6.9, 211.4, 2, 221.8), g - .4, g + h + .7, w('#dfd2b7')); prism(box(-7, 209.2, -5.4, 211.4), g + 3, g + 3.35, w('#cfc3a8'), 1); prism(box(-5.75, 209.5, -5.4, 211), g, g + 2.6, gl); prism(box(-6.3, 223, -5.6, 233), g + 1.1, g + 3.5, gl); prism(box(-6.35, 234.6, -5.6, 237.6), g, g + 2.8, gl); prism(box(-8.2, 233.8, -5.6, 238.6), g + 3.1, g + 3.6, w('#cfc3a8'), 1);
+    sign('NUTRITION, HOSPITALITY', [-6.42, 247.4], [-6.42, 240.6], g + 3, .42, '#3a3a38'); sign('& HUMAN SERVICES', [-6.42, 246.4], [-6.42, 241.6], g + 2.45, .42, '#3a3a38');
+    g = by['carl-parker-building'].g; h = by['carl-parker-building'].h; prism(box(-32.2, 240.5, -29.1, 243.4), g - .4, g + Math.max(5.2, h + .8), w('#cbc4b5')); prism(box(-35.8, 240.75, -32.2, 241.6), g, g + 3, gl); prism(box(-36.4, 239.4, -32.2, 241.4), g + 3.1, g + 3.6, w('#bdb6a7'), 1); prism(box(-29.1, 240.8, -25.2, 241.6), g + 1, g + 2.6, gl); ['CARL', 'PARKER', 'BUILDING'].forEach((s, i) => sign(s, [-31.8, 240.44], [-31.8 + [.95, 1.5, 1.9][i], 240.44], g + 3.7 - i * .48, .36, '#3a3a38'));
+  }
   { // ── Setzer: two-storey pavilion with a loggia, the curved glazed front, the tall west porch ──
-    const b = by['barnes-noble-at-lamar-university'], g = b.g, A = [-30.2, 339.5], C = [-19.1, 361.2], D = [-37.6, 370.1], E = [-48.5, 349.5];
+    const b = by['barnes-noble-at-lamar-university'], g = b.g, { A, C, D, E } = SETZER;
     const br = { wall: '#a45b43', trim: S, type: 3, cap: S };
     const F = face(A, C), L = F.len;                       // south-east front
-    prism([...E, ...A, ...C, ...D], g - .5, g + 4.6, { ...br, edges: { 1: { type: 10, bay: L / 5, storey: 4.6, win: .74 }, 0: { type: 10, bay: 4.4, storey: 4.6, win: .7 } } });
+    prism([...E, ...A, ...C, ...D], g - .5, g + 4.6, { ...br, edges: { 1: { type: 3 }, 0: { type: 10, bay: 4.4, storey: 4.6, win: .7 } } });
     prism(F.box(-.5, L + .5, -.5, .45), g + 4.6, g + 5.15, { wall: S, type: 3, smooth: 1, cap: S });
     prism(F.box(1.6, L - 1.6, -10, -3), g + 5, g + 10.2, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 2.6, win: .5, cap: DK });
     // a loggia of round columns between square piers, on a brick band with wall lamps
@@ -73,24 +82,31 @@ export function landmarks(K, by) {
     for (const u of [L * .2, L * .36, L * .64, L * .8]) { const [x, y] = F.at(u, -.75); col(x, y, .46, g + 5.1, g + 9.7, W, 18); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 9.6, g + 10, { wall: W, type: 3, smooth: 1, cap: W }); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 5.1, g + 5.35, { wall: W, type: 3, smooth: 1, cap: W }); }
     for (const u of [.6, L - 1.4]) prism(F.box(u, u + .8, -11, -1), g + 5, g + 10, { wall: '#a45b43', type: 3, cap: S });
     prism(F.box(-.2, L + .2, -11, .2), g + 10, g + 11.3, { wall: W, type: 3, smooth: 1, cap: W });
-    // ground floor: a white stone portal round the doors
-    prism(F.box(L * .22, L * .78, -.1, .5), g + 3.55, g + 4.35, { wall: W, type: 3, smooth: 1, cap: W }); for (const u of [.22, .34, .66, .78]) prism(F.box(L * u - .45, L * u + .45, -.1, .5), g - .3, g + 3.6, { wall: W, type: 3, smooth: 1, cap: W });
-    prism(F.box(L * .35, L * .65, .02, .16), g + .1, g + 3.5, { use: 2, wall: '#30363a', trim: '#b98d58', type: 2, bay: 1.3, storey: 2.5, win: .5, cap: DK });
-    prism(F.box(-3.6, L + 3.6, -14, 3.8), g + 11, g + 11.55, { wall: '#3c4044', type: 3, smooth: 1, cap: '#6b6f72' }, 1);
+    // ground floor, photo 022: brick on a stone base, one wide stone portal with two pairs of doors, a narrow portal on each side
+    { const st = { wall: W, type: 3, smooth: 1, cap: W }, m = L / 2, gl = { use: 2, wall: '#25282a', trim: '#2b2827', type: 2, bay: 1.15, storey: 2.55, win: .5, cap: DK };
+      for (const [c, w] of [[m, 3.9], [m - 6.4, 1.3], [m + 6.4, 1.3]]) { for (const s of [-1, 1]) prism(F.box(c + s * (w - .25) - .25, c + s * (w - .25) + .25, -.1, .95), g - .3, g + 3.45, st); prism(F.box(c - w, c + w, -.1, .95), g + 3.1, g + 3.45, st, 1); prism(F.box(c - w + .5, c + w - .5, .02, .16), g + .05, g + 3.12, gl); }
+      for (const [a, b] of [[0, m - 7.7], [m - 5.1, m - 3.9], [m + 3.9, m + 5.1], [m + 7.7, L]]) prism(F.box(a, b, -.1, .16), g - .3, g + 1.15, st); }
+    prism(F.box(-3.4, L + 3.4, -14, 3.8), g + 11, g + 11.55, { wall: '#3c4044', type: 3, smooth: 1, cap: '#6b6f72' }, 1);
     for (let u = -3; u < L + 3.4; u += 1.5) prism(F.box(u, u + .22, -13.6, 3.4), g + 10.7, g + 11, { wall: '#55504a', type: 3, smooth: 1, cap: '#55504a' }, 1);
     prism(F.box(.2, L - .2, .14, .2), g + 6.1, g + 6.18, { wall: '#777', type: 3, smooth: 1, cap: '#777' });
-    sign('SETZER STUDENT CENTER', F.at(L * .28, .52), F.at(L * .72, .52), g + 3.74, .42, '#3a3a38');
+    sign('RICHARD W. SETZER', F.at(L / 2 - 1.55, .06), F.at(L / 2 + 1.55, .06), g + 4.12, .3, '#2a2624'); sign('STUDENT CENTER', F.at(L / 2 - 1.9, .06), F.at(L / 2 + 1.9, .06), g + 3.62, .42, '#2a2624');
+    // the bookstore's front (IMG_5162, IMG_5167, photo 022): a pair of doors under a flat canopy at the court end, a brick pier, then
+    // windows with dark panels above them up to the brick at the far end. Bearings in photo 022 give the pier and the door
+    { const S = face([-16.3, 361.5], [-6.4, 378.9]), l = S.len, dk = { wall: '#34383b', type: 3, smooth: 1, cap: '#4a4f52' }, bk = { wall: '#a45b43', type: 3, cap: '#4a4c4e' }, u0 = 3.25, u1 = l - .75, n = 8, zg = g + 2.95, top = g + 4.65;
+      prism(S.box(0, l, -.3, .06), top - .02, g + 5.1, dk); prism(S.box(-.3, l + .3, -1, .5), g + 4.95, g + 5.3, { ...dk, wall: '#292c2e' }, 1);
+      for (const [a, c] of [[0, .45], [2.44, u0], [u1, l]]) prism(S.box(a, c, -.3, .22), g - .4, top, bk);
+      const door = S.box(.45, 2.44, -.3, .05); prism(door, g - .2, g + 3.05, { use: 2, wall: '#2b3034', trim: '#3a3630', type: 2, bay: .995, storey: 3.25, win: .5, cap: DK }); prism(door, g + 3.05, top, dk);
+      for (const u of [.45, 1.38, 2.32]) prism(S.box(u, u + .12, 0, .12), g - .2, g + 2.55, { wall: '#4a443b', type: 3, smooth: 1, cap: '#4a443b' }); for (const z of [-.1, 2.45]) prism(S.box(.45, 2.44, 0, .12), g + z, g + z + .14, { wall: '#4a443b', type: 3, smooth: 1, cap: '#4a443b' }); for (const u of [1.27, 1.55]) prism(S.box(u, u + .04, .12, .18), g + .85, g + 1.25, { wall: '#b9bcbe', type: 3, smooth: 1, cap: '#b9bcbe' });
+      prism(S.box(.1, 3.1, -.1, 2.1), g + 3.02, g + 3.16, { wall: '#c9c2b2', type: 3, smooth: 1, cap: '#c9c2b2' }, 1); prism(S.box(.05, 3.15, -.1, 2.15), g + 3.14, g + 3.5, { wall: '#5d6467', type: 3, smooth: 1, cap: '#5d6467' }, 1);
+      prism(S.box(u0, u1, -.3, .04), g - .2, zg, { use: 2, wall: '#2b3034', trim: '#1d2022', type: 2, bay: (u1 - u0) / n, storey: 3.2, win: .5, cap: DK }); prism(S.box(u0, u1, -.3, .05), zg, top, { ...dk, wall: '#3d4144' });
+      for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0 - .09) * i / n; prism(S.box(u, u + .09, 0, .13), g - .3, top, dk); } for (const z of [-.12, 2.9]) prism(S.box(u0, u1, 0, .12), g + z, g + z + .1, dk);
+      sign('BARNES & NOBLE', S.at(u0 + .22, .07), S.at(u0 + 1.88, .07), g + 2.32, .25, '#eef0f0'); sign('LAMAR UNIVERSITY', S.at(u0 + .42, .07), S.at(u0 + 1.88, .07), g + 1.96, .15, '#eef0f0');
+      prism(S.box(2.2, 2.36, .55, .67), g - .4, g + 1.05, { wall: '#b4b8ba', type: 3, smooth: 1, cap: '#2a2c2e' }); }      // post with the door button
     // the curve between the pavilion and the south corner
     const P = [-57.6, 325.7], Q = [-44.6, 345.4], M = [-47.6, 333.2], pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, s = 1 - t; pts.push(s * s * P[0] + 2 * s * t * M[0] + t * t * Q[0], s * s * P[1] + 2 * s * t * M[1] + t * t * Q[1]); }
     prism([...pts, -52, 351], g - .5, g + 7.8, { wall: '#a45b43', trim: S, type: 3, cap: S }); prism([...pts, -52, 351], g + 7.8, g + 8.05, { wall: S, type: 3, smooth: 1, cap: S });
     // each bay: a deep white frame, louvres above, a door or window below
     for (let i = 0; i < 8; i++) { const at = t => { t = Math.max(0, Math.min(.9999, t)) * 10; const k = t | 0, f = t - k; return [pts[2 * k] + (pts[2 * k + 2] - pts[2 * k]) * f, pts[2 * k + 1] + (pts[2 * k + 3] - pts[2 * k + 1]) * f]; }, f = face(at((i + .1) / 8), at((i + .9) / 8)), l = f.len, w = { wall: W, type: 3, smooth: 1, cap: W }; for (const u of [0, l - .32]) prism(f.box(u, u + .32, -.2, .85), g - .3, g + 5.5, w); prism(f.box(-.05, l + .05, -.2, .95), g + 5.3, g + 5.75, w); prism(f.box(.3, l - .3, -.2, .7), g + 2.75, g + 3.1, w); prism(f.box(.32, l - .32, -.1, .18), g + .05, g + 2.8, { use: 2, wall: '#30363a', trim: '#e6dfd0', type: 2, bay: .95, storey: 2.6, win: .5, cap: DK }); prism(f.box(.32, l - .32, -.1, .2), g + 3.1, g + 5.35, { wall: '#3a3f42', trim: '#25282a', type: 4, bay: .22, storey: 9, smooth: 1, cap: DK }); }
-    // west porch
-    const c = by['setzer-student-center'], V = face([-123.8, 400.7], [-133.6, 381.2]), v = V.len, q = c.g;
-    prism(V.box(3, v - 3, -.4, .25), q, q + 8.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.8, storey: 2.9, win: .5, cap: DK });
-    for (const u of [1.2, 8.4, v - 9.4, v - 2.3]) for (const n of [1.2, 7.4]) prism(V.box(u, u + 1.1, n, n + 1.1), q - .4, q + 10.2, { wall: W, type: 4, bay: 2, storey: 2.4, smooth: 1, cap: W });
-    prism(V.box(0, v, -3, 11), q + 10.2, q + 10.8, { wall: '#44484b', type: 3, smooth: 1, cap: '#8b8f91' }, 1);
-    for (let u = .6; u < v; u += 1.6) prism(V.box(u, u + .25, -2.6, 10.6), q + 9.85, q + 10.2, { wall: '#5a554f', type: 3, smooth: 1, cap: '#5a554f' }, 1);
   }
   montagneOutside(K, by['montagne-center']);
   { // ── Science & Technology: brick bar, louvred west side, glass corner under a steel pergola ──
@@ -116,7 +132,8 @@ export function landmarks(K, by) {
     const g = by['cherry-engineering'].g;
     const ent = (A, B, u, name) => { const F = face(A, B); prism(F.box(u - 3.1, u + 3.1, -.3, .12), g - .3, g + 7.5, { wall: '#2c3236', trim: '#dfe0dc', type: 2, bay: 1.24, storey: 3.75, win: .5, cap: DK }); prism(F.box(u - 3.4, u + 3.4, 0, 2.3), g + 3.2, g + 3.95, { wall: '#ded8c9', type: 3, smooth: 1, cap: '#ded8c9' }, 1); prism(F.box(u - 4, u + 4, 0, 3), g - .4, g + .12, { wall: '#c9c5ba', type: 3, smooth: 1, cap: '#c9c5ba' });
       if (name) { const k = u + 5, f = k + 11 < F.len ? [k, k + 7.5] : [u - 12, u - 4.5]; sign('LLOYD B. CHERRY', F.at(f[0], .1), F.at(f[1] - 1, .1), g + 5, .62, '#f4f2ea'); sign('ENGINEERING', F.at(f[0], .1), F.at(f[1], .1), g + 4.1, .8, '#f4f2ea'); } };
-    ent([22.7, 61.4], [44.7, 84.1], 8, 1); ent([70.3, 111.1], [100.2, 141.3], 10); ent([31.2, 123.7], [22.9, 131.7], 5); ent([100.2, 141.3], [62.9, 140.8], 26, 1); ent([-45.3, 78.2], [-35, 70.2], 9.5);
+    ent([22.7, 61.4], [44.7, 84.1], 8, 1); ent([70.3, 111.1], [100.2, 141.3], 10); { const F = face([70.3, 111.1], [100.2, 141.3]); sign('LLOYD B. CHERRY', F.at(2.2, .1), F.at(5.7, .1), g + 3.75, .36, '#f4f2ea'); sign('ENGINEERING', F.at(1.9, .1), F.at(6, .1), g + 3.12, .46, '#f4f2ea'); }      // photo 009
+     ent([-45.3, 78.2], [-35, 70.2], 9.5);
   }
 }
 export { dark as DARK };

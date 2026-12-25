@@ -60,6 +60,7 @@ export class WalkGraph {
     let best = null;
     for (let i = 0; i < this.edges.length; i++) {
       const e = this.edges[i];
+      if (!isFinite(e.cost)) continue;      // closed: something stands across it
       if (opts.stepFree && (e.kind === KIND.STEPS || (e.kind === KIND.OPEN && !opts.paved?.(e)))) continue;
       const A = this.coord[e.a], B = this.coord[e.b];
       // cheap bbox reject (~150 m)

@@ -22,7 +22,7 @@ export class Traffic {
     const big = this.adj.map(L => L.some(e => e.cls)); this.adj.forEach(L => L.forEach(e => { if (e.cls) big[e.b] = true; })); const rev = this.xy.map(() => []); this.adj.forEach((L, a) => L.forEach(e => { if (e.cls) rev[e.b].push(a); }));
     this.ends = this.xy.map((_, i) => i).filter(i => { const out = this.adj[i].filter(e => e.cls); return big[i] && (!out.length || (out.length === 1 && this.adj[out[0].b].some(e => e.b === i))); });
     this.from = new Map(this.ends.map(i => { const R = new Uint8Array(this.xy.length), H = [i]; R[i] = 1; while (H.length) for (const a of rev[H.pop()]) if (!R[a]) { R[a] = 1; H.push(a); } return [i, R]; }));      // where each way out can be reached from
-    this.meshes = fleet.set(this.max, true, true); this.posts(); this.lights = new CarLights(world, fleet);
+    this.meshes = fleet.set(this.max + 6, true, true); this.posts(); this.lights = new CarLights(world, fleet);
   }
   get bus() { return this.lines[0]?.mesh; }
 
@@ -103,9 +103,11 @@ export class Traffic {
   step(dt, peds) {
     this.t += dt; const all = this.all = [...this.lines, ...this.cars];
     for (const v of all) {
+      if (v.park) { this.lot.move(v, dt, peds); continue; }      // pulling in or out of a stall
       v.block = null; v.yield = v.man = false; let want = v.r.V[Math.min(v.r.K, Math.max(0, (v.r.closed ? ((v.s + v.hl) % v.r.len + v.r.len) % v.r.len : v.s + v.hl) / v.r.st | 0))]; if (v.line) want = Math.min(want, 10.5);
       const g = this.gate(v, dt); if (g < 1e8) want = Math.min(want, Math.sqrt(Math.max(0, 2 * B * g)));
       if (v.line) { const s = v.stops[v.next]; let left = ((s.s - v.s) % v.r.len + v.r.len) % v.r.len; if (left > v.r.len - 3) left = 0; if (v.hold > 0) { v.hold -= dt; want = 0; if (v.hold <= 0) v.next = (v.next + 1) % v.stops.length; } else { want = Math.min(want, Math.sqrt(2 * 1.2 * left) + .1); if (left < .4 && v.v < .6) { v.hold = 11; want = 0; v.v = 0; } } }
+      if (v.goal !== undefined) { const left = v.goal - v.s; want = Math.min(want, Math.sqrt(2 * 1.1 * Math.max(0, left)) + .12); if (left < .3) { v.v = 0; v.arrive(); continue; } } if (v.r.join) { const h = this.lot.hold(v); if (h < 1e8) want = Math.min(want, Math.sqrt(2 * 2 * h)); }
       // somebody at a zebra crossing: stop before the stripes
       if (this.cross) for (const [c, s] of v.r.cross ||= this.cross.along(v.r)) { if (!c.on) continue; let gap = s - v.s - v.hl - 1.3; if (v.r.closed) gap = ((gap + 4) % v.r.len + v.r.len) % v.r.len - 4; if (gap > -1.2 && gap < 60 && gap > v.v * v.v / 13 - 1) { want = Math.min(want, Math.sqrt(2 * 2.6 * Math.max(0, gap))); v.zebra = c; } }
       want = Math.min(want, this.look(v, peds)); v.polite = v.yield && v.v < .3 ? (v.polite || 0) + dt : v.polite > 8 && v.polite < 14 ? v.polite + dt : 0; const a = want < v.v ? Math.max(-(v.v - want > (v.man ? .6 : 2.5) ? v.man ? 8 : 6.5 : 3.2), (want - v.v) / Math.max(dt, .05)) : Math.min(v.line ? 1.3 : 2.2, (want - v.v) / Math.max(dt, .05)); v.v = Math.max(0, v.v + a * dt); if (want === 0 && v.v < .25) v.v = 0; if (a < -.35 || v.v < .15) v.red = .3; else v.red = Math.max(0, (v.red || 0) - dt); v.brake = v.red > 0 ? 1 : 0; v.sig = this.signal(v);
@@ -126,9 +128,9 @@ export class Traffic {
   }
   update(dt, player, foot, cam) { this.eye = cam?.position;
     const W = this.w; W.peds ||= []; const peds = foot ? [...W.peds, W.me ||= { x: 0, z: 0 }] : W.peds; if (foot) { const m = W.me, k = 1 / Math.max(dt, .008); m.vx = Math.abs(player.x - m.x) > 3 ? 0 : (player.x - m.x) * k; m.vz = Math.abs(player.z - m.z) > 3 ? 0 : (player.z - m.z) * k; m.x = player.x; m.z = player.z; }
-    this.all = [...this.lines, ...this.cars]; const N = this.want(); if (!this.fill) { this.fill = 1; for (let i = 0; i < N * 3 && this.cars.length < N; i++) this.spawn(player, true); } if (this.cars.length < N && Math.random() < dt * 4) this.spawn(player);
-    this.cross?.update(this.t, dt, peds); this.step(dt, peds); const over = this.cars.length > N + 2;
-    this.cars = this.cars.filter(c => { const d = Math.hypot(c.x - player.x, c.z - player.z); if (c.s > c.r.len - c.hl - 1 || d > 560 || (c.idle > 90 && d > 120) || (over && d > 200 && Math.random() < dt)) { this.drop(c); return false; } return true; }); this.draw(player);
+    this.all = [...this.lines, ...this.cars]; const N = this.want(); if (!this.fill) { this.fill = 1; for (let i = 0; i < N * 3 && this.cars.length < N; i++) this.spawn(player, true); } this.lot?.update(dt, player); if (this.cars.length < N && Math.random() < dt * 4) this.spawn(player);
+    this.cross?.update(this.t, dt, peds); this.step(dt, peds); const over = this.cars.length > N + 6;
+    this.cars = this.cars.filter(c => { const d = Math.hypot(c.x - player.x, c.z - player.z); if (c.s > c.r.len - c.hl - 1 || d > 560 || (c.idle > 90 && d > 120) || (over && d > 200 && Math.random() < dt)) { this.drop(c); this.lot?.lost(c); return false; } return true; }); this.draw(player);
     const mv = W.movers; mv.length = 0; for (const c of this.all) mv.push({ x: c.x, z: c.z, ux: c.ux, uz: c.uz, l: c.hl, w: c.hw, v: c.v });
   }
   draw(p) {
