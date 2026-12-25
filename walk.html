@@ -68,6 +68,14 @@
 <section id="lesson" hidden aria-live="polite" aria-label="First steps"></section>
 <div id="toast" role="status"></div>
 
+<section id="pano" hidden tabindex="-1" aria-label="360 photo of this place">
+  <div class="pad"></div>
+  <div class="who"><b></b><span></span></div>
+  <div class="ways"></div>
+  <p role="status" hidden></p>
+  <div class="row"><button class="back pri"><kbd>Esc</kbd><span data-t>Back to 3D</span></button><button class="both" aria-pressed="false"><kbd>C</kbd><span data-t>Hold to compare with 3D</span></button><button class="gyro" aria-pressed="false" data-t>Move phone to look</button></div>
+</section>
+
 <section id="map" hidden aria-label="Campus map">
   <canvas id="map-c"></canvas>
   <div class="side"><h2 data-t>Campus map</h2><p id="map-tip"></p><button id="map-go" hidden data-t>Go to this spot</button><label class="free"><input type="checkbox" id="map-free"><span><b data-t>Avoid stairs and lawns</b><small data-t>Uses the stairs marked on the map. Steps and ramps at doors are not checked.</small></span></label><h3 data-t>Suggested walks</h3><div id="map-walks" class="walks"></div><p class="key"><i></i><span data-t>Shuttle loop (made up)</span></p><p class="key zip"><i></i><span data-t>City bus loop (made up)</span></p></div>

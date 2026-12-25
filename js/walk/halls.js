@@ -39,7 +39,7 @@ export function halls(K, by) {
     const V = face([81.8, -468.6], [81.8, -433]); prism(V.box(4.4, 9.6, -.1, 1.5), g + 3, g + 3.95, plain(S), 1); for (const u of [4.7, 6.1, 7.9, 9.3]) prism(V.box(u - .2, u + .2, 1, 1.4), g - .2, g + 3, plain(S)); prism(V.box(5, 9, -.1, .14), g, g + 3, { wall: DK, trim: '#8a8f91', type: 2, bay: 1, storey: 2.4, win: .5, cap: DK }); sign('REAUD HONORS COLLEGE', V.at(4.6, 1.52), V.at(9.4, 1.52), g + 3.25, .42, '#4b4538');
   }
   { // ── Brooks-Shivers Dining Hall: colonnades all round, hipped roofs, three dormers and a white tower ──
-    const b = by['brooks-shivers-dining-hall'], g = b.g, R = '#9a4a37', roof = '#44494f', E = g + 3.75, door = { use: 2, wall: R, trim: W, type: 10, bay: 2.9, storey: 3.5, win: .62, cap: R };
+    const b = by['brooks-shivers-dining-hall'], g = b.g, R = '#9a4a37', roof = '#44494f', E = g + 3.75, door = { use: 2, wall: R, trim: W, type: 10, bay: 4.6, storey: 3.5, win: .34, cap: R };
     prism(b.ring, g - .6, E + .2, door);
     const wing = (y0, y1) => { hip(-234.2, y0, -178.6, y1, E + .32, 5.1, roof); }; wing(76.2, 97.6); wing(119.8, 141);
     // the middle: a low roof on the colonnade, a white clerestory, the upper hip

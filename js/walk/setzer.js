@@ -10,13 +10,17 @@ const RED = '#b5202a', OAK = '#b98a55', DARK = '#26282a', CHAR = '#3a3837', TEAL
 const X = py => (640 - py) * .08165, Z = px => (px - 1446) * .0806, M = 4.6, H = 9;
 const YAW = Math.atan2(.9135, .4067), AT = [-24.78, -351.45];
 
-const pose = w => place(0, 0, AT[0], (w.pads || []).find(q => Math.hypot(q.ax + 30.2, q.ay - 339.5) < 3)?.z ?? 6.8, AT[1], YAW);
+const pose = w => place(0, 0, AT[0], (w.pads || []).find(q => Math.hypot(q.ax + 28.6, q.ay - 342.6) < 3)?.z ?? 6.8, AT[1], YAW);
 // the ways in: where they stand in the room, and the way you face as you enter
-export const ways = { pose, list: [{ n: 'front', x: X(645), z: 0, face: Math.PI }, { n: 'west', x: X(637), z: Z(66), face: 0 }] };
+// the front has two pairs of doors with a pane between them (photos 022 and IMG_5166)
+const FRONT = [-2.39, .55];
+// and two pairs side by side at the back of the west porch (photo 029); the porch itself, plan pixels 64 to 272, is out of doors
+const WEST = 272;
+export const ways = { pose, list: [{ n: 'front', x: FRONT[0], z: 0, face: Math.PI }, { n: 'front2', x: FRONT[1], z: 0, face: Math.PI }, { n: 'west', x: -1.02, z: Z(WEST), face: 0 }, { n: 'west2', x: 1.02, z: Z(WEST), face: 0 }] };
 
 export function setzer(Room, { cnv, speck, planks }, low) {
-  const R = new Room(low), k = R.k, S = new Kit(); R.title = ['Setzer Student Center', 'Setzer 学生中心']; R.box = [X(1094), Z(64), X(540), 0]; R.exit = [1e4, 1e4, 0]; R.acts = []; R.lids = []; R.lit = { up: M };
-  R.spotsOf = { food: [X(900), Z(385)], ballroom: [X(717), Z(1002)], rooms: [X(776), Z(630)] }; R.exits = [{ n: 'front', name: 'Front door', x: X(645), z: -1, out: { x: -21.6, z: -348.7, yaw: Math.atan2(.892, .452) }, start: [X(645), -2.6], face: Math.PI }, { n: 'west', name: 'West porch', x: X(637), z: Z(66) + 1, out: { x: -127.9, z: -397.6, yaw: Math.atan2(-.9135, -.4067) }, start: [X(637), Z(66) + 2.6], face: 0 }]; R.start = R.exits[0].start;
+  const R = new Room(low), k = R.k, S = new Kit(); R.title = ['Setzer Student Center', 'Setzer 学生中心']; R.box = [X(1094), Z(WEST - 2), X(540), 0]; R.exit = [1e4, 1e4, 0]; R.acts = []; R.lids = []; R.lit = { up: M };
+  R.spotsOf = { food: [X(900), Z(385)], ballroom: [X(717), Z(1002)], rooms: [X(776), Z(630)] }; R.exits = [...FRONT.map((x, i) => ({ n: i ? 'front2' : 'front', name: 'Front door', x, z: -1, out: { x: -21.6 + (x + .92) * .454, z: -348.7 - (x + .92) * .891, yaw: Math.atan2(.892, .452) }, start: [x, -2.6], face: Math.PI })), ...[-1.02, 1.02].map((x, i) => ({ n: i ? 'west2' : 'west', name: 'West porch', x, z: Z(WEST) + 1, out: { x: -113.1 + x * .409, z: -391.9 - x * .913, yaw: Math.atan2(-.9135, -.4067) }, start: [x, Z(WEST) + 2.6], face: 0 }))]; R.start = R.exits[0].start;
 
   // ── surfaces, one mesh each ──
   const wrap = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }, std = o => new THREE.MeshStandardMaterial({ roughness: .9, ...o });
@@ -27,7 +31,7 @@ export function setzer(Room, { cnv, speck, planks }, low) {
   const wall = (a, b, c, d, y1 = 3, m = 'white', y0 = 0, hard = 1) => { const x0 = X(b), z0 = Z(a), x1 = X(d), z1 = Z(c), l = Math.hypot(x1 - x0, z1 - z0); put(m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, l + .15, y1 - y0, .16, -Math.atan2(z1 - z0, x1 - x0)); if (hard) R.solid.line(x0, z0, x1, z1, .21, y0 < 2 ? -1 : y0 - .5, y1 >= H ? 30 : y1 - .3); if (y0 < .1) S.box((x0 + x1) / 2, .06, (z0 + z1) / 2, l + .15, .12, .19, CHAR, 0, -Math.atan2(z1 - z0, x1 - x0)); };
   const pane = new THREE.MeshStandardMaterial({ color: '#cfe2e8', transparent: true, opacity: .12, roughness: .05, side: THREE.DoubleSide, depthWrite: false });
   // dark-framed glass; doors = distances along it where a pair of doors stands
-  const glass = (a, b, c, d, h, o = {}) => { const x0 = X(b), z0 = Z(a), x1 = X(d), z1 = Z(c), l = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0), y0 = o.y0 || 0, n = Math.max(1, Math.round(l / (o.bay || 1.5))), at = t => [x0 + (x1 - x0) * t / l, z0 + (z1 - z0) * t / l], col = o.c || DARK; for (let i = 0; i <= n; i++) { const p = at(l * i / n), q = o.open && Math.abs(l * i / n - o.open) < 1.05 ? 2.5 : y0; S.box(p[0], (q + h) / 2, p[1], .07, h - q, .14, col, 0, ry); } if (o.open) for (const [a, b] of [[0, o.open - 1], [o.open + 1, l]]) { const p = at((a + b) / 2); S.box(p[0], y0 + .05, p[1], b - a, .1, .14, col, 0, ry); } for (const y of [...(o.open ? [] : [y0 + .05]), h - .05, ...(h - y0 > 3 ? [2.5] : [])]) S.box((x0 + x1) / 2, y, (z0 + z1) / 2, l, .1, .14, col, 0, ry); R.add(new THREE.Mesh(new THREE.PlaneGeometry(l, h - y0), pane), (x0 + x1) / 2, (y0 + h) / 2, (z0 + z1) / 2, ry); if (o.hard !== 0) R.solid.line(x0, z0, x1, z1, .21, y0 > 2 ? y0 - .5 : -1, h); for (const t of o.doors || []) for (const s of [-.5, .5]) { const p = at(t + s); S.box(p[0], 1.1, p[1], .06, 2.2, .2, '#151617', 0, ry); const q = at(t + s * .3); S.box(q[0], 1.1, q[1], .03, .9, .26, '#c9ccd0', 0, ry); } };
+  const glass = (a, b, c, d, h, o = {}) => { const x0 = X(b), z0 = Z(a), x1 = X(d), z1 = Z(c), l = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0), y0 = o.y0 || 0, n = Math.max(1, Math.round(l / (o.bay || 1.5))), at = t => [x0 + (x1 - x0) * t / l, z0 + (z1 - z0) * t / l], col = o.c || DARK, open = [o.open || []].flat().sort((a, b) => a - b); for (let i = 0; i <= n; i++) { const p = at(l * i / n), q = open.some(v => Math.abs(l * i / n - v) < 1.05) ? 2.5 : y0; S.box(p[0], (q + h) / 2, p[1], .07, h - q, .14, col, 0, ry); } if (o.open) for (const [a, b] of [0, ...open].map((v, i) => [i ? v + 1 : 0, i < open.length ? open[i] - 1 : l])) { const p = at((a + b) / 2); S.box(p[0], y0 + .05, p[1], b - a, .1, .14, col, 0, ry); } for (const y of [...(o.open ? [] : [y0 + .05]), h - .05, ...(h - y0 > 3 ? [2.5] : [])]) S.box((x0 + x1) / 2, y, (z0 + z1) / 2, l, .1, .14, col, 0, ry); R.add(new THREE.Mesh(new THREE.PlaneGeometry(l, h - y0), pane), (x0 + x1) / 2, (y0 + h) / 2, (z0 + z1) / 2, ry); if (o.hard !== 0) R.solid.line(x0, z0, x1, z1, .21, y0 > 2 ? y0 - .5 : -1, h); for (const t of o.doors || []) for (const s of [-.5, .5]) { const p = at(t + s); S.box(p[0], 1.1, p[1], .06, 2.2, .2, '#151617', 0, ry); const q = at(t + s * .3); S.box(q[0], 1.1, q[1], .03, .9, .26, '#c9ccd0', 0, ry); } };
   const lid = (a, b, c, d, h, m) => { put(m, (X(b) + X(d)) / 2, h + .06, (Z(a) + Z(c)) / 2, Math.abs(X(b) - X(d)), .12, Z(c) - Z(a)); R.lids.push([Math.min(X(b), X(d)), Z(a), Math.max(X(b), X(d)), Z(c), h]); };
   const door = (px, py, ry, txt, c = '#8a6242') => { const x = X(py) + Math.sin(ry) * .1, z = Z(px) + Math.cos(ry) * .1, a = Math.cos(ry), b = Math.sin(ry), y = door.y || 0; S.box(x, y + 1.09, z, 1.16, 2.18, .05, '#55595d', 0, ry).box(x + b * .02, y + 1.06, z + a * .02, 1, 2.1, .05, c, 0, ry).box(x - a * .36 + b * .07, y + 1.02, z + b * .36 + a * .07, .14, .04, .05, '#c9ccd0', 0, ry); if (txt) plate(x + a * .9, y + 1.6, z - b * .9, ry, txt); };
   const text = (g, W, h, t, s = .5, y = .54) => { g.fillStyle = '#fff'; g.font = `700 ${h * s}px ${DISP}`; g.fillText(t, W / 2, h * y, W * .92); };
@@ -42,11 +46,11 @@ export function setzer(Room, { cnv, speck, planks }, low) {
   for (const [a, b] of [[430, 570], [660, 860], [930, 1130]]) S.box(X(567) - .1, 0, 0, .001, .001, .001, DARK);
   for (const [px, t] of [[480, 'MEN'], [515, 'WOMEN'], [600, 'WOMEN'], [735, 'MEN']]) door(px, 567, -Math.PI / 2, t, '#8d9296'); door(835, 567, -Math.PI / 2, ''); for (const px of [960, 1090, 1200]) door(px, 594, -Math.PI / 2, '');
   { const lift = y => { const x = (y ? X(540) : X(567)) - .1, z = Z(775); S.box(x, y + 1.15, z, .06, 2.3, 1.6, '#6d7276').box(x - .03, y + 1.08, z - .36, .05, 2.12, .7, '#c3c7ca').box(x - .03, y + 1.08, z + .36, .05, 2.12, .7, '#c3c7ca').box(x, y + 1.15, z + 1.1, .04, .3, .12, '#dfe2e4').box(x - .02, y + 1.15, z + 1.1, .04, .05, .05, '#ffb84a', 1); }; lift(0); lift(M); R.acts.push({ x: X(567) - 1, z: Z(775), y: 0, r: 1.4, to: [X(540) - 1.2, M, Z(775)], face: -Math.PI / 2, say: 'Take the elevator up' }, { x: X(540) - 1.1, z: Z(775), y: M, r: 1.4, to: [X(567) - 1.2, 0, Z(775)], face: -Math.PI / 2, say: 'Take the elevator down' }); }
-  // the way in from the west: vestibule, then a deep porch behind glass
-  wall(222, 603, 338, 603, 3.4); wall(222, 677, 338, 677, 3.4); lid(222, 603, 338, 677, 3.4, 'tile'); lid(64, 585, 222, 690, 4.4, 'tile'); wall(64, 585, 222, 585, 4.5, 'agg'); wall(222, 585, 222, 603, 4.5, 'agg'); wall(222, 677, 222, 690, 4.5, 'agg'); wall(222, 603, 222, 677, 4.5, 'white', 3.4); wall(64, 690, 133, 690, 4.5, 'agg');
-  for (const px of [241, 318]) { glass(px, 603, px, 620, 3.4); glass(px, 660, px, 677, 3.4); S.box(X(640), 2.9, Z(px), X(620) - X(660), 1, .12, DARK); }
+  // the way in from the west: a vestibule behind the glass
+  wall(WEST, 603, 338, 603, 3.4); wall(WEST, 677, 338, 677, 3.4); lid(WEST, 603, 338, 677, 3.4, 'tile');
+  for (const px of [326]) { glass(px, 603, px, 620, 3.4); glass(px, 660, px, 677, 3.4); S.box(X(640), 2.9, Z(px), X(620) - X(660), 1, .12, DARK); }
   // glass towards the campus; what is seen through it is the campus itself (window.js)
-  glass(66, 585, 66, 690, 4.4, { open: 4.25 }); glass(1446, 566, 1446, 727, 4.4, { open: 6.45 });
+  glass(WEST, 603, WEST, 677, 3.4, { open: [X(603) - 1.02, X(603) + 1.02], doors: [] }); glass(1446, 566, 1446, 727, 4.4, { open: FRONT.map(x => X(566) - x) });
   // front hall
   wall(1352, 566, 1446, 566, 4.5, 'agg'); wall(1352, 566, 1352, 603, 4.5); wall(1314, 733, 1352, 727, 4.5); wall(1352, 727, 1446, 727, 4.5, 'agg'); wall(1321, 680, 1352, 680, 4.5); wall(1352, 680, 1352, 727, 4.5); wall(1321, 680, 1321, 717, 4.5); wall(1314, 733, 1321, 717, 4.5); lid(1321, 566, 1446, 735, 4.4, 'tile');
   for (const px of [1321, 1352]) { glass(px, 603, px, 618, 4.4); glass(px, 664, px, 680, 4.4); S.box(X(641), 3.5, Z(px), X(618) - X(664), 1.8, .1, '#e9e6df'); }
@@ -138,6 +142,6 @@ export function setzer(Room, { cnv, speck, planks }, low) {
 
   // the true place of the room in the world, and the panes that look out
   R.names = [['Lobby', X(717), Z(1287), 0], ['Food Court', X(860), Z(330), 0], ['Event Services', X(740), Z(655), 1]]; R.marks = [{ x: X(703), z: Z(1050), icon: 'S', color: '#3a78d8' }];
-  R.locate = w => { const m = R.m = pose(w); R.glass = [{ x: X(646), z: 0, nx: 0, nz: 1, w: 13, y: 2.2, cut: 1.1 }, { x: X(637), z: Z(66), nx: 0, nz: -1, w: 8.4, y: 2.2, cut: .9 }, { x: X(933), z: Z(133), nx: 0, nz: -1, w: 11, y: 1.8, cut: 3.3 }, { x: X(1039), z: Z(762), nx: -1, nz: 0, w: 11.6, y: 1.8, cut: 1.2 }, ...R.bow].map(g => ({ ...g, m })); };
+  R.locate = w => { const m = R.m = pose(w); R.glass = [{ x: X(646), z: 0, nx: 0, nz: 1, w: 13, y: 2.2, cut: 1.1 }, { x: 0, z: Z(WEST), nx: 0, nz: -1, w: 6, y: 2.2, cut: .9 }, { x: X(933), z: Z(133), nx: 0, nz: -1, w: 11, y: 1.8, cut: 3.3 }, { x: X(1039), z: Z(762), nx: -1, nz: 0, w: 11.6, y: 1.8, cut: 1.2 }, ...R.bow].map(g => ({ ...g, m })); };
   return R;
 }

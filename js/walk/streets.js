@@ -70,11 +70,14 @@ export function buildStreets(world, head, buf) {
 const HOME = ['F-1', 'F-2', 'D-1'], WORK = [[0, .05], [6.5, .06], [7.5, .18], [8, .32], [9, .74], [10, 1], [13, 1], [15.5, .94], [17, .86], [18, .42], [19.5, .24], [21.5, .12], [23, .06], [24, .05]], STAY = [[0, .92], [7, .9], [10, .76], [15, .74], [18, .82], [21, .92], [24, .92]];
 const lapse = (a, b) => Math.abs(((a - b + 36) % 24) - 12), F = new THREE.Vector3();
 // Brings the parked cars up to the hour; true if any came or went. A car close by and in sight waits until you look away, for half an hour of the clock at most. `now`: you have just got here
+const level = w => { const h = w.hour ?? 14, work = curve(WORK, h) * (w.weekend ? .4 : 1), stay = curve(STAY, h); return c => c.u <= (c.home ? stay : work); };
+// the share of these stalls that ought to be taken at this hour
+export const wanted = (w, L) => L.filter(level(w)).length / L.length;
 export function parkCars(world, x, z, now) {
   if (!world.cars) return false; const h = world.hour ?? 14, d = world.parkedAt === undefined ? 24 : lapse(h, world.parkedAt); world.parkWait = (world.parkWait || 0) + 1; if (!now && d < .008 && !(world.parkDue && world.parkWait > 20)) return false;
-  if (d > .3) now = true; world.parkedAt = h; world.parkWait = 0; world.parkDue = 0; const work = curve(WORK, h) * (world.weekend ? .4 : 1), stay = curve(STAY, h), e = world.eye; if (e) e.getWorldDirection(F); let any = false;
+  if (d > .3) now = true; world.parkedAt = h; world.parkWait = 0; world.parkDue = 0; const here = level(world), e = world.eye; if (e) e.getWorldDirection(F); let any = false;
   for (const c of world.cars) {
-    const gone = c.u > (c.home ? stay : work); if (gone === !!c.gone) { c.due = undefined; continue; } const a = c.x - x, b = c.z - z, r = Math.hypot(a, b);
+    if (c.busy) continue; const gone = !here(c); if (gone === !!c.gone) { c.due = undefined; continue; } const a = c.x - x, b = c.z - z, r = Math.hypot(a, b);
     if ((!gone && r < 3.5) || (!now && r < 140 && (r < 8 || !e || (a * F.x + b * F.z) / r > .35 * Math.hypot(F.x, F.z)) && lapse(h, c.due ??= h) < .5)) { world.parkDue++; continue; }
     c.gone = gone; c.due = undefined; any = true;
   }

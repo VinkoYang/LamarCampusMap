@@ -60,8 +60,23 @@ def main(core):
         c = (v[0], v[1]) if k == 'round' else ((v[0] + v[2]) / 2, (v[1] + v[3]) / 2); m = (np.hypot(T[:, 0] - c[0], T[:, 1] - c[1]) < (v[2] if k == 'round' else 5)); g = base(*c, 9); h = T[m, 2] - g; h = h[(h > 2.2) & (h < 5.4)]
         if len(h) < 8: print('no shelter', v); continue
         sh.append({'k': k, 'v': v, 'z': round(g + float(np.median(h)), 2)}); print('shelter', v, round(float(np.median(h)), 2))
-    out = [w for w in out if w['a'] != [-18.0, 203.91]]      # gone since the survey: the round Mary Gray Plaza is open to the sky
+    out = today(out)
     (ROOT / 'data/walk/covered.json').write_text(json.dumps({'walks': out, 'shelters': sh}, separators=(',', ':')), encoding='utf-8')
+
+
+def today(walks):
+    """What the photos of December 2026 show and the older survey does not."""
+    out = [w for w in walks if w['a'] != [-18.0, 203.91]                       # the round Mary Gray Plaza is open to the sky
+           and w['n'] != 'Library to Wimberly'                                 # taken down with the renovation (photos 051, 052)
+           and w['a'] != [-38.0, 150.23]]                                      # so is the short arm south of the library (photo 049)
+    J = [6.5, 368.7]                                                           # photo 020 stands where the two walks meet, under one roof
+    for w in out:
+        if w['a'] == [-27.01, 408.99]: w['b'] = J
+        if w['a'] == [10.25, 371.69]: w['a'] = J
+    if not any(w['b'] == [-27.01, 408.99] for w in out):
+        i = next(i for i, w in enumerate(out) if w['b'] == [-33.99, 416.01])
+        out.insert(i + 1, {'n': 'East of Setzer', 'a': [-33.99, 416.01], 'b': [-27.01, 408.99], 'w': 3.07, 'z': 10.14})
+    return out
 
 
 main(sys.argv[1])

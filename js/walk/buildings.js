@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { lookOf, landmarks } from './looks.js';
 import { buildCovered, entrances, openPad } from './covered.js';
-import { RINGS } from './halls.js';
+import { RINGS } from './halls.js'; import { SETZER } from './covered.js'; import { WEST, setzerRing, westWalls } from './west.js'; import { SOUTH, southWalls } from './south.js';
 import { peek, PEEK_GLSL } from './inside.js'; import { gladys, inTown } from './gladys.js'; import { inPlant } from './plant.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
@@ -34,7 +34,7 @@ export function buildBuildings(world) {
     const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len, at = (u, n) => [A[0] + ux * u + uy * n, A[1] + uy * u - ux * n];
     return { len, at, box: (u0, u1, n0, n1) => [...at(u0, n1), ...at(u1, n1), ...at(u1, n0), ...at(u0, n0)] };
   };
-  const K = { posts: world.posts = [], poly3: (P, c) => tri(P.map(([x, y, z]) => [x, z, -y]), rgb(c)), prism, wall, lid, face, tri, ground: (x, y) => world.height(x, -y),
+  const K = { world, rgb, posts: world.posts = [], poly3: (P, c) => tri(P.map(([x, y, z]) => [x, z, -y]), rgb(c)), prism, wall, lid, face, tri, ground: (x, y) => world.height(x, -y),
     box: (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1],
     poly: (x, y, r, n) => { const o = []; for (let i = 0; i < n; i++) o.push(x + r * Math.cos(i / n * 6.28318), y + r * Math.sin(i / n * 6.28318)); return o; },
     cone: (x, y, r, z, h, c) => { const P = K.poly(x, y, r, 8); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; tri([[P[2 * i], z, -P[2 * i + 1]], [P[2 * j], z, -P[2 * j + 1]], [x, z + h, -y]], rgb(c)); } },
@@ -47,7 +47,9 @@ export function buildBuildings(world) {
     const use = !b.id ? 3 : /hall-cardinal|president/.test(b.id) ? 1 : /library|recreational|police|setzer|dining/.test(b.id) ? 2 : 0;
     b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = inTown(b) ? { custom: 1, wall: '#8d7a62', cap: '#6a5a4b' } : inPlant(b) ? { custom: 1, wall: '#c9cbc8', cap: '#d9dad6' } : lookOf(b, seed); if (b.id) by[b.id] = b;
     if (b.id === 'lucas-engineering') for (let k = 0; k < b.ring.length; k += 2) { if (b.ring[k] < 43) b.ring[k] = 45.3; else if (Math.abs(b.ring[k] - 101.6) < 1) b.ring[k] = 103.4; else if (Math.abs(b.ring[k] - 74) < .8) b.ring[k] = 74.4; }   // the outline includes the open walkways on the west side of the wings
-    if (RINGS[b.id]) b.ring = [...RINGS[b.id]];
+    if (RINGS[b.id]) b.ring = [...RINGS[b.id]]; const over = WEST[b.id] || SOUTH[b.id]; if (over) { b.ring = [...over]; delete b.roof; delete b.rm; }
+    if (b.id === 'barnes-noble-at-lamar-university') b.ring = [...SETZER.D, ...SETZER.C, ...SETZER.A, ...b.ring.slice(6)];      // the pavilion is narrower than the survey's outline (photo 022)
+    if (b.id === 'setzer-student-center') b.ring.splice(0, 8, -6.4, 378.9, -16.3, 361.5, -28.2, 367.5, -30.5, 363.1), setzerRing(b);      // and a court lies between it and the bookstore
     if (b.id === 'wayne-a-reaud-building') for (let k = 0; k < b.ring.length; k += 2) if (b.ring[k + 1] < -490) b.ring[k + 1] = -487;      // the outline includes the open terrace under the portico
     b.ring = orient(b.ring, true);
     if (L.hole) b.holes = [K.poly(...L.hole, 28)];
@@ -57,16 +59,16 @@ export function buildBuildings(world) {
     b.box = [x0, y0, x1, y1]; b.top = Math.max(b.h, ...(b.up || []).map(u => u[0]), b.roof ? b.roof[1] : 0);
     if (L.custom) return;
     const f = v => Math.pow(v / 255, 2.2) * .5, rc = [f(b.rc[0]), f(b.rc[1]), f(b.rc[2])], g = b.g - .6, Y = b.g + b.h, para = b.roof || b.open ? 0 : .5;
-    if (b.open) wall(b.ring, Y - .5, Y, b.g, { ...L, wall: '#dedbd2', type: 3, smooth: 1, edges: null }, seed, { open: 1 }); else { wall(b.ring, g, Y + para, b.g, L, seed); for (const h of b.holes) wall(h, g, Y + para, b.g, { ...L, edges: null }, seed); }
+    if (b.open) wall(b.ring, Y - .5, Y, b.g, { ...L, wall: '#dedbd2', type: 3, smooth: 1, edges: null }, seed, { open: 1 }); else { wall(b.low || b.ring, g, Y + para, b.g, L, seed); for (const h of b.holes) wall(h, g, Y + para, b.g, { ...L, edges: null }, seed); }
     if (b.rm) {
       const k = R.p.length / 3, [P, T] = b.rm, n = new Float32Array(P.length);
       for (let t = 0; t < T.length; t += 3) { const [a, q, c] = [T[t] * 3, T[t + 1] * 3, T[t + 2] * 3], ux = P[q] - P[a], uy = P[q + 1] - P[a + 1], uz = P[q + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; } for (const w of [a, q, c]) { n[w] += nx; n[w + 1] += ny; n[w + 2] += nz; } }
       for (let q = 0; q < P.length; q += 3) { const l = Math.hypot(n[q], n[q + 1], n[q + 2]) || 1; R.p.push(P[q], b.g + P[q + 2], -P[q + 1]); R.n.push(n[q] / l, n[q + 2] / l, -n[q + 1] / l); R.c.push(...rc); }
       for (const t of T) R.i.push(k + t);
-    } else lid(b.ring, b.holes, Y, rc);
+    } else lid(b.low || b.ring, b.holes, Y, rc);
     if (b.id && !b.open) {                                         // roof edge: a slab that throws a line of shade
-      const e = L.eave || (b.rm ? .55 : .32), h = b.rm ? .22 : .42, o = grow(b.ring, e), y = b.rm ? Y - .18 : Y + .12, c = { wall: L.cap, type: 3, smooth: 1 };
-      if (o) { wall(o, y, y + h, y, c, seed); ringLid(o, b.ring, y + h, 1); ringLid(o, b.ring, y, 0); }
+      const e = L.eave || (b.rm ? .55 : .32), h = b.rm ? .22 : .42, o = grow(b.low || b.ring, e), y = b.rm ? Y - .18 : Y + .12, c = { wall: L.cap, type: 3, smooth: 1 };
+      if (o) { wall(o, y, y + h, y, c, seed); ringLid(o, b.low || b.ring, y + h, 1); ringLid(o, b.low || b.ring, y, 0); }
       function ringLid(A, B, z, up) { const cc = rgb(L.cap); for (let i = 0; i < A.length; i += 2) { const j = (i + 2) % A.length, q = [[A[i], z, -A[i + 1]], [A[j], z, -A[j + 1]], [B[j], z, -B[j + 1]], [B[i], z, -B[i + 1]]]; tri(up ? q : q.reverse(), cc); } }
     }
     for (const u of b.up || []) {
@@ -74,7 +76,7 @@ export function buildBuildings(world) {
       wall(r, b.g + low, b.g + h + .4, b.g, S, seed); for (const q of holes) wall(orient(q, false), b.g + low, b.g + h + .4, b.g, S, seed); lid(r, holes, b.g + h, rc);
     }
   });
-  landmarks(K, by); gladys(K, world.b); world.town = K.town; entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
+  landmarks(K, by); westWalls(K, by); southWalls(K, by); gladys(K, world.b); world.town = K.town; entrances(K, world, by); K.later = () => { if (world.covered) buildCovered(K, world, world.covered); };
   world.hash(); K.later();
   // columns, porches and side walls stop you as the buildings do. Left out: what hangs overhead, steps and slabs, and what lies inside a building
   for (const [r, y0, y1] of parts) for (let i = 0; i < r.length; i += 2) {
@@ -132,7 +134,7 @@ function wallMaterial(world) {
       } else base *= .94 + .10 * hn(vec2(x * .8, y * .7) + vS.x * 40.);
       base *= 1. - .22 * smoothstep(1.2, 0., y) * hn(vec2(x * 1.4, y * 2.));          // splash and damp at the foot
       float bay = vK.y, st = vK.w; vec2 id = vec2(0); float cell = 0.; vec3 frame = trim; float fr = 0.; float e = px * .7;
-      float n = max(1., floor((len - .8) / bay)), bw = (len - .8) / n, u = (x - .4) / bw, f = fract(u); id.x = floor(u); float on = step(.4, x) * step(x, len - .4);
+      float n = max(1., floor((len - .8) / bay)), bw = max(len - .8, .1) / n, u = (x - .4) / bw, f = fract(u); id.x = floor(u); float on = step(.4, x) * step(x, len - .4);
       if (len > 900.) { bw = bay; u = x / bw; f = fract(u); id.x = floor(u); on = 1.; }
       float fl = max(1., floor((H + .4) / st)), sh = H / fl, v = y / sh, g = fract(v); id.y = floor(v); float cx = abs(f - .5) * bw;
       if (ty == 0) { float w = vK.z * bw, a = sh * .26, b = sh * .78, yy = g * sh; if (len < 2.5) on = 0.; cell = smoothstep(w + e, w - e, cx) * bandx(yy, a, b, e) * on; fr = max(smoothstep(w - .09 - e, w - .09 + e, cx), 1. - bandx(yy, a + .07, b - .07, e)); fr = max(fr, max(smoothstep(.045 + e, .045 - e, cx), smoothstep(.04 + e, .04 - e, abs(yy - (a + b) * .5))));
