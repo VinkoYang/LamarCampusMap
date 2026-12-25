@@ -73,6 +73,17 @@ export class Trees {
     this.R = low ? [13, 62, 480] : [42, 150, 1600];
   }
   forkY(i) { return this.kit.kinds[this.v[i]].fork * this.w.trees[5 * i + 3]; }
+  // Where the thick wood of a model is, in cells of about 20 cm: the forks of an oak begin at head height and reach out over the lawn. Twigs are left out
+  thick(v) {
+    const K = this.kit.kinds[v]; if (K.cells) return K.cells; const S = K.cells = new Set(), P = K.wood[0].attributes.position, I = K.wood[0].index.array, a = [0, 0, 0], q = j => [P.getX(j) * 8, P.getY(j) * 14, P.getZ(j) * 8], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    for (let i = 0; i < I.length; i += 3) { const A = q(I[i]), B = q(I[i + 1]), C = q(I[i + 2]), l = [far(A, B), far(B, C), far(C, A)]; if (Math.min(...l) < .075) continue; const n = Math.ceil(Math.max(...l) / .12); for (let s = 0; s <= n; s++) for (let t = 0; t <= n - s; t++) { for (let k = 0; k < 3; k++) a[k] = Math.floor((A[k] + (B[k] - A[k]) * s / n + (C[k] - A[k]) * t / n) / .2) + 128; S.add(a[0] << 16 | a[1] << 8 | a[2]); } }
+    return S;
+  }
+  // the trees whose limbs may reach a place, and whether a point lies in one of them
+  about(x, z, r) { const t = this.w.trees, L = []; for (let i = 0; i < this.w.nt; i++) if (t[5 * i + 3] && Math.abs(t[5 * i] - x) < r && Math.abs(t[5 * i + 2] - z) < r) { const a = (i * .754877) % 1 * 6.283; L.push([t[5 * i], t[5 * i + 1] - .06, t[5 * i + 2], 40 / this.sx[i], 70 / t[5 * i + 3], Math.cos(a), Math.sin(a), this.thick(this.v[i])]); } return L; }
+  inWood(L, x, y, z) { for (const [a, b, c, sx, sy, C, S, K] of L) { const X = x - a, Z = z - c, i = Math.floor((X * C - Z * S) * sx) + 128, j = Math.floor((y - b) * sy) + 128, k = Math.floor((X * S + Z * C) * sx) + 128; if (i >= 0 && i < 256 && j >= 0 && j < 256 && k >= 0 && k < 256 && K.has(i << 16 | j << 8 | k)) return true; } return false; }
+  // a limb hangs low enough here to be in the way of a ball
+  low(x, z) { const L = this.about(x, z, 10), g = this.w.stand(x, z); for (let y = .4; L.length && y < 3.2; y += .2) if (this.inWood(L, x, g + y, z)) return true; return false; }
   // how thick trunk i is at this height above the ground
   trunkR(i, up) { const q = Math.min(1, up / Math.max(.5, this.forkY(i))); return this.kit.kinds[this.v[i]].r * this.sx[i] * (1 - .16 * q + .62 * Math.exp(-q * 7.5)); }
   place(x, z) {

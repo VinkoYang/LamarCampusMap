@@ -52,10 +52,18 @@ export class Orbs {
   name(o) { return this.zh() ? o.name_zh : o.caption; }
 
   // ── pictures ──
-  async fetch(o, small) {
-    const r = await fetch(this.base + (small ? 'ball/' : '') + o.file); if (!r.ok) throw new Error(`${o.file}: ${r.status}`);
-    const q = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }, max = Math.min(this.R.capabilities.maxTextureSize, this.low || this.touch ? 2048 : 4096); if (!small && max < 4096) Object.assign(q, { resizeWidth: max, resizeHeight: max / 2, resizeQuality: 'high' });
-    const b = await createImageBitmap(await r.blob(), q), t = new THREE.Texture(b); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; b.close(); }; this.R.initTexture(t); return t;
+  async fetch(o, small, signal) {       // small: the ball; signal: the 8000 x 4000 picture, which can be called off
+    const r = await fetch(this.base + (signal ? `hd/${o.file.replace(/jpg$/, 'webp')}` : (small ? 'ball/' : '') + o.file), { signal }); if (!r.ok) throw new Error(`${o.file}: ${r.status}`);
+    const q = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }, max = Math.min(this.R.capabilities.maxTextureSize, this.low ? 2048 : 4096); if (!small && !signal && max < 4096) Object.assign(q, { resizeWidth: max, resizeHeight: max / 2, resizeQuality: 'high' });
+    const b = await createImageBitmap(await r.blob(), q); if (signal?.aborted) { b.close(); throw new Error('left'); } const t = new THREE.Texture(b); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; if (signal) return this.strips(t, b, signal); t.onUpdate = () => { t.onUpdate = null; b.close(); }; this.R.initTexture(t); return t;
+  }
+  // the big picture goes to the graphics card a strip per frame: in one go the view would stand still for a fifth of a second
+  async strips(from, b, signal) {
+    const w = b.width, h = b.height, n = 16, H = h / n, t = new THREE.DataTexture(null, w, h); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    try {
+      this.R.initTexture(t); for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); if (signal.aborted) throw new Error('left'); t.generateMipmaps = i === n - 1; this.R.copyTextureToTexture(from, t, new THREE.Box2(new THREE.Vector2(0, i * H), new THREE.Vector2(w, (i + 1) * H)), new THREE.Vector2(0, i * H)); }
+    } catch (e) { t.dispose(); throw e; } finally { b.close(); }
+    return t;
   }
   little(o) {
     return o.wait ||= o.small ? Promise.resolve(o.small) : this.fetch(o, true).then(t => { o.small = t; if (o.m) o.m.material.uniforms.tex.value = t; return t; }).finally(() => { o.wait = null; });
@@ -65,6 +73,14 @@ export class Orbs {
     if (o.big) { this.full = [...this.full.filter(q => q !== o), o]; return Promise.resolve(o.big); }
     return o.wants ||= this.fetch(o, false).then(t => { o.big = t; this.full.push(o); while (this.full.length > 2) { const q = this.full.find(q => q !== this.on && q !== o); if (!q) break; this.full.splice(this.full.indexOf(q), 1); q.big.dispose(); q.big = null; } return t; }).finally(() => { o.wants = null; });
   }
+  // on a computer the 8000 x 4000 picture takes its place while you look; only the photo you are in has one (170 MB on the graphics card)
+  sharp(o) {
+    this.blunt(); if (this.low || this.touch || this.R.capabilities.maxTextureSize < 8000 || navigator.deviceMemory < 8 || navigator.connection?.saveData) return;
+    const c = this.calling = new AbortController();
+    this.fetch(o, false, c.signal).then(t => { if (this.calling !== c) { t.dispose(); return; } this.hd = t; this.show(o, t); }).catch(() => { /* the 4096 photo stays */ });
+  }
+  // back to the 4096 photo; the big one goes
+  blunt() { this.calling?.abort(); this.calling = null; const t = this.hd; if (!t) return; this.hd = null; const U = this.dome.material.uniforms; if (U.tex.value === t && this.on) this.show(this.on, this.on.big || this.on.small); t.dispose(); }
   free(o) { if (!o.small || o === this.on) return; if (o.m) { o.m.material.uniforms.tex.value = null; o.m.material.uniforms.has.value = 0; } o.small.dispose(); o.small = null; }
   stock(P) {                            // small pictures by distance, the full one of the nearest ball
     let near = null, D = BIG; for (const o of this.all) {
@@ -91,8 +107,8 @@ export class Orbs {
     if (this.on && !more.jump) return; if (this.asked) return; this.asked = o; const from = { x: this.st.p.x, z: this.st.p.z }; let t;
     try { t = o.big || o.small || await this.little(o); } catch { this.asked = null; o.armed = false; this.toast(this.t(this.zh() ? '照片没有下载下来，请检查网络' : 'The photo did not load. Check the connection')); return; }
     this.asked = null; if (!more.now && !more.jump && Math.hypot(this.st.p.x - from.x, this.st.p.z - from.z) > 4) return;      // walked on while it was loading
-    const first = !this.on; if (this.on) this.on.armed = false; this.on = o; this.show(o, t); this.msg(''); if (!o.big) this.msg(this.zh() ? '正在载入清晰的照片…' : 'Loading the full photo…');
-    this.large(o).then(b => { if (this.on === o) { this.show(o, b); this.msg(''); } }).catch(() => { if (this.on === o) this.msg(this.zh() ? '清晰的照片没有下载下来，先看小图' : 'The full photo did not load. This is the small one'); });
+    const first = !this.on; this.blunt(); if (this.on) this.on.armed = false; this.on = o; this.show(o, t); this.msg(''); if (!o.big) this.msg(this.zh() ? '正在载入清晰的照片…' : 'Loading the full photo…');
+    this.large(o).then(b => { if (this.on === o && this.dir >= 0) { this.show(o, b); this.msg(''); this.sharp(o); } }).catch(() => { if (this.on === o) this.msg(this.zh() ? '清晰的照片没有下载下来，先看小图' : 'The full photo did not load. This is the small one'); });
     if (first) { this.stop(); this.hash = location.hash; this.fov = this.cam.fov; this.k = more.now ? 1 : 0; this.dir = 1; this.hud(true); this.sound.play.catch?.(); if (document.pointerLockElement) document.exitPointerLock(); this.root.hidden = false; this.pts.clear(); this.root.focus({ preventScroll: true }); }
     history.replaceState(null, '', `#pano=${o.id}`); this.sig = '';
     const d = new Date(`${o.taken}T12:00:00`), q = s => this.root.querySelector(s); q('b').textContent = this.name(o); q('span').textContent = this.zh() ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日拍摄` : `Photo taken ${d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`;
@@ -101,13 +117,13 @@ export class Orbs {
   show(o, t) { const U = this.dome.material.uniforms; U.tex.value = t; U.h0.value = o.h; this.sig = ''; }
   // out in the direction you look; if something stands there, to the side of it
   exit() {
-    const o = this.on; if (!o || this.dir < 0) return; this.still(); this.compare(false); const y = o.at.y, W = this.W, st = this.st; let to = [o.X, o.Z]; o.armed = false; o.ghost = .06; for (const q of o.kin) q.armed = false;
+    const o = this.on; if (!o || this.dir < 0) return; this.calling?.abort(); this.still(); this.compare(false); const y = o.at.y, W = this.W, st = this.st; let to = [o.X, o.Z]; o.armed = false; o.ghost = .06; for (const q of o.kin) q.armed = false;
     find: for (const r of [1.5, 1.2, 2, 2.6]) for (const a of [0, .4, -.4, .8, -.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]) { const A = st.yaw + a, x = o.X - Math.sin(A) * r, z = o.Z - Math.cos(A) * r; if ([.35, .7, 1].every(k => { const X = o.X + (x - o.X) * k, Z = o.Z + (z - o.Z) * k; return !W.blocked(X, Z, y) && Math.abs(W.floor(X, Z, y) - y) < .7; })) { to = [x, z]; break find; } }
     st.p.set(to[0], W.floor(to[0], to[1], y), to[1]); this.place(st.p); this.dir = -1; this.k = Math.min(1, this.k); this.root.hidden = true; this.hud(false); this.sound.play.door?.(); history.replaceState(null, '', this.hash && !/pano=/.test(this.hash) ? this.hash : location.pathname + location.search);
   }
   // Returns true while only the photo is on the screen: the campus rests.
   frame(dt) {
-    if (!this.on) return false; const T = this.calm() ? .25 : .6; this.k = clamp(this.k + this.dir * dt / T, 0, 1); if (this.dir < 0 && this.k === 0) { this.on = null; this.dir = 0; return false; }
+    if (!this.on) return false; const T = this.calm() ? .25 : .6; this.k = clamp(this.k + this.dir * dt / T, 0, 1); if (this.dir < 0 && this.k === 0) { this.blunt(); this.on = null; this.dir = 0; return false; }
     if (this.k < 1 || this.side || this.dir < 0) return false; this.aim(); const s = [innerWidth, innerHeight, this.R.domElement.width, this.fov, ...this.cam.quaternion.toArray()].join(); if (s === this.sig) return true; this.sig = s; this.dome.material.uniforms.op.value = 1; this.R.render(this.stage, this.cam); this.point(); return true;
   }
   aim() { const c = this.cam, st = this.st; if (this.gyro?.q) { c.quaternion.copy(this.gyro.q); st.yaw = c.rotation.y; st.pitch = clamp(c.rotation.x, -1.45, 1.35); } else c.rotation.set(st.pitch, st.yaw, 0); if (Math.abs(c.fov - this.fov) > .01) { c.fov = this.fov; c.updateProjectionMatrix(); } c.updateMatrixWorld(); }

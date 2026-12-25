@@ -7,5 +7,6 @@ const P = {
   search: 'M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM21 21l-4.3-4.3', pin: 'M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0zM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', down: 'M6 9l6 6 6-6', check: 'M20 6 9 17l-5-5', up: 'M12 19V5M6 11l6-6 6 6',
   sunset: 'M12 9V2M5 10 3.6 8.6M19 10l1.4-1.4M2 18h20M16 18a4 4 0 0 0-8 0M5 22h14', help: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4M12 17h.01', person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM5 21a7 7 0 0 1 14 0', gauge: 'M12 14l4-4M3.4 19a10 10 0 1 1 17.2 0',
 };
+P.route = 'M8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM20 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16';
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 for (const e of document.querySelectorAll('[data-ic]')) e.insertAdjacentHTML('afterbegin', icon(e.dataset.ic));
