@@ -1,11 +1,11 @@
 // Trees: six grown models in three levels of detail. Where they stand, how tall and how wide comes from lidar; species are not surveyed.
 // Twigs: pictures of Poly Haven models (CC0). Models: tools/build_trees.py.
 import * as THREE from 'three';
-import { lakeDist } from './world.js';
+import { lakeDist } from './world.js'; import { file, texture } from './load.js';
 import { SEASON_GLSL } from './nature.js';
 
 export async function loadTrees(base) {
-  const [m, b, map] = await Promise.all([fetch(base + 'trees_mesh.json').then(r => r.json()), fetch(base + 'trees_mesh.bin').then(r => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(base + 'sprays.webp')]);
+  const [m, b, map] = await Promise.all([file(base + 'trees_mesh.json', 'json'), file(base + 'trees_mesh.bin', 'arrayBuffer'), texture(new THREE.TextureLoader(), base + 'sprays.webp')]);
   map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const out = { map, kinds: [] };
   const at = (g, k, T, off, n, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(new T(b, off, n * s), s, norm)), pos = (g, off, n) => { const I = new Int16Array(b, off, n * 3), p = new Float32Array(n * 3); for (let i = 0; i < p.length; i++) p[i] = I[i] / 8000; g.setAttribute('position', new THREE.BufferAttribute(p, 3)); };
   for (const name in m) {

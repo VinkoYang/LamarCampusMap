@@ -15,7 +15,7 @@ import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from '.
 import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
 import { ridden } from './bikes.js';
-import { loadTrees } from './trees.js';
+import { loadTrees } from './trees.js'; import { file } from './load.js';
 import { Bridges } from './bridges.js';
 import { Fields } from './fields.js'; import { Plant } from './plant.js';
 import { Campus } from './campus.js';
@@ -53,9 +53,9 @@ const EYE = 1.66, QUAD = [30, -318];
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
 let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 14 * 100)}%`; return v; });
-const get = (u, k) => step(fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r[k](); }));
+const get = (u, k) => step(file(u, k));
 async function photo(u, srgb, max) {
-  const b = await (await fetch(u)).blob();
+  const b = await file(u, 'blob');
   // three does not flip ImageBitmaps, so flip here
   const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' });
   const x = new THREE.Texture(await createImageBitmap(b, o)); x.flipY = false; if (srgb) x.colorSpace = THREE.SRGBColorSpace;
@@ -71,7 +71,7 @@ async function boot() {
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
   const [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs, vh, vb, wood] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
-    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), fetch('data/directory.json').then(r => r.json()).catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]);
+    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]);
   content = c.buildings; graph = new WalkGraph(g); streets = sh;
   warm.use(R); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
   W = new World(data, { low }); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); W.buildTrees(trees, wood); scene.add(W.group);
@@ -689,5 +689,5 @@ if (Q.has('see')) import('./showme.js').then(m => m.showme({ st, get W() { retur
 if (Q.has('debug')) window.dbg = { st, get crossings() { return crossings; }, get shelters() { return shelters; }, get active() { return active; }, get doings() { return doings; }, goIn, goOut, get lighter() { return lighter; }, get tracks() { return tracks; }, get rooms() { return rooms; }, get gladys() { return gladysTown; }, get game() { return game; }, get hear() { return ears; }, get talk() { return talk; }, scene: goScene, sound, get planes() { return planes; }, get bridges() { return bridges; }, get fields() { return fields; }, get campus() { return campus; }, blips, get streets() { return streets; }, get places() { return places; }, get panel() { return panel; }, slide, free, blocked: no, land, card, startRoute, endRoute, get tip() { return tip; }, get W() { return W; }, get sky() { return sky; }, get R() { return R; }, get me() { return me; }, get crowd() { return crowd; }, get props() { return props; }, get nature() { return nature; }, get life() { return life; }, get fixtures() { return fixtures; }, get traffic() { return traffic; }, get post() { return post; }, get fr() { return fr; }, get act() { return act; }, get cam() { return cam; }, goTo, setTime, season, frame, frisbee, showMap, menu, move, photoMode, doMove, choose, run(s, d = .033) { let x = last * 1000; st.test = true; for (let i = 0; i < s / d; i++) frame(x += d * 1000); st.test = false; }, see(...v) { dbgV = v.length ? v : null; for (let i = 0; i < 3; i++) frame(last * 1000 + 16); return R.info.render.triangles; } };
 boot().catch(e => {
   console.error(e); if (/WebGL/i.test(e.message)) { window.can3d = false; import('./still.js'); return; }
-  $('load-text').innerHTML = 'The campus did not load. Check the connection and reload. <a href="index.html" style="color:var(--red)">Open the 2D map</a>';
+  window.lost();
 });

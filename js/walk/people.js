@@ -2,13 +2,13 @@
 import { gestured } from './moves.js';
 import * as THREE from 'three';
 import { stair, climb } from './feet.js';
-import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
+import { file, texture } from './load.js'; import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
 let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null;
 
 export async function loadPeople(url, world) {
-  base = url; meta = await (await fetch(url + 'people.json')).json(); const buf = await (await fetch(url + 'anim.bin')).arrayBuffer();
+  base = url; let buf; [meta, buf] = await Promise.all([file(url + 'people.json', 'json'), file(url + 'anim.bin', 'arrayBuffer')]);
   parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
   mats = world; return roster();
@@ -20,8 +20,8 @@ export const outdoors = (n = 99) => { const L = [...roster(), ...STUDENTS.filter
 export const ahead = id => asset(id).then(() => {}, () => {});
 function asset(id) {
   if (!assets.has(id)) assets.set(id, (async () => {
-    const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => L.loadAsync(`${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
-    const [b, body, head, op] = await Promise.all([fetch(`${base}${id}.bin`).then(r => r.arrayBuffer()), tex('body'), tex('head'), tex('opacity')]);
+    const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => texture(L, `${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+    const [b, body, head, op] = await Promise.all([file(`${base}${id}.bin`, 'arrayBuffer'), tex('body'), tex('head'), tex('opacity')]);
     const n = m.n, ps = new Int16Array(b, 0, 4 * n), P = new Float32Array(3 * n); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[3 * i + k] = ps[4 * i + k] / 32767 * m.s + m.lo[k];
     let o = 8 * n; const g = new THREE.BufferGeometry(), at = (name, T, c, norm) => { const a = new T(b, o, c * n); o += a.byteLength; g.setAttribute(name, new THREE.BufferAttribute(a, c, norm)); };
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); at('normal4', Int8Array, 4, true); at('uv', Uint16Array, 2, true); at('skinIndex', Uint8Array, 4, false); at('skinWeight', Uint8Array, 4, true);
@@ -34,7 +34,7 @@ function asset(id) {
       const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
     const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id.includes('Female') ? 'f' : 'm' };
     await feed([body, head, op]); study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
-  })());
+  })().catch(e => { assets.delete(id); throw e; }));      // may be asked for again later
   return assets.get(id);
 }
 
