@@ -15,7 +15,7 @@ export class Game {
     const W = this.W; this.spot = Object.fromEntries(SPOTS.map(([id, name, x, y, r, text]) => [id, { id, name, x, z: -y, r, text }]));
     // where a step happens: the door of a building, or a spot
     this.door = id => { if (id[0] === '@') { const s = this.scene1(id.slice(1)); return s && { x: s.x, z: s.z }; } const s = this.spot[id]; if (s) return { x: s.x, z: s.z }; const p = this.places.get(id); if (!p) return null; const a = p.access[0]; if (a) { const [x, z] = W.toXZ([a[1], a[2]]); return { x, z }; } return { x: p.b.c[0], z: -p.b.c[1] }; };
-    this.clear = (x, z, r0 = 0) => { for (let r = r0; r < 40; r += .8) for (let k = 0; k < 12; k++) { const a = k * .5236 + r, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!W.blocked(X, Z, undefined, .7) && !W.roadAt(X, Z) && !W.at(X, Z, .9) && W.height(X, Z) > 2) return { x: X, z: Z }; } return { x, z }; };
+    this.clear = (x, z, r0 = 0, ok) => { for (let r = r0; r < 40; r += .8) for (let k = 0; k < 12; k++) { const a = k * .5236 + r, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!W.blocked(X, Z, undefined, .7) && !W.roadAt(X, Z) && !W.at(X, Z, .9) && W.height(X, Z) > 2 && (!ok || ok(X, Z))) return { x: X, z: Z }; } return { x, z }; };
     // marker over the goal: a tall soft ring of light
     const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); this.mark = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(YEL) }, t: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform vec3 c; uniform float t; void main(){ float a = pow(1. - u.y, 1.6) * .62 + .10 * smoothstep(.04, .0, abs(fract(u.y * 1.0 - t * .35) - .5)); gl_FragColor = vec4(c, a); }' })); this.mark.visible = false; this.scene.add(this.mark);
     // birds
@@ -28,7 +28,9 @@ export class Game {
   keep() { localStorage.setItem(KEY, JSON.stringify(this.S)); }
   grade() { let g = GRADES[0]; for (const q of GRADES) if (this.S.pts >= q[0]) g = q; return g; }
   get step() { return this.job && this.job.q.steps[this.job.n]; }
-  target() { const s = this.step; if (!s) return null; if (s.near) { const d = this.rooms().doors.find(d => d.id === s.near); if (d) return d; } if (s.in) { const d = this.rooms().doors.find(d => d.id === s.in); if (d) return d; } if (s.doing) return this.job.doing || null; if (!s.at) return null; return this.job.at ||= (() => { const d = this.door(s.at); return s.npc ? this.clear(d.x, d.z, this.spot[s.at] ? 4 : 2.6) : d; })(); }
+  // a step that ends with the person who gave the job: that same person, on the same spot
+  host() { const J = this.job, t = this.step?.npc?.tag; return t && t[0] === J.q.tag[0] ? this.givers.find(g => g.q === J.q) : null; }
+  target() { const s = this.step; if (!s) return null; if (s.near) { const d = this.rooms().doors.find(d => d.id === s.near); if (d) return d; } if (s.in) { const d = this.rooms().doors.find(d => d.id === s.in); if (d) return d; } if (s.doing) return this.job.doing || null; if (!s.at) return null; return this.job.at ||= (() => { const d = this.door(s.at); return s.npc ? this.host() || this.clear(d.x, d.z, this.spot[s.at] ? 4 : 2.6, (x, z) => this.givers.every(g => Math.hypot(g.x - x, g.z - z) > 4)) : d; })(); }
   // what people do outdoors (scenes.js): the group of that kind nearest to a point, or the first one
   scene1(k, P) { const L = this.doings.S.filter(s => s.k === k && !s.bad), d = s => Math.hypot(s.x - P.x, s.z - P.z); return P ? L.sort((a, b) => d(a) - d(b))[0] : L[0]; }
   where(q) { return q.where ? tx(q.where) : this.spot[q.giver[0]] ? tx(this.spot[q.giver[0]].name) : this.places.get(q.giver[0])?.short || ''; }
@@ -40,7 +42,7 @@ export class Game {
   // ── jobs ──
   start(q) { this.drop(true); this.touring = -1; this.job = { q, n: -1 }; this.sound.play.job?.(); this.next(); }
   next() {
-    const J = this.job; if (J.p) { const p = J.p; J.p = null; p.p.do('wave', 1.6); setTimeout(() => p.p.dispose(), 9000); (this.old ||= []).push(p); setTimeout(() => this.old.shift(), 9000); }
+    const J = this.job; if (J.p) { const p = J.p, h = this.host(); J.p = null; p.p.do('wave', 1.6); if (h) { h.c?.p.dispose(); h.c = p; } else { setTimeout(() => p.p.dispose(), 9000); (this.old ||= []).push(p); setTimeout(() => this.old.shift(), 9000); } }
     const was = J.doing; J.n++; J.at = J.dry = J.doing = null; J.left = null; J.got = 0; const s = this.step; if (!s) return this.finish(); if (s.doing) { J.doing = was?.k === s.doing ? was : this.scene1(s.doing, was || this.st.p); this.gather(); } if (s.t) J.left = s.t; if (s.weather) this.sky.to(s.weather, 6);
     this.show(); if ((s.at || s.doing) && !s.hint && !s.bike) { const a = s.doing && this.target(); if (!a || Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) > 30) this.way(); else this.endRoute(); } else this.endRoute();
   }
@@ -94,13 +96,13 @@ export class Game {
         if (s.bike && !s.at) { if (this.st.mode === 'bike') return this.win(s); }
         else if (s.doing) { if (d < 70 && this.tick % 30 === 0) this.gather(); if (s.stay && J.doing?.on && d < 7) { J.stay = (J.stay || 0) + dt; const n = J.stay | 0; if (n !== J.got) { J.got = n; this.count(); if (n >= s.stay) { J.stay = 0; return this.win(s); } } } }
         else if (a && !s.npc && !s.in && !s.ev && d < (s.r || 5) && (!s.bike || this.st.mode === 'bike')) return this.win(s);
-        if (s.npc && d < 95 && !J.p && !J.load) { J.load = true; const n = J.n; this.person(J.q.id + n, a, s.npc.look).then(c => { J.load = false; if (this.job !== J || J.n !== n) return c.p.dispose(); J.p = c; }); }
+        if (s.npc && d < 95 && !J.p && !J.load) { J.load = true; const n = J.n; const h = this.host(); this.person(h ? J.q.id : J.q.id + n, a, h ? J.q.look : s.npc.look).then(c => { J.load = false; if (this.job !== J || J.n !== n) return c.p.dispose(); J.p = c; }); }
         if (a && d < 220 && !(s.hint && d > 26) && !(s.doing && d < 9)) { const r = s.npc || s.in ? .8 : s.ev === 'photo' ? 1.6 : Math.min(4, s.r || 2.4), m = this.mark, g = this.goal(); m.visible = true; m.position.set(g.x, this.W.stand(g.x, g.z) + 1.5, g.z); m.scale.set(r, 3, r); m.material.uniforms.t.value = t; }
       } }
     if (inside) return; if (this.later) { this.later = false; if (this.job) this.way(); }
     if (this.touring >= 0 && !this.arrived) { const id = TOUR[this.touring], d = this.door(id), b = this.places.get(id)?.b, m = Math.min(Math.hypot(d.x - P.x, d.z - P.z), b ? this.W.edge(b, P.x, P.z) : 99); if (m < (b ? 7 : 16) || (this.led && !this.st.route && m < 40)) this.tourAt(); }
     if (++this.tick % 20 === 0) {
-      for (const g of this.givers) { const d = Math.hypot(g.x - P.x, g.z - P.z), want = d < 70 && J?.q !== g.q; if (want && !g.c && !g.load) { g.load = true; this.person(g.q.id, g, g.q.look).then(c => { g.load = false; g.c = c; }); } else if (g.c && (!want || d > 95) && !g.c.talk) { g.c.p.dispose(); g.c = null; } }
+      for (const g of this.givers) { const d = Math.hypot(g.x - P.x, g.z - P.z), want = d < 70 && J?.q !== g.q; if (want && !g.c && !g.load) { g.load = true; this.person(g.q.id, g, g.q.look).then(c => { g.load = false; if (g.c) c.p.dispose(); else g.c = c; }); } else if (g.c && (!want || d > 95) && !g.c.talk) { g.c.p.dispose(); g.c = null; } }
       this.marks(P);
     }
     for (const b of this.birds) { if (!b.m.visible) continue; const d = Math.hypot(b.x - P.x, b.z - P.z); if (d > 120) continue; b.m.rotation.y = t * 1.2; if (d < 1.5 && this.playing()) { b.m.visible = false; this.S.birds.push(b.i); this.add(10); this.keep(); this.sound.play.bird?.(); const w = INTRO[b.id] || this.spot[b.id]?.text; this.banner(this.zh() ? `红雀 ${this.S.birds.length} / ${this.birds.length}` : `Cardinal ${this.S.birds.length} of ${this.birds.length}`, '+10', w && tx(w)); } }
