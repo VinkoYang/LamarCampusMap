@@ -170,7 +170,7 @@ function standNear(p) {              // a clear spot outside the door side, look
   return best || { x: tx + 60, z: tz, yaw: Math.PI / 2 };
 }
 // ── indoors ──
-function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = before(d); st.doorT = .7; const o = rooms.open(d, me.id); o.scene.add(me.root); { const e = o.exits?.find(e => e.n === d.n); st.p.set(...(e ? [e.start[0], 0, e.start[1]] : [o.start[0], 0, o.start[1]])); st.face = e ? e.face : Math.PI; st.yaw = st.face + Math.PI; } st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); game.event('enter', d.id); }
+function goIn(d) { closeCard(); endRoute(); closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.back = before(d); st.doorT = .7; const o = rooms.open(d, me.id); o.enter?.({ st, sound, toast, get me() { return me; } }); o.scene.add(me.root); { const e = o.exits?.find(e => e.n === d.n); st.p.set(...(e ? [e.start[0], 0, e.start[1]] : [o.start[0], 0, o.start[1]])); st.face = e ? e.face : Math.PI; st.yaw = st.face + Math.PI; } st.pitch = -.02; st.v = 0; st.air = false; me.pos.copy(st.p); me.yaw = st.face; tip = null; $('near').classList.remove('on'); $('names').innerHTML = ''; body.classList.add('indoors'); toast(o.title[zh() ? 1 : 0]); game.event('enter', d.id); }
 const before = d => ({ x: d.x, z: d.z, yaw: Math.atan2(d.hit.nx, d.hit.nz) }), wayOut = q => before(rooms.doors.find(d => d.id === rooms.now.id && d.n === q.n));
 function goOut() { if (!rooms?.now) return; wide(false); st.doorT = .7; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); rooms.close(); scene.add(me.root); body.classList.remove('indoors'); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
 function land(x, z, yaw) {             // any spot on the map
@@ -371,6 +371,7 @@ function look() {
   const on = p && !a && $('card').hidden && !talk && !st.photo; $('look').hidden = !on; if (on && $('look-name').textContent !== p.name) $('look-name').textContent = p.name; $('b-look').hidden = !(p && a);
 }
 function indoors(P) {
+  const own = rooms.now.play?.(P); if (own) return own;      // a building may have something of its own to do, like the court of the arena
   const o = rooms.now, c = o.nearest(P, 1.9), e = o.exit; if (Math.hypot(P.x - e[0], P.z - e[1]) < e[2] && P.y < 1) return ['Go outside', goOut]; if (c) return ['Talk', () => openTalk(c)];
   for (const q of o.exits || []) if (P.y < 1 && Math.hypot(P.x - q.x, P.z - q.z) < 1.7) return ['Go outside', () => { rooms.back = wayOut(q); goOut(); }];
   for (const q of o.acts || []) if (Math.abs(P.y - q.y) < 1 && Math.hypot(P.x - q.x, P.z - q.z) < q.r) return [q.say, () => { sound.play.door(); st.p.set(...q.to); st.face = q.face; st.yaw = q.face + Math.PI; st.v = 0; me.pos.copy(st.p); me.yaw = st.face; }];
