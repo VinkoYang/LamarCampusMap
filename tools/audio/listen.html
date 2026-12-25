@@ -26,6 +26,7 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 </script>
 <p>Old = what the site plays now (synthesized). New = the candidates; the outlined one is what the bank holds now. Every new sound plays through the same master volume (0.6) and limiter as the site, a little higher or lower each time as on the site.</p>
 <p id="status">Click anything to start the audio.</p>
+<p>Listening boost <input id="boost" type="range" min="0" max="30" step="1" value="20"> <b id="boost-v"></b> <small>(applies to old and new alike; the site itself plays at 0 dB)</small> <button id="tone">Test tone</button></p>
 
 <h2>Interface 界面音效</h2>
 <table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
@@ -38,6 +39,21 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 <script type="module">
 import * as OLD from './js/walk/sound.js?old';
 import * as NEW from './js/walk/sound.js?new';
+
+// Listening boost: every connection to a destination goes through one gain plus a safety clipper per context,
+// so old and new are raised by the same amount. Site sounds are mixed very quiet and are hard to hear on laptop speakers.
+// The safety stage is a waveshaper, linear below 0.7 and soft-clipped above; a compressor would add make-up gain and change relative levels.
+const CLIP = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, m = Math.abs(x); return Math.sign(x) * (m < .7 ? m : .7 + .3 * Math.tanh((m - .7) / .3)); });
+const boosts = [], dB = () => +document.getElementById('boost').value, conn = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (d, ...r) {
+  if (!(d instanceof AudioDestinationNode)) return conn.call(this, d, ...r);
+  const c = d.context; if (!c.__boost) { const g = c.createGain(), l = c.createWaveShaper(); g.gain.value = 10 ** (dB() / 20); l.curve = CLIP; conn.call(g, l); conn.call(l, d); c.__boost = g; boosts.push(g); }
+  return conn.call(this, c.__boost, ...r);
+};
+const showBoost = () => { document.getElementById('boost-v').textContent = `+${dB()} dB`; boosts.forEach(g => g.gain.value = 10 ** (dB() / 20)); };
+document.getElementById('boost').oninput = showBoost; showBoost();
+// Test tone: 1 kHz, 0.4 s, -20 dBFS, not boosted. If this is silent, the problem is the speaker or the browser, not the sounds.
+document.getElementById('tone').onclick = () => { const t = new (window.AudioContext || window.webkitAudioContext)(), o = t.createOscillator(), g = t.createGain(); o.frequency.value = 1000; g.gain.value = .1; o.connect(g); conn.call(g, t.destination); o.start(); o.stop(t.currentTime + .4); o.onended = () => t.close(); };
 
 const $ = id => document.getElementById(id), index = await fetch('tools/audio/cand/index.json', { cache: 'no-cache' }).then(r => r.json());
 const KINDS = [
