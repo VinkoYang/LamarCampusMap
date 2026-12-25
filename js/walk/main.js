@@ -5,7 +5,7 @@ import { World } from './world.js';
 import { Sky, centralOffset, sunTimes, known } from './weather.js';
 import { SkyPanel } from './skypanel.js';
 import { WalkGraph, joinLegs } from '../graph.js';
-import { mendWays, straighten, busyRoads } from './mendways.js';
+import { mendWays, straighten, busyRoads, newWalks } from './mendways.js';
 import { Tracks } from './tracks.js';
 import { Lighter, quickNoise } from './lighter.js';
 import { Lesson } from './lesson.js';
@@ -79,7 +79,7 @@ async function boot() {
     step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]), photos = await fetch('data/walk/panos.json').then(r => r.json()).then(d => d.panos).catch(() => []);
   content = c.buildings; graph = new WalkGraph(g); streets = sh;
   warm.use(R); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
-  W = new World(data, { low }); W.keep = photos.filter(p => !p.indoor && !p.of).map(p => [p.x, -p.y]); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); W.buildTrees(trees, wood); scene.add(W.group);
+  W = new World(data, { low }); W.keep = photos.filter(p => !p.indoor && !p.of).map(p => [p.x, -p.y]); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); newWalks(graph, W); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); W.buildTrees(trees, wood); scene.add(W.group);
   // the map's path node on the library plaza lies inside the new seat wall: walk round it
   { const [x, z] = [-13.2, -209.5], i = graph.coord.findIndex(q => { const [a, b] = W.toXZ(q); return Math.hypot(a + 14.4, b + 206.5) < .4; }); if (i >= 0) graph.coord[i] = W.toLngLat(x, z); }
   graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
