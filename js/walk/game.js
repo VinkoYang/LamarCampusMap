@@ -31,10 +31,12 @@ export class Game {
   start(q) { this.drop(true); this.touring = -1; this.job = { q, n: -1 }; this.sound.play.job?.(); this.next(); }
   next() {
     const J = this.job; if (J.p) { const p = J.p; J.p = null; p.p.do('wave', 1.6); setTimeout(() => p.p.dispose(), 9000); (this.old ||= []).push(p); setTimeout(() => this.old.shift(), 9000); }
-    J.n++; J.at = null; J.left = null; const s = this.step; if (!s) return this.finish(); if (s.t) J.left = s.t; if (s.weather) this.sky.to(s.weather, 6);
+    J.n++; J.at = J.dry = null; J.left = null; const s = this.step; if (!s) return this.finish(); if (s.t) J.left = s.t; if (s.weather) this.sky.to(s.weather, 6);
     this.show(); if (s.at && !s.hint && !s.bike) this.way(); else this.endRoute();
   }
-  way() { if (this.rooms().now) { this.later = true; return; } const a = this.target(); if (!a) return; const s = this.step, n = (this.spot[s.at]?.name && tx(this.spot[s.at].name)) || this.places.get(s.at)?.name || ''; if (Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) > 30) this.route(this.point(a.x, -a.z, n)); }
+  // where to go for it: the thing itself, or for the pond a spot on the shore
+  goal() { const a = this.target(), W = this.W; if (!a || !W.wet(a.x, a.z) || (this.rooms().now && !this.job.dry)) return a; return this.job.dry ||= (() => { const p = this.clear(a.x, a.z), l = Math.hypot(p.x - a.x, p.z - a.z) || 1, x = p.x + (p.x - a.x) / l * 1.6, z = p.z + (p.z - a.z) / l * 1.6; return W.blocked(x, z) ? p : { x, z }; })(); }
+  way() { if (this.rooms().now) { this.later = true; return; } const a = this.goal(); if (!a) return; const s = this.step, n = (this.spot[s.at]?.name && tx(this.spot[s.at].name)) || this.places.get(s.at)?.name || ''; if (Math.hypot(a.x - this.st.p.x, a.z - this.st.p.z) > 30) this.route(this.point(a.x, -a.z, n)); }
   finish() { const q = this.job.q, first = !this.S.done.includes(q.id); this.job = null; this.endRoute(); if (first) { this.S.done.push(q.id); this.add(q.pts); } this.keep(); this.sound.play.win?.(); this.banner(tx(q.name), first ? `+${q.pts}` : '', q.end ? tx(q.end) : ''); this.me().do('cheer'); this.show(); }
   fail(why) { const q = this.job.q; this.drop(true); this.banner(tx(q.name), this.zh() ? '没赶上' : 'Out of time', why); this.sound.play.lose?.(); }
   drop(quiet) { const J = this.job; if (!J) return; if (J.p) J.p.p.dispose(); if (J.q.steps.some(s => s.weather) && J.n >= 0 && this.sky.name !== 'clear') this.sky.to('clear', 6); this.job = null; this.endRoute(); this.show(); if (!quiet) this.toast(this.zh() ? '任务放下了，随时可以再接' : 'Job dropped. You can take it again'); }
@@ -72,7 +74,7 @@ export class Game {
         if (s.bike && !s.at) { if (this.st.mode === 'bike') return this.win(s); }
         else if (a && !s.npc && !s.in && !s.ev && d < (s.r || 5) && (!s.bike || this.st.mode === 'bike')) return this.win(s);
         if (s.npc && d < 95 && !J.p && !J.load) { J.load = true; const n = J.n; this.person(J.q.id + n, a, s.npc.look).then(c => { J.load = false; if (this.job !== J || J.n !== n) return c.p.dispose(); J.p = c; }); }
-        if (a && d < 220 && !(s.hint && d > 26)) { const r = s.npc || s.in ? .8 : s.ev === 'photo' ? 1.6 : Math.min(4, s.r || 2.4), m = this.mark; m.visible = true; m.position.set(a.x, this.W.stand(a.x, a.z) + 1.5, a.z); m.scale.set(r, 3, r); m.material.uniforms.t.value = t; }
+        if (a && d < 220 && !(s.hint && d > 26)) { const r = s.npc || s.in ? .8 : s.ev === 'photo' ? 1.6 : Math.min(4, s.r || 2.4), m = this.mark, g = this.goal(); m.visible = true; m.position.set(g.x, this.W.stand(g.x, g.z) + 1.5, g.z); m.scale.set(r, 3, r); m.material.uniforms.t.value = t; }
       } }
     if (inside) return; if (this.later) { this.later = false; if (this.job) this.way(); }
     if (this.touring >= 0 && !this.arrived) { const id = TOUR[this.touring], d = this.door(id), b = this.places.get(id)?.b, m = Math.min(Math.hypot(d.x - P.x, d.z - P.z), b ? this.W.edge(b, P.x, P.z) : 99); if (m < (b ? 7 : 16) || (this.led && !this.st.route && m < 40)) this.tourAt(); }
@@ -85,7 +87,7 @@ export class Game {
   }
   async person(key, a, look) { let h = 7; for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 997; const ids = this.ids.filter(i => i !== this.me().id), p = await Person.make(ids[h % ids.length], this.scene); p.dress(h, look?.wear); p.root.visible = false; await fresh(p, this.scene); p.root.visible = true; p.pos.set(a.x, this.W.stand(a.x, a.z), a.z); p.yaw = a.dx === undefined ? Math.random() * 6 : Math.atan2(a.x - a.dx, a.z - a.dz); if (look === 'read') { p.pose = p.last = 'read'; p.hold('book'); } else if (look) { p.idle = look.idle || 'idle'; if (look.hold) p.hold(look.hold); if (look.call) p.call = true; } return { p, role: 'quest', unit: null }; }
   marks(P) {
-    const B = this.blips; B.length = 0; const J = this.job, a = J && this.target(); if (a && !(this.step.hint && Math.hypot(a.x - P.x, a.z - P.z) > 60)) B.push({ x: a.x, z: a.z, icon: '★', color: YEL, ink: '#1b1716', r: 15, edge: true });
+    const B = this.blips; B.length = 0; const J = this.job, a = J && this.goal(); if (a && !(this.step.hint && Math.hypot(a.x - P.x, a.z - P.z) > 60)) B.push({ x: a.x, z: a.z, icon: '★', color: YEL, ink: '#1b1716', r: 15, edge: true });
     else if (!J && this.touring < 0) for (const g of this.givers) if (!this.S.done.includes(g.q.id)) B.push({ x: g.x, z: g.z, icon: '!', color: YEL, ink: '#1b1716', r: 13 });
     if (this.touring >= 0) TOUR.forEach((id, i) => { const d = this.door(id); if (d) B.push({ x: d.x, z: d.z, icon: String(i + 1), color: i === this.touring ? RED : this.S.tour.includes(id) ? '#4d5658' : '#7a1020', r: 14, edge: i === this.touring }); });
     for (const b of this.birds) if (b.m.visible && Math.hypot(b.x - P.x, b.z - P.z) < 70) B.push({ x: b.x, z: b.z, icon: '', color: RED, r: 7 });

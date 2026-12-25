@@ -5,12 +5,13 @@ import { World } from './world.js';
 import { Sky, centralOffset, sunTimes, known } from './weather.js';
 import { SkyPanel } from './skypanel.js';
 import { WalkGraph, joinLegs } from '../graph.js';
+import { mendWays, straighten, busyRoads } from './mendways.js';
 import { Tracks } from './tracks.js';
 import { Lighter, quickNoise } from './lighter.js';
 import { Lesson } from './lesson.js';
 import { Outside } from './window.js';
 import { Life } from './life.js';
-import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
+import { dist, pointAlong, formatDist, walkMinutes, cumulative } from '../geo.js';
 import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from './people.js';
 import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
@@ -110,11 +111,11 @@ async function boot() {
 }
 // behind the start page, a little at a time: the people of the crowd, and the rooms that take long to build
 async function behind() {
-  const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
+  const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); while (rooms.now || !mend(4)) await pause(30); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
   for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); if (rooms.made[d.key || d.id]) continue; rooms.build(d, me?.id, false); await pause(200); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points
-  const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z)) L.push([W.edge(b, x, z), i, q]); });
+  const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z) && !W.wet(x, z) && graph.adj[i].some(k => isFinite(graph.edges[k].cost))) L.push([W.edge(b, x, z), i, q]); });
   return L.sort((a, c) => a[0] - c[0]).slice(0, 4).filter(l => l[0] < 40).map(l => [l[1], ...l[2]]);
 }
 function rackSpot(p) {                // beside the first door, clear of walls and cars
@@ -227,7 +228,7 @@ const before = d => ({ x: d.x, z: d.z, yaw: Math.atan2(d.hit.nx, d.hit.nz) }), d
 function goOut() { settle(); if (!rooms?.now) return; st.doorT = .7; closeTalk(); if (st.mode !== 'foot') leave(); sound.play.door(); leaveRoom(); scene.add(me.root); const b = rooms.back; st.p.set(b.x, 0, b.z); free(); st.p.y = W.stand(st.p.x, st.p.z); st.yaw = b.yaw + Math.PI; st.face = b.yaw; st.pitch = 0; st.v = 0; W.placeTrees(b.x, b.z, true); me.pos.copy(st.p); me.yaw = st.face; }
 function land(x, z, yaw) {             // any spot on the map
   goOut();
-  const m = W.half - 70; endRoute(); if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); st.p.set(Math.max(-m, Math.min(m, x)), 0, Math.max(-m, Math.min(m, z))); free(); st.p.y = W.stand(st.p.x, st.p.z); if (yaw !== undefined) st.yaw = yaw; st.face = st.yaw + Math.PI; st.pitch = 0; st.v = 0; st.dist = st.zoom; W.placeTrees(st.p.x, st.p.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
+  const m = W.half - 70; endRoute(); if (st.fly) toggleFly(); if (st.mode !== 'foot') leave(); st.p.set(Math.max(-m, Math.min(m, x)), 0, Math.max(-m, Math.min(m, z))); free(); st.p.y = W.top(st.p.x, st.p.z); if (yaw !== undefined) st.yaw = yaw; st.face = st.yaw + Math.PI; st.pitch = 0; st.v = 0; st.dist = st.zoom; W.placeTrees(st.p.x, st.p.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
 // beside a photo orb, looking at it the way the photo looks; one inside a building opens that building first
 async function visit(o) {
@@ -242,7 +243,7 @@ function goTo(id) {
   const p = places.get(id); if (!p) return; goOut(); if (st.mode !== 'foot') leave(); const F = FACADE[id], s = F && !W.blocked(F[0], -F[1]) ? { x: F[0], z: -F[1], yaw: -F[2] * Math.PI / 180 } : standNear(p); if (st.fly) toggleFly();
   st.p.set(s.x, W.stand(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
-function toggleFly() { goOut(); if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.stand(st.p.x, st.p.z); } }
+function toggleFly() { goOut(); if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.top(st.p.x, st.p.z); } }
 function free() { const y = rooms?.now ? st.p.y : undefined; if (!W.blocked(st.p.x, st.p.z, y)) return; for (let r = .3; r < 120; r += r < 3 ? .3 : 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z, y)) { st.p.x = x; st.p.z = z; return; } } }
 function view3(on = !st.third) { st.third = on; toast(t(on ? 'Third person' : 'First person')); }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -372,7 +373,7 @@ function say(text, opts) { $('talk').hidden = false; $('talk').innerHTML = `<p><
 $('talk').onclick = e => { const b = e.target.closest('button'); if (b) $('talk').opts[+b.dataset.i]?.[1](); };
 function askWay() { const L = ['mary-john-gray-library', 'setzer-student-center', 'cherry-engineering', 'brooks-shivers-dining-hall', 'science-technology-building', 'wimberly', 'sheila-umphrey-recreational-sports-center'].map(i => places.get(i)).filter(p => p && W.edge(p.b, here().x, here().z) > 25).slice(0, 5); say(t('Where to?'), [...L.map(p => [p.name, () => tell(p), 1]), ['Back', () => say(zh() ? '还想知道什么？' : 'Anything else?', main())]]); }
 function tell(p) {
-  const h = here(), r = graph.route(W.toLngLat(h.x, h.z), p.access, ways()), dx = p.b.c[0] - h.x, dz = -p.b.c[1] - h.z; if (!rooms?.now) { talk.aim = Math.atan2(dx, dz); talk.p.do('point', 3.5); } if (!r) return say(t('No walking route to this building'), main()); const m = walkMinutes(r.length), D = formatDist(r.length), w = dirWord(dx, dz);
+  const h = here(), r = routeTo(W.toLngLat(h.x, h.z), p.access), dx = p.b.c[0] - h.x, dz = -p.b.c[1] - h.z; if (!rooms?.now) { talk.aim = Math.atan2(dx, dz); talk.p.do('point', 3.5); } if (!r) return say(t('No walking route to this building'), main()); const m = walkMinutes(r.length), D = formatDist(r.length), w = dirWord(dx, dz);
   say(zh() ? `${p.name} 在${w}，走过去大约 ${m} 分钟（${D}）。` : `${p.name} is to the ${w}, about ${m} min on foot (${D}).`, [['Show the dots', () => { closeTalk(); startRoute(null, [p]); }], [chat.tr(['Ask something else', '问点别的']), () => say(zh() ? '好啊，问吧。' : 'Sure, go ahead.', main()), 1], ['Thanks!', bye]]);
 }
 function thatOne() { const p = seen && seen.id ? seen : [...places.values()].sort((a, b) => W.edge(a.b, st.p.x, st.p.z) - W.edge(b.b, st.p.x, st.p.z))[0]; if (!p) return say(t('I am not sure which one you mean.'), main()); talk.aim = Math.atan2(p.b.c[0] - st.p.x, -p.b.c[1] - st.p.z); talk.p.do('point', 3); const i = p.inside.slice(0, 2).join(zh() ? '、' : ' and '); say(zh() ? `那是 ${p.name}。${i ? `里面有 ${i}。` : ''}` : `That is the ${p.name.replace(/^The /, '')}.${i ? ` Inside you will find ${i}.` : ''}`, [['Ask the way', askWay], [chat.tr(['Ask something else', '问点别的']), () => say(zh() ? '好啊，问吧。' : 'Sure, go ahead.', main()), 1], ['Thanks!', bye]]); }
@@ -385,13 +386,23 @@ function makeRoute() {
   discs.count = 0; discs.frustumCulled = false; scene.add(discs);
 }
 // The 2D network knows no fences, planters or kerbs of this scene: a link is closed when its own line and the lines up to 2.4 m to either side all meet one.
+const obstructed = (x, z) => { const b = W.at(x, z, .45); return W.wet(x, z) || (b && !b.open && !openPad(W, x, -z)) || (W.solid.hit(x, z, .26) && W.solid.hit(x, z, .26, W.stand(x, z))); };
 function closeWays() {
-  const shut = (x, z) => { const b = W.at(x, z, .45); return (b && !b.open && !openPad(W, x, -z)) || (W.solid.hit(x, z, .26) && W.solid.hit(x, z, .26, W.stand(x, z))); };
   for (const e of graph.edges) {
     if (!isFinite(e.cost)) continue; const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b], l = Math.hypot(c - a, d - b); if (l < .3) continue; const n = Math.ceil(l / .35), u = (d - b) / l, v = (a - c) / l;
-    const hit = o => { for (let i = 0; i <= n; i++) if (shut(a + (c - a) * i / n + u * o, b + (d - b) * i / n + v * o)) return true; return false; };
+    const hit = o => { for (let i = 0; i <= n; i++) if (obstructed(a + (c - a) * i / n + u * o, b + (d - b) * i / n + v * o)) return true; return false; };
     if ([0, .8, -.8, 1.6, -1.6, 2.4, -2.4].every(hit)) e.cost = Infinity;
   }
+}
+// ways round what stands in the way: made a little at a time behind the start page, or at once when a route is asked for first
+let mending = null, busy = null;
+const mend = ms => { mending ||= mendWays(graph, W, nodesXZ, obstructed); const T = performance.now() + ms; while (performance.now() < T) if (mending.next().done) return true; return false; };
+// a route of the 2D network, its open-ground parts drawn past the posts, rails and planters of this scene
+function routeTo(a, access) {
+  if (!rooms?.now) mend(1e9); const r = graph.route(a, access, ways()); if (!r || noSteps || rooms?.now) return r;
+  const k = r.kinds.slice(); if (typeof a[0] === 'number' && k[1] === 5) k[0] = 5;
+  const q = straighten(W, obstructed, busy ||= busyRoads(graph, nodesXZ), r.coords.map(c => W.toXZ(c)), k), coords = q.pts.map((p, i) => q.from[i] >= 0 ? r.coords[q.from[i]] : W.toLngLat(...p)), cum = cumulative(coords);
+  return { ...r, coords, cum, kinds: q.kinds, junction: q.from.map(i => i >= 0 && r.junction[i]), length: cum[cum.length - 1] };
 }
 // no stairs and no short cuts over lawns; the 2D map keeps the same choice under the same name
 let noSteps = localStorage.getItem('stepFree') === '1'; const ways = () => ({ stepFree: noSteps, paved });
@@ -405,7 +416,7 @@ const left = r => Math.max(1, r.ends.filter(e => e > r.s + 6).length);      // p
 function startRoute(from, list, stand) {
   goOut();
   const legs = []; let a = from ? from.access : W.toLngLat(st.p.x, st.p.z);
-  for (const p of list) { const r = graph.route(a, p.access, ways()); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
+  for (const p of list) { const r = routeTo(a, p.access); if (!r) { toast(`${t('No walking route to this building')}: ${p.name}`); return; } legs.push({ route: r, name: p.name }); const e = r.coords[r.coords.length - 1]; a = p.access.filter(q => dist([q[1], q[2]], e) < 1); if (!a.length) a = p.access; }
   const { route, maneuvers } = joinLegs(legs), M = new THREE.Matrix4(); st.route = Object.assign(route, { s: 0, m: maneuvers, to: list[list.length - 1], list, free: noSteps }); { let q = 0; route.ends = legs.map(l => q += l.route.length); }
   let k = 0; for (let s = 1.5; s < route.length && k < 3000; s += Math.max(2, route.length / 2990)) { const [x, z] = W.toXZ(pointAlong(route.coords, route.cum, s)); discs.setMatrixAt(k++, M.makeTranslation(x, W.stand(x, z) + .08, z)); }
   discs.count = k; discs.instanceMatrix.needsUpdate = true; st.auto = false;

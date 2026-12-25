@@ -146,6 +146,8 @@ ${LAWN_GLSL}
     const g = this.stand(x, z); for (const d of this.decks || []) { const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < -.01 || t > 1.01) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; const h = d.a[1] + (d.b[1] - d.a[1]) * t; if (h > g - .2 && y > h - .9) return h; }
     return g;
   }
+  // coming down from above: a seat of the stadium, not the ground below it
+  top(x, z) { const g = this.stand(x, z); let h = g; for (const d of this.decks || []) if (d.seats) { const f = this.floor(x, z, d.b[1] + 1); if (f > h) h = f; } return h; }
   setLawn(img) {                     // small copy of the surface map, to know where grass is
     const c = document.createElement('canvas'), n = this.lawnN = 2000; c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, L = this.lawn = new Uint8Array(n * n), A = this.tar = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) { L[i] = d[4 * i]; A[i] = d[4 * i + 1]; }
     for (const [x, y, ux, uy, l, w] of PAVED) for (let u = -l; u <= l; u += .5) for (let v = -w; v <= w; v += .5) { const i = (x + ux * u + uy * v + this.half) | 0, j = n - 1 - ((this.half - (y + uy * u - ux * v)) | 0); L[j * n + i] = 0; }
@@ -162,8 +164,9 @@ ${LAWN_GLSL}
   // the closest patch of lawn beside the paving, or null
   aside(x, z, r = .6, max = 5) { for (let d = .4; d <= max; d += .4) for (let k = 0; k < 16; k++) { const a = k * .3927 + d, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.lawnAt(X, Z, r) && !this.onWalk(X, Z, r - .3) && !this.at(X, Z, r) && !this.roadAt(X, Z)) return [X, Z]; } return null; }
   edge(b, x, z) { return ringDist(b.ring, x, -z); }
+  wet(x, z) { return x > -216 && x < -126 && z > 396 && z < 512 && lakeDist(x, -z) < 0; }      // in the pond: no place to stand or walk
   // y = height of the feet; me = the vehicle that is asking, if any
-  blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }
+  blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return this.wet(x, z) || Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }
   mover(x, z, pad) { for (const m of this.movers) { const a = x - m.x, b = z - m.z; if (Math.abs(a * m.ux + b * m.uz) < m.l + pad && Math.abs(a * m.uz - b * m.ux) < m.w + pad) return true; } return false; }
   // sideways shift nearest to `want` along (nx, nz) that is clear of posts and trunks; null if there is none
   shift(x, z, nx, nz, want, pad = .3, max = 2.4) { for (let k = 0; k <= max; k += .3) for (const s of k ? [1, -1] : [1]) { const o = want + k * s, X = x + nx * o, Z = z + nz * o; const b = this.at(X, Z); if (!this.solid.hit(X, Z, pad) && (!b || b.open || openPad(this, X, -Z))) return o; } return 0; }
