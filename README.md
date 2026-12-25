@@ -219,6 +219,28 @@ python -m http.server 8000
 
 浏览器打开 http://localhost:8000 。GPS、摄像头、罗盘只在 https 或 localhost 下可用;手机实测要用发布后的 https 地址。
 
+## Performance baseline(画质和速度基线,开发用)
+
+以后每次改画面或优化,都用同一组机位、同一种量法比。网站不加载 `tools/perf/` 里的任何文件。
+
+```bash
+node tools/perf/perf.js --out <结果文件夹>                 # 6 个机位各测 3 次,约 1 小时
+node tools/perf/perf.js --view quad-shade --runs 1         # 只测一个机位;多个用逗号隔开
+node tools/perf/perf.js --shots --out <图片文件夹>         # 每个机位一张 1920×1080 PNG,没有界面,后台运行
+```
+
+- 需要 Node 22.7 以上和 Google Chrome(装在别处用 `--chrome <路径>`),不用装别的包。脚本自己起静态服务器(端口 8123,可用 `--port` 改),另开一个干净的 Chrome 窗口,测完自己关。屏幕要放得下 1920×1080 的网页加浏览器边框。
+- **测之前:** 关掉其他占显卡的程序,尤其是别的 3D 网页和 Claude 应用里开着 3D 页的浏览器面板。JSON 里的 `gpuBusyBefore` 是开测前显卡的占用(%,只有 Mac 有),应接近 0。
+- **测的时候:** 窗口一直在最前,不碰键盘鼠标,屏幕不能熄灭或锁定。页面被藏起来那一次会报错,没有结果,最后列出要补测的机位。
+- 每次:重新打开页面,预热 30 秒,站着测 60 秒,再沿 `walk` 路线来回走 60 秒。预热时后台可以装配室内;测量时设 `st.test`,页面不会自己降画质。
+- 结果追加到 `results.jsonl`,一行一次。`fps` 平均帧率;`frameMs` 帧时间(中位、95%、99%、最长);`scriptMs` 每帧脚本时间;`drawCalls`、`triangles` 每帧在 WebGL 层数到的绘制调用和三角形,含阴影和后处理;`walk.stuck` 走路被挡住的次数,应为 0;`picture` 开头和结尾的画质设置;`valid` 为 false 的不能用(页面被藏过,或预热时太慢、页面自己降了画质,多半是显卡被别的程序占着);`rendererInfo` 见下。每个机位取 3 次的中位数。
+- 帧率会被屏幕刷新率封顶,而且只能落在刷新率的整数分之一上(100 Hz 的屏:10、20、30 ms)。只比同一台机器、同一块屏(`machine.refreshHz`)的数字;帧率没变时看 `scriptMs`、`drawCalls` 和 `triangles`。
+- **机位**在 `tools/perf/views.json`。加机位时离魔球(`data/walk/panos.json`)3 m 以上:走进 0.8 m 内页面会打开照片、停画校园,测出来是空的。
+- **不要用 `R.info.render` 或菜单里 Speed test 的 draws、M 两个数。** three.js 每次 `render()` 都把它清零,后处理的最后一遍只画一个铺满屏幕的三角形,所以电脑画质下 Speed test 总显示 `1 draws, 0.00 M`。它的帧率和脚本时间不受影响。
+- 不用 Node:本地打开 `walk.html?high&debug#xy=...`(窗口调到 1920×1080),在控制台运行 `(await import('./tools/perf/perf.js')).measure().then(r => console.log(JSON.stringify(r)))`。这样没有俯仰角和走路两部分。
+
+外来素材的登记办法见 `docs/credits/README.md`。
+
 ## 更新地图数据
 
 ```bash
