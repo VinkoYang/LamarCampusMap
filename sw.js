@@ -1,6 +1,6 @@
 // Offline support: app shell + campus data are cached on install; map tiles,
 // fonts and libraries are cached as they are used (stale-while-revalidate).
-const VERSION = 'v0.33-2026-12-25';
+const VERSION = 'v0.34-2026-12-25';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/geo.js', 'js/graph.js', 'js/nav.js', 'js/ar.js', 'js/edit.js', 'js/pano.js', 'js/indoor.js',
@@ -31,6 +31,8 @@ self.addEventListener('fetch', e => {
     const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' })
                                           : fetch(req, { cache: 'no-cache' });
     e.respondWith(fresh.then(res => {
+      // the 8000 x 4000 photos are several MB each and only sharpen one that is kept already
+      if (url.pathname.includes('/data/panos/hd/')) return res;
       const copy = res.clone();
       caches.open('shell-' + VERSION).then(c => c.put(req, copy));
       return res;
