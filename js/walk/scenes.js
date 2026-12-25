@@ -60,7 +60,7 @@ export class Scenes {
         const ok = (x, z) => (d.paved ? !W.grassAt(x, z) && !W.roadAt(x, z) && !W.onField(x, z, 1) : W.lawnAt(x, z, .9) && !W.onWalk(x, z, .5)) && !W.blocked(x, z, undefined, d.room || .8) && !W.under(x, z) && !(d.pass && W.tree?.low(x, z));
         // as far from the trees as the lawn allows: metres to the next trunk from everybody, and from the ground behind the second player, where the visitor's picture is taken
         const T = W.trees, trunk = (x, z, m) => { for (let i = 0; i < W.nt; i++) if (T[5 * i + 3] && Math.hypot(T[5 * i] - x, T[5 * i + 2] - z) < m) return true; return false; };
-        find: for (const m of d.paved ? [0] : d.pass ? [8, 7, 6, 5, 4, 0] : [5, 4, 3, 0]) for (let r = 0; r < (m ? 50 : 85); r += 3) for (let i = 0; i < (r ? 16 : 1); i++) for (const turn of [0, 1.1, 2.2]) { const a = i * .3927 + r, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!free(X, Z)) continue; s.x = X; s.z = Z; s.yaw = d.yaw + turn; const P = s.spots.map(q => this.at(s, q)); if (d.edge) for (let t = 0; t < 8; t++) P.push(this.at(s, [Math.sin(t * PI / 4) * d.edge, Math.cos(t * PI / 4) * d.edge])); if (d.pass) for (let t = -1; t <= 1; t += .2) P.push(this.at(s, [0, t * d.gap / 2 * 1.15])); if (P.every(([x, z]) => ok(x, z)) && (!m || !(d.pass ? [...P, ...[2, 4, 6].map(q => this.at(s, [0, d.gap / 2 + q]))] : P).some(([x, z]) => trunk(x, z, m)))) { s.gapT = m; s.ok = true; break find; } } if (!s.ok) continue;
+        find: for (const m of d.paved ? [0] : d.pass ? [8, 7, 6, 5, 4, 0] : [5, 4, 3, 0]) for (let r = 0; r < (m ? 50 : 85); r += 3) for (let i = 0; i < (r ? 16 : 1); i++) for (const turn of [0, 1.1, 2.2]) { const a = i * .3927 + r, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!free(X, Z)) continue; s.x = X; s.z = Z; s.yaw = d.yaw + turn; const P = s.spots.map(q => this.at(s, q)); if (d.edge) for (let t = 0; t < 8; t++) P.push(this.at(s, [Math.sin(t * PI / 4) * d.edge, Math.cos(t * PI / 4) * d.edge])); if (d.pass) for (let t = -1; t <= 1; t += .2) P.push(this.at(s, [0, t * d.gap / 2 * 1.15])); if (P.every(([x, z]) => ok(x, z)) && (!m || !(d.pass ? [...P, ...[2, 4, 6].map(q => this.at(s, [0, d.gap / 2 + q]))] : P).some(([x, z]) => trunk(x, z, m))) && (!d.pass || !m || this.third(s))) { s.gapT = m; s.ok = true; break find; } } if (!s.ok) continue;
       }
       keep.push([s.x, s.z]); this.S.push(s);
     } return this;
@@ -90,7 +90,7 @@ export class Scenes {
     if (s.k === 'wipe') add(s.cloth = new THREE.Mesh(new THREE.BoxGeometry(.17, .13, .02), mat('#e9d24a')));
     if (s.k === 'violin') { const b = new THREE.Group(), w = (g, c, y, z = 0) => { const m = new THREE.Mesh(g, mat(c, { roughness: .35 })); m.position.set(0, y, z); m.castShadow = true; b.add(m); }; for (const [r, y] of [[.082, .09], [.056, .18], [.070, .26]]) w(new THREE.CylinderGeometry(r, r, .038, 20).rotateX(PI / 2), '#8a431c', y); w(new THREE.BoxGeometry(.024, .30, .018), '#17120f', .37, .024); w(new THREE.BoxGeometry(.045, .012, .035), '#d8b98a', .16, .03); w(new THREE.BoxGeometry(.020, .10, .028), '#6d3415', .54); s.fiddle = b; G.add(b); add(s.bow = rod(.005, '#3a2015')); }
     if (s.k === 'bat') { add(s.rod = rod(.013, '#c79a5e', .033)); this.diamond(s); }
-    if (s.pass) { const [a, b] = s.L, face = (q, o) => { q.yaw = Math.atan2(o.x - q.x, o.z - q.z) - q.c.aim; q.look = q.yaw + q.c.aim; }; face(a, b); face(b, a); for (const q of s.L) { q.in = this.touch(s, q, q.c.hit[0], J); q.start = 1e9; } }
+    if (s.pass) { const [a, b] = s.L, face = (q, o) => { q.yaw = Math.atan2(o.x - q.x, o.z - q.z) - q.c.aim; q.look = q.yaw + q.c.aim; }; face(a, b); face(b, a); for (const q of s.L) { q.in = this.touch(s, q, q.c.hit[0], J); q.base = { x: q.in.x - q.x, y: q.in.y - this.w.stand(q.x, q.z), z: q.in.z - q.z, yaw: q.yaw }; q.start = 1e9; } }
     s.t = 0; s.fresh = true;
   }
   diamond(s) {      // pitcher on the mound, batter beside the plate
@@ -129,12 +129,37 @@ export class Scenes {
     if (q.end && !q.back) { const k = 1 - p.poseK; p.pos.x = q.x + q.end[0] * k; p.pos.z = q.z + q.end[1] * k; if (p.poseK < .02) q.back = true; return; }
     const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); if (d > .12 && q.end) { p.speed += (Math.min(1.7, d * 3 + .3) - p.speed) * Math.min(1, D * 8); p.yaw += ang(Math.atan2(dx, dz) - p.yaw) * Math.min(1, D * 8); const m = Math.min(d, p.speed * D); p.pos.x += dx / d * m; p.pos.z += dz / d * m; } else { p.speed *= Math.max(0, 1 - D * 9); if (p.speed < .1) p.speed = 0; p.yaw += ang(q.yaw - p.yaw) * Math.min(1, D * 5); } p.pos.y = this.w.stand(p.pos.x, p.pos.z);
   }
+  // the ones at the ball: two, or three when a visitor stands with them
+  round(s) { const g = s.guest; return g?.third ? [s.L[0], s.L[1], g] : this.two(s); }
+  // a third place, about as far from both as they are from each other, with a free line to each; null if there is none
+  third(s) {
+    const W = this.w, T = W.trees, g = s.gap; for (const m of [5, 3.5, 2]) for (const h of [.95, .85, .72, .6]) for (const u of [1, -1]) {
+      const [x, z] = this.at(s, [u * h * g, 0]); if (W.blocked(x, z, undefined, .8) || W.at(x, z) || W.roadAt(x, z) || W.under(x, z)) continue; let bad = false; for (let i = 0; i < W.nt && !bad; i++) bad = T[5 * i + 3] && Math.hypot(T[5 * i] - x, T[5 * i + 2] - z) < m;
+      for (const q of s.spots) { const [a, b] = this.at(s, q); for (let k = 0; k < 1 && !bad; k += .1) { const X = x + (a - x) * k, Z = z + (b - z) * k; bad = W.blocked(X, Z, undefined, .3) || W.tree?.low(X, Z); } } if (!bad) return [x, z];
+    } return null;
+  }
+  // turns a player towards another one; the place where the ball meets them turns along
+  aim(q, o) { const b = q.base, e = q.yaw = Math.atan2(o.x - q.x, o.z - q.z) - q.c.aim, d = e - b.yaw, c = Math.cos(d), n = Math.sin(d); q.look = e + q.c.aim; q.in = V(q.x + b.x * c + b.z * n, this.w.stand(q.x, q.z) + b.y, q.z - b.x * n + b.z * c); }
+  // who gets the ball next: the visitor's own choice; the others mostly pass it on round
+  next(s, q, from) { const L = this.round(s).filter(o => o !== q), g = s.guest; if (q.guest && L.includes(q.choice)) return q.choice; if (L.length < 2) return L[0]; if (g?.third && !g.got && q !== g) return g; const on = L.find(o => o !== from) || L[0]; return q.guest || Math.random() < .65 ? on : from || on; }
+  // the visitor is gone: the two go on, with the ball back in the first one's hands if it was on its way to the visitor or held there
+  leave(s) { const g = s.guest; s.guest = null; s.onpass = null; if (s.has === g || s.fly?.o === g) s.soft = true; }
   passing(s, D) {
-    const [a, b] = this.two(s), kick = s.pass === 'kick', B = s.ball, t = s.t; if (s.soft) { s.soft = false; s.wait = 1.6; s.fly = null; s.has = kick ? null : a; a.start = b.start = 1e9; if (kick) B.position.copy(a.in); }
-    if (s.wait > 0) { s.wait -= D; for (const q of [a, b]) { q.p.lookAt = B.position; this.turn(q, t, D); } if (s.wait <= 0) { a.start = kick ? t + .1 : t - a.c.hit[0] - .15; a.done = b.done = false; a.end = b.end = null; } return; }
-    if (s.fresh) { s.fresh = false; s.fly = null; s.has = null; b.start = 1e9; a.start = kick ? t + .8 : t - a.c.hit[0] - .15; a.done = b.done = false; a.end = b.end = null; if (kick) B.position.copy(a.in); else s.has = a; for (const q of [a, b]) { q.p.pos.x = q.x; q.p.pos.z = q.z; } }
-    for (const q of [a, b]) { const o = q === a ? b : a, h = q.c.hit, u = t - q.start; q.p.lookAt = B.position; this.turn(q, t, D); if (u >= (h[1] ?? h[0]) && !q.done && u < q.c.T) { q.done = true; s.has = null; s.fly = { a: B.position.clone(), b: o.in, t: 0 }; o.start = t + s.F - o.c.hit[0]; o.done = false; if (q.guest) s.onpass?.(); } }
-    if (s.fly) { const f = s.fly; f.t += D; const u = Math.min(1, f.t / s.F), l = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z), e = kick ? u * (1.45 - .45 * u) : u; B.position.lerpVectors(f.a, f.b, e); const dir = V((f.b.x - f.a.x) / l, 0, (f.b.z - f.a.z) / l); if (kick) { B.position.y = this.w.stand(B.position.x, B.position.z) + .11; B.quaternion.premultiply(Q1.setFromAxisAngle(V(dir.z, 0, -dir.x), l / s.F * (1.45 - .9 * u) * D / .11)); } else { B.position.y += Math.sin(u * PI) * l * .085; dir.y = Math.cos(u * PI) * .27; B.quaternion.setFromUnitVectors(V(0, 0, 1), dir.normalize()).multiply(Q1.setFromAxisAngle(V(0, 0, 1), f.t * 40)); } if (u >= 1) { s.has = kick ? null : f.b === a.in ? a : b; s.fly = null; s.got = 0; } }
+    const P = this.round(s), [a] = P, kick = s.pass === 'kick', B = s.ball, t = s.t, go = () => { a.start = kick ? t + .1 : t - a.c.hit[0] - .15; for (const q of P) { q.done = false; q.end = null; } };
+    if (s.soft || s.fresh) { for (const q of P) { q.start = 1e9; if (s.soft) { q.p.pose = null; q.end = [0, 0]; q.back = true; } else { q.p.pos.x = q.x; q.p.pos.z = q.z; } q.to = null; } a.to = this.next(s, a); this.aim(a, a.to); for (const q of P) if (q !== a) { q.to = this.next(s, q, a); this.aim(q, kick ? q.to : a); } s.fly = null; s.has = kick ? null : a; if (kick) B.position.copy(a.in); s.wait = s.soft ? 1.6 : kick ? .7 : 0; s.soft = s.fresh = false; if (!s.wait) go(); }
+    if (s.wait > 0) { s.wait -= D; for (const q of P) { q.p.lookAt = B.position; this.turn(q, t, D); } if (s.wait <= 0) go(); return; }
+    for (const q of P) {
+      const h = q.c.hit, u = t - q.start, mine = s.has === q || q.start < 1e8 && !q.done; q.p.lookAt = B.position;
+      if (!P.includes(q.to) || q.to === q) { q.to = this.next(s, q); if (mine) this.aim(q, q.to); }
+      if (q.guest && P.includes(q.choice) && q.choice !== q.to && !(mine && u > (h[1] ?? h[0]) - .3)) { q.to = q.choice; if (kick ? mine : s.has === q) this.aim(q, q.to); }
+      this.turn(q, t, D);
+      if (u >= (h[1] ?? h[0]) && !q.done && u < q.c.T) { const o = q.to; q.done = true; s.has = null; o.to = this.next(s, o, q); this.aim(o, kick ? o.to : q); s.fly = { a: B.position.clone(), b: o.in.clone(), o, t: 0 }; o.start = t + s.F - o.c.hit[0]; o.done = false; if (o.guest) o.got = true; if (q.guest) s.onpass?.(); }
+    }
+    if (s.fly) {
+      const f = s.fly; f.t += D; f.b.lerp(f.o.in, Math.min(1, D * 8)); const u = Math.min(1, f.t / s.F), l = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z), e = kick ? u * (1.45 - .45 * u) : u; B.position.lerpVectors(f.a, f.b, e); const dir = V((f.b.x - f.a.x) / l, 0, (f.b.z - f.a.z) / l);
+      if (kick) { B.position.y = this.w.stand(B.position.x, B.position.z) + .11; B.quaternion.premultiply(Q1.setFromAxisAngle(V(dir.z, 0, -dir.x), l / s.F * (1.45 - .9 * u) * D / .11)); } else { B.position.y += Math.sin(u * PI) * l * .085; dir.y = Math.cos(u * PI) * .27; B.quaternion.setFromUnitVectors(V(0, 0, 1), dir.normalize()).multiply(Q1.setFromAxisAngle(V(0, 0, 1), f.t * 40)); }
+      if (u >= 1) { s.has = kick ? null : f.o; if (!kick) this.aim(f.o, f.o.to); s.fly = null; s.got = 0; }
+    }
   }
   batting(s, D) {
     const [p, b] = this.two(s), G = b.guest, B = s.ball, t = s.t, F = G ? .95 : .56, r = p.c.hit[0]; if (s.fresh || s.soft || t > p.start + (G ? 7.5 : 10.5)) { s.fresh = s.soft = false; s.swung = s.told = false; s.good = !G; p.start = t + 1.2; b.start = G ? 1e9 : p.start + r + F - b.c.hit[0]; s.fly = null; s.hit = Math.random() * .7 - .35; s.up = .12 + Math.random() * .4; }
