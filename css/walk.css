@@ -80,7 +80,7 @@ kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius:
 .where { color: var(--red); font-weight: 700; } #gate h1 { font: 800 clamp(44px, 9vw, 66px)/.9 var(--display); margin: 6px 0 14px; }
 .keys { color: #3A3330; margin-bottom: 14px; } .keys kbd { margin-right: 2px; } .touch { display: none; }
 .top { display: flex; justify-content: space-between; } .lang { color: var(--mute); text-decoration: underline; }
-.ready h3 { font: 700 14px var(--body); margin: 12px 0 6px; } .loading .ready, .loading .pick-who { display: none; }
+.more h3 { font: 700 14px var(--body); margin: 12px 0 6px; } .loading .ready, .loading .pick-who, .loading .more :is(h3, .walks), .more .shut, #b-walks { display: none; }
 .walks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .walks button { padding: 10px 12px; background: #EFE8DD; color: var(--ink); text-align: left; font-weight: 700; } .walks small { display: block; font-weight: 400; color: var(--mute); font-size: 12px; line-height: 1.25; margin-top: 2px; } .walks button:hover { background: var(--ink); color: #fff; } .walks button:hover small { color: #d8d0c8; }
 #explore { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 12px; padding: 15px 18px 14px; background: var(--red); color: #fff; text-align: left; } #explore b { font: 800 32px/1 var(--display); } #explore:hover { background: var(--red-dk); }
@@ -89,7 +89,7 @@ kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius:
 body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load-text { margin-top: 8px; color: var(--mute); }
 .src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
 #gate.off { opacity: 0; pointer-events: none; }
-body.linked #gate { transition: none; } body.linked :is(.ready, .keys, .src, .pick-who, .lang) { display: none; }
+body.linked #gate { transition: none; } body.linked :is(.ready, .more, .keys, .src, .pick-who, .lang) { display: none; }
 #gate .dev { margin: -6px 0 14px; font-weight: 700; } #menu .dev { margin: .7rem 0 0; font-size: .82rem; text-align: center; }
 body.gate > :not(#view):not(#gate):not(#toast), body.loading > :not(#view):not(#gate), body.photo > :not(#view):not(#toast):not(#photo-bar):not(#stick) { visibility: hidden; }
 #gate { pointer-events: none; } #gate:not(.off) .plate, #gate:not(.off) .pick-who { pointer-events: auto; } body.loading #gate, body.linked #gate:not(.off) { background: var(--ink); } body.loading:not(.linked) #gate { background: var(--ink) url(../img/walk/poster.webp) center / cover; }

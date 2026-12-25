@@ -30,8 +30,11 @@ export class JoinIn {
       if (this.s || !s.on) return; this.ready(); this.s = s; this.M = M; this.t = 0; this.n = 0; this.free = !this.moving(); this.pose = null; this.V = null;
       if (h.ball) { const b = s.L[1]; this.go = { x: b.x, z: b.z, yaw: b.yaw }; this.aside(s); } else this.go = this.place(s); this.was = [st.p.x, st.p.z]; this.zoom = st.zoom; st.zoom = Math.max(st.zoom, 4.6);
       this.view = h.bat ? Math.atan2(-s.out[0], -s.out[1]) + .22 : h.ball ? (s.L[1].look ?? s.L[1].yaw) + Math.PI + .4 : s.yaw + ((this.go.x - s.x) * Math.cos(s.yaw) - (this.go.z - s.z) * Math.sin(s.yaw) < 0 ? -1 : 1) * .95;      // the group from the front, the ball over the shoulder
+      this.view = this.open(this.view, h.ball ? 1.1 : 2.2);
     }, () => this.toast(this.zh() ? '动作还没下载好，等一下再试' : 'Still loading. Try again in a moment'));
   }
+  // the direction nearest to this one from which nothing stands in the way, a tree above all
+  open(a, most) { let best = a, far = -1; for (let o = 0; o <= most; o += .18) for (const b of o ? [a + o, a - o] : [a]) { const d = this.clear(this.go.x, this.go.z, b); if (d >= 4.4) return b; if (d > far + .3) { far = d; best = b; } } return best; }
   // a free place beside or behind the group, facing as they do
   place(s) {
     const d = this.doings(), P = this.st.p; let best = null, D = 1e9; const X = s.spots.map(q => q[0]), wide = Math.max(...X.map(Math.abs));
