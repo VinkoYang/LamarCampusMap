@@ -184,7 +184,7 @@ function goTo(id) {
   st.p.set(s.x, W.stand(s.x, s.z), s.z); st.yaw = s.yaw; st.face = s.yaw + Math.PI; st.pitch = .04; st.v = 0; st.dist = st.zoom; W.placeTrees(s.x, s.z, true); if (me) { me.pos.copy(st.p); me.yaw = st.face; }
 }
 function toggleFly() { goOut(); if (st.mode !== 'foot') leave(); st.fly = !st.fly; $('b-fly').setAttribute('aria-pressed', st.fly); st.alt = 70; if (st.fly) { st.auto = false; syncTrip(); st.pitch = Math.min(st.pitch, -.45); } else { st.pitch = 0; free(); st.p.y = W.stand(st.p.x, st.p.z); } }
-function free() { if (!W.blocked(st.p.x, st.p.z)) return; for (let r = .3; r < 120; r += r < 3 ? .3 : 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z)) { st.p.x = x; st.p.z = z; return; } } }
+function free() { const y = rooms?.now ? st.p.y : undefined; if (!W.blocked(st.p.x, st.p.z, y)) return; for (let r = .3; r < 120; r += r < 3 ? .3 : 1) for (let a = 0; a < 6.28; a += .5) { const x = st.p.x + Math.cos(a) * r, z = st.p.z + Math.sin(a) * r; if (!W.blocked(x, z, y)) { st.p.x = x; st.p.z = z; return; } } }
 function view3(on = !st.third) { st.third = on; keep('third', on ? 1 : 0); toast(t(on ? 'Third person' : 'First person')); }
 const K = (...k) => k.some(x => st.keys.has(x)) ? 1 : 0, turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
 const no = (x, z) => W.blocked(x, z, st.p.y) || W.floor(x, z, st.p.y) > st.p.y + .62;
