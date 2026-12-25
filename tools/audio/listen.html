@@ -20,6 +20,10 @@
 </head>
 <body>
 <h1>Campus sounds: old and new</h1>
+<script>
+// Opened straight from disk: modules and fetch are blocked, so nothing plays. Point to the local server instead.
+if (location.protocol === 'file:') document.write('<p style="background:#fee;padding:.6em;border:1px solid #c00">This page must be served over HTTP. Run <code>python -m http.server 8765 --bind 127.0.0.1</code> in the repo root, then open <a href="http://127.0.0.1:8765/tools/audio/listen.html">http://127.0.0.1:8765/tools/audio/listen.html</a>.</p>');
+</script>
 <p>Old = what the site plays now (synthesized). New = the candidates; the outlined one is what the bank holds now. Every new sound plays through the same master volume (0.6) and limiter as the site, a little higher or lower each time as on the site.</p>
 <p id="status">Click anything to start the audio.</p>
 
