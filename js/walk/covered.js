@@ -3,8 +3,12 @@
 // older than the renovation, so the four steps there are counted from photographs. Rails and low walls are by eye.
 import { inRing } from './world.js'; import { plummerOutside } from './interiors/plummer-outside.js'; import { montagneStairs } from './interiors/montagne-outside.js';
 
-// corners of the pavilion's front at Setzer: 17.4 m between the brick ends, from the bearings in photo 022
-export const SETZER = { A: [-28.6, 342.6], C: [-20.7, 358.1], D: [-35, 365.3], E: [-48.5, 349.5] };
+// Setzer in the frame of its floor plan: x to the north, z out of the front door, z = 0 at the edge of the landing (js/walk/setzer.js has the same frame).
+// The plan gives the landing, the brick front (z -3.3), the doors (z -7.5), the court, the curve and the corner of the bookstore. Photo 022, taken from 1.2 m
+// above the ground 4.9 m before the landing, gives the same distances within .3 m, and the width of the brick (12.8 m) and the heights
+export const SZ = (x, z) => [-24.78 + .4067 * x + .9135 * z, 351.45 + .9135 * x - .4067 * z];
+export const SETZER = { A: SZ(-6.4, -3.3), C: SZ(6.4, -3.3), body: [[-7.6, -10.6], [-7.1, -7.6], [10.78, -7.6], [10.78, -20.47], [-12, -20.47]], court: [[33, 1.05], [17.06, -4.35], [17.06, -20.47], [10.2, -20.47]], shop: [[17.06, -4.35], [33, 1.05], [42, -20.4], [17.06, -20.4]],
+  bow: [[-37.1, -24.7], [-34.1, -21.9], [-30.6, -19.3], [-26.5, -16.9], [-22, -14.8], [-17.1, -13], [-12.2, -11.5], [-7.6, -10.6]], floor: K => K.ground(...SZ(0, 1.6)) + .3 };
 
 const DOOR = [25.1, 383.1];      // on the walk in front of Archer's door: where photo 021 was taken
 const TINT = { 'Cherry west, Maes, Geology': ['#e9e4da', '#efebe2'],  'Lucas to Plummer and Communication': ['#f0eee8', '#f0eee8'], 'East of Setzer': ['#dedcd5', '#2b2d2f', '#d9d5cd'], 'Arts': ['#dedcd5', '#2b2d2f', '#d9d5cd'], 'Lucas wings': ['#ddd0bb', '#8b8f91', '#434a50'], 0: ['#b3b1a7', '#8f9290'] };
@@ -61,7 +65,7 @@ function physics(K, world) {
 // one raised landing: frame A→B with the outside on the right, floor from n0 to n1, then k steps between u0 and u1
 export function entrance(K, world, o) {
   const { prism, face } = K, F = face(o.A, o.B), z = o.z, run = o.run || .34, c = o.color || '#cfcbc0', stone = { wall: c, type: 3, smooth: 1, cap: c }, U0 = o.U0 ?? 0, U1 = o.U1 ?? F.len, foot = Math.min(...[o.u0, o.u1].map(u => K.ground(...F.at(u, o.n1 + o.k * run)))) + .02, rise = o.rise || (z - foot) / o.k;
-  if (!o.bare) { prism(F.box(U0, U1, o.n0, o.n1), z - 1.2, z, stone); for (let i = 0; i < o.k; i++) { const h = z - rise * (i + 1); if (i < o.k - 1) prism(F.box(o.u0, o.u1, o.n1 + run * i, o.n1 + run * (i + 1)), z - 1.4, h, { ...stone, wall: '#b9b5aa', cap: i % 2 ? c : '#d8d4c9' }); }
+  if (!o.bare) { prism(F.box(U0, U1, o.n0, o.n1), z - 1.2, z, stone); for (let i = 0; i < o.k; i++) { const h = z - rise * (i + 1); if (i < o.k - 1) prism(F.box(o.u0 + (o.wide || 0) * (i + 1), o.u1 - (o.wide || 0) * (i + 1), o.n1 + run * i, o.n1 + run * (i + 1)), z - 1.4, h, { ...stone, wall: '#b9b5aa', cap: i % 2 ? c : '#d8d4c9' }); }
     prism(F.box(o.u0, o.u1, o.n1 - .06, o.n1 + .004), z - .02, z + .006, { ...stone, cap: '#8f8b81' }); }
   const w = o.walls === undefined ? .42 : o.walls, W = (u0, u1, n0, n1) => { if (u1 - u0 < .1 && n1 - n0 < .1) return; prism(F.box(u0, u1, n0, n1), z - 1.4, z + w, { ...stone, cap: '#e2dfd6' }); const m = u1 - u0 > n1 - n0 ? [F.at(u0, (n0 + n1) / 2), F.at(u1, (n0 + n1) / 2)] : [F.at((u0 + u1) / 2, n0), F.at((u0 + u1) / 2, n1)]; world.solid.line(m[0][0], -m[0][1], m[1][0], -m[1][1], Math.min(u1 - u0, n1 - n0) / 2); };
   if (w) { if (o.u0 - U0 > .5) W(U0, o.u0, o.n1 - .4, o.n1); if (U1 - o.u1 > .5) W(o.u1, U1, o.n1 - .4, o.n1); if (o.side !== false) { if (o.ramp !== 0) W(U0, U0 + .4, o.n0 + (o.in || 0), o.n1); if (o.ramp !== 1) W(U1 - .4, U1, o.n0 + (o.in || 0), o.n1); } }
@@ -94,8 +98,11 @@ export function entrances(K, world, by) {
   const E = o => entrance(K, world, o); if (by.plummer) plummerOutside(K, world, by.plummer, E);
   E({ A: [-81, 179.3], B: [-50, 179.3], n0: 0, n1: 7.9, u0: 7.2, u1: 23.8, z: 6.20, k: 3, rails: [7.6, 15.5, 23.4], side: false, ramp: 1 });                          // Gray Library, south
   E({ A: [-50, 224], B: [-82, 224], n0: 0, n1: 8.9, u0: 7.5, u1: 24.5, z: 6.44, k: 2, rails: [7.9, 24.1], side: false, ramp: 1 });                                    // Gray Library, north
-  { const { A, C: B } = SETZER, l = Math.hypot(B[0] - A[0], B[1] - A[1]), z = K.ground(-22, 349) + .55; E({ A, B, n0: 0, n1: 4.3, U0: -1.4, U1: l + .02, u0: l / 2 - 4.7, u1: l / 2 + 4.7, z, k: 3, run: .36, rails: [l / 2 - 4.4, l / 2, l / 2 + 4.4], walls: .42, side: false });
-    E({ A, B, n0: -10.6, n1: 5.1, rn: 3.85, U0: l, U1: l + 5, u0: l + 5, u1: l + 5, z, k: 0, run: .36, rise: .2, walls: .42, side: false, ramp: 1, court: 1 }); }      // Setzer: landing with three steps, and the court on its right between the pavilion and the bookstore, at the same level; its ramp leads on to the bookstore
+  { // Setzer: landing with three steps of 10 cm; the terrace on its left with a ramp along the curve; the court between the building and the bookstore, with steps of its own beside the ramp
+    const { A, C: B } = SETZER, z = SETZER.floor(K), u = x => x + 6.4, n = z => z + 3.3, o = { A, B, z, run: .41, walls: .52, side: false };
+    E({ ...o, n0: n(-7.6), n1: n(0), U0: u(-11), U1: u(12.66), u0: u(-2.7), u1: u(2.7), k: 3, wide: -.37, tap: -.9, flare: .9, rails: [u(-2.6), u(0), u(2.6)], ramp: 1, rn: n(-1.4) });
+    E({ ...o, n0: n(-13.6), n1: n(-3.8), U0: u(-14.4), U1: u(-6.4), u0: u(-11), u1: u(-6.4), k: 0, rise: .2, ramp: 0, rn: n(-7.2) });
+    E({ ...o, n0: n(-20.5), n1: n(-4.35), U0: u(10.78), U1: u(17.06), u0: u(12.7), u1: u(16.9), k: 3, walls: 0, rails: [u(12.85), u(16.75)], court: 1 }); }
   E({ A: [-41, -214.4], B: [-12, -214.4], n0: 0, n1: 10.8, u0: 0, u1: 29, z: 5.72, k: 2, rails: [6, 14, 22], walls: 0 }); E({ A: [-41, -205], B: [-41, -225.2], n0: -1.4, n1: .3, u0: 0, u1: 20.2, z: 5.72, k: 2, rails: [12], walls: 0 });      // Science & Technology
   { const g = by['wayne-a-reaud-building'].g; E({ A: [87.3, -487], B: [105.5, -487], n0: -.4, n1: 9.6, u0: 5.6, u1: 12.6, z: g + .08, k: 2, walls: .5, side: false, color: '#c9bfae' }); }
   montagneStairs(K, world, by['montagne-center'], E);

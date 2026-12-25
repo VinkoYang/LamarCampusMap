@@ -33,7 +33,7 @@ export const LOOKS = {
   'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
-import { SETZER } from './covered.js';
+import { SETZER, SZ } from './covered.js';
 import { halls, RINGS } from './halls.js';  import { ring, court } from './interiors/plummer-outside.js'; RINGS.plummer = ring(); import { montagneOutside } from './interiors/montagne-outside.js';
 // the lidar is older than the library's renovation: this is the outline of its new ground floor
 RINGS['mary-john-gray-library'] = [-83.9, 174.7, -52.1, 174.7, -52.1, 179.6, -47.6, 179.6, -47.6, 184.8, -40.2, 184.8, -40.2, 189.5, -37.65, 189.5, -37.65, 213.65, -40.2, 213.65, -40.2, 218.3, -47.6, 218.3, -47.6, 223.6, -52.2, 223.6, -52.2, 228.3, -84.2, 228.3, -84.2, 223.6, -88.8, 223.6, -88.8, 218.3, -96.5, 218.3, -96.5, 213.2, -92.9, 213.2, -92.9, 205.7, -95.1, 205.7, -95.1, 197.4, -92.9, 197.4, -92.9, 189.8, -96.5, 189.8, -96.5, 184.8, -88.8, 184.8, -88.8, 179.6, -83.9, 179.6];
@@ -71,30 +71,29 @@ export function landmarks(K, by) {
     g = by['carl-parker-building'].g; h = by['carl-parker-building'].h; prism(box(-32.2, 240.5, -29.1, 243.4), g - .4, g + Math.max(5.2, h + .8), w('#cbc4b5')); prism(box(-35.8, 240.75, -32.2, 241.6), g, g + 3, gl); prism(box(-36.4, 239.4, -32.2, 241.4), g + 3.1, g + 3.6, w('#bdb6a7'), 1); prism(box(-29.1, 240.8, -25.2, 241.6), g + 1, g + 2.6, gl); ['CARL', 'PARKER', 'BUILDING'].forEach((s, i) => sign(s, [-31.8, 240.44], [-31.8 + [.95, 1.5, 1.9][i], 240.44], g + 3.7 - i * .48, .36, '#3a3a38'));
   }
   { // ── Setzer: two-storey pavilion with a loggia, the curved glazed front, the tall west porch ──
-    const b = by['barnes-noble-at-lamar-university'], g = b.g, { A, C, D, E } = SETZER;
-    const br = { wall: '#a45b43', trim: S, type: 3, cap: S };
-    const F = face(A, C), L = F.len;                       // south-east front
-    prism([...E, ...A, ...C, ...D], g - .5, g + 4.6, { ...br, edges: { 1: { type: 3 }, 0: { type: 10, bay: 4.4, storey: 4.6, win: .7 } } });
-    prism(F.box(-.5, L + .5, -.5, .45), g + 4.6, g + 5.15, { wall: S, type: 3, smooth: 1, cap: S });
-    prism(F.box(1.6, L - 1.6, -10, -3), g + 5, g + 10.2, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 2.6, win: .5, cap: DK });
-    // a loggia of round columns between square piers, on a brick band with wall lamps
-    for (const u of [.75, L - .75]) prism(F.box(u - .7, u + .7, -1.5, -.05), g + 5.1, g + 10, { wall: W, type: 3, smooth: 1, cap: W });
-    for (const u of [L * .2, L * .36, L * .64, L * .8]) { const [x, y] = F.at(u, -.75); col(x, y, .46, g + 5.1, g + 9.7, W, 18); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 9.6, g + 10, { wall: W, type: 3, smooth: 1, cap: W }); prism(F.box(u - .6, u + .6, -1.35, -.15), g + 5.1, g + 5.35, { wall: W, type: 3, smooth: 1, cap: W }); }
-    for (const u of [.6, L - 1.4]) prism(F.box(u, u + .8, -11, -1), g + 5, g + 10, { wall: '#a45b43', type: 3, cap: S });
-    prism(F.box(-.2, L + .2, -11, .2), g + 10, g + 11.3, { wall: W, type: 3, smooth: 1, cap: W });
-    // ground floor, photo 022: brick on a stone base, one wide stone portal with two pairs of doors, a narrow portal on each side
-    { const st = { wall: W, type: 3, smooth: 1, cap: W }, m = L / 2, gl = { use: 2, wall: '#25282a', trim: '#2b2827', type: 2, bay: 1.15, storey: 2.55, win: .5, cap: DK };
-      for (const [c, w] of [[m, 3.9], [m - 6.4, 1.3], [m + 6.4, 1.3]]) { for (const s of [-1, 1]) prism(F.box(c + s * (w - .25) - .25, c + s * (w - .25) + .25, -.1, .95), g - .3, g + 3.45, st); prism(F.box(c - w, c + w, -.1, .95), g + 3.1, g + 3.45, st, 1); prism(F.box(c - w + .5, c + w - .5, .02, .16), g + .05, g + 3.12, gl); }
-      for (const [a, b] of [[0, m - 7.7], [m - 5.1, m - 3.9], [m + 3.9, m + 5.1], [m + 7.7, L]]) prism(F.box(a, b, -.1, .16), g - .3, g + 1.15, st); }
-    prism(F.box(-3.4, L + 3.4, -14, 3.8), g + 11, g + 11.55, { wall: '#3c4044', type: 3, smooth: 1, cap: '#6b6f72' }, 1);
-    for (let u = -3; u < L + 3.4; u += 1.5) prism(F.box(u, u + .22, -13.6, 3.4), g + 10.7, g + 11, { wall: '#55504a', type: 3, smooth: 1, cap: '#55504a' }, 1);
-    prism(F.box(.2, L - .2, .14, .2), g + 6.1, g + 6.18, { wall: '#777', type: 3, smooth: 1, cap: '#777' });
-    sign('RICHARD W. SETZER', F.at(L / 2 - 1.55, .06), F.at(L / 2 + 1.55, .06), g + 4.12, .3, '#2a2624'); sign('STUDENT CENTER', F.at(L / 2 - 1.9, .06), F.at(L / 2 + 1.9, .06), g + 3.62, .42, '#2a2624');
+    const b = by['barnes-noble-at-lamar-university'], g = b.g, p = SETZER.floor(K), F = face(SETZER.A, SETZER.C), L = F.len, u = x => x + L / 2, bx = (x0, x1, z0, z1) => F.box(u(x0), u(x1), z0 + 3.3, z1 + 3.3);
+    const br = { wall: '#a45b43', trim: S, type: 3, cap: S }, st = { wall: W, type: 3, smooth: 1, cap: W }, dk = (c, cap = c) => ({ wall: c, type: 3, smooth: 1, cap }), gl = (bay, storey) => ({ use: 2, wall: '#25282a', trim: '#2b2827', type: 2, bay, storey, win: .5, cap: DK });
+    // the block behind the doors, brick up to the roof on both sides of the balcony
+    prism(SETZER.body.flatMap(q => SZ(...q)), p - .6, p + 3.9, br); prism(bx(6.4, 10.78, -20.47, -7.6), p + 3.9, p + 8.5, br); prism([[-7.6, -10.6], [-7.1, -7.6], [-6.4, -7.6], [-6.4, -20.47], [-12, -20.47]].flatMap(q => SZ(...q)), p + 3.9, p + 8.5, br);
+    // the brick front, 1.1 m thick: a wide stone portal and a narrow one on each side, open to the porch (photos 022, IMG_5166)
+    for (const [a, c] of [[-6.4, -5.45], [-3.55, -2.8], [2.8, 3.55], [5.45, 6.4]]) { prism(bx(a, c, -4.4, -3.3), p + .85, p + 3.1, br); prism(bx(a - .03, c + .03, -4.43, -3.24), p - .6, p + .91, st); }
+    for (const [c, w] of [[0, 2.8], [-4.5, .95], [4.5, .95]]) { for (const s of [-1, 1]) prism(bx(c + s * (w - .1) - .1, c + s * (w - .1) + .1, -4.4, -3.2), p - .6, p + 2.86, st); prism(bx(c - w, c + w, -4.4, -3.2), p + 2.85, p + 3.02, st, 1); }
+    prism(bx(-6.4, 6.4, -4.4, -3.3), p + 3.02, p + 3.66, br, 1);
+    // the porch: a plain ceiling with lamps, an opening at each end, and the glass wall with the doors
+    prism(bx(-6.4, 6.4, -7.6, -4.4), p + 3.26, p + 3.66, st, 1); for (const s of [-1, 1]) { const e = (z0, z1, y0, y1, l, o) => prism(s < 0 ? bx(-6.4, -5.5, z0, z1) : bx(5.5, 6.4, z0, z1), y0, y1, l, o); e(-7.6, -6.4, p - .6, p + 3.3, st); e(-6.4, -4.4, p + 2.85, p + 3.3, st, 1); }
+    prism(bx(-5.5, 5.5, -7.6, -7.45), p + .02, p + 3.27, gl(1.375, 2.55)); for (const x of [-4.9, -2.5, 0, 2.5, 4.9]) prism(K.poly(...F.at(u(x), -2.6), .085, 12), p + 2.94, p + 3.27, dk('#c9c2b4'), 1);
+    // the balcony over it: a stone edge, four round columns, two square pillars and dark glass behind them; its glass rail is in campus.js
+    prism(bx(-6.65, 6.65, -7.6, -3.05), p + 3.64, p + 4.02, st, 1); for (const x of [-5.55, -3.08, 3.08, 5.55]) { const [X, Y] = F.at(u(x), -.38); col(X, Y, .37, p + 4, p + 7.85, W, 22); col(X, Y, .42, p + 4, p + 5, W, 22); col(X, Y, .43, p + 7.8, p + 8.02, W, 22); }
+    for (const s of [-1, 1]) prism(bx(s * 5.7 - .5, s * 5.7 + .5, -7, -5.85), p + 4, p + 8.2, st); prism(bx(-6.4, 6.4, -20.4, -7), p + 4, p + 8.7, { ...gl(1.5, 2.3), trim: '#4c5153' });
+    prism(bx(-6.2, 6.2, -7.2, -3.7), p + 8.15, p + 8.76, st, 1); prism(bx(-6.3, 6.3, -4.1, -3.15), p + 8, p + 8.75, st, 1); for (const s of [-1, 1]) prism(bx(s * 6 - .3, s * 6 + .3, -7.6, -3.2), p + 8, p + 8.75, st, 1);
+    // the flat dark roof reaches 2.5 m out to the front and 1.6 m to the sides, on ribs
+    prism(bx(-6, 6, -20.4, -3.6), p + 8.7, p + 9.12, dk('#2b2e30')); prism(bx(-8, 8, -21.6, -.8), p + 9.1, p + 9.48, dk('#3c4a58', '#6b6f72'), 1); for (let x = -7.4; x < 7.6; x += 1.48) prism(bx(x - .07, x + .07, -21, -1), p + 8.84, p + 9.12, dk('#303234'), 1);
+    sign('RICHARD W. SETZER', F.at(u(-1.12), .02), F.at(u(1.12), .02), p + 3.42, .19, '#2a2624'); sign('STUDENT CENTER', F.at(u(-1.32), .02), F.at(u(1.32), .02), p + 3.1, .3, '#2a2624');
     // the bookstore's front (IMG_5162, IMG_5167, photo 022): a pair of doors under a flat canopy at the court end, a brick pier, then
     // windows with dark panels above them up to the brick at the far end. Bearings in photo 022 give the pier and the door
     // the brick court beside it (IMG_5167, IMG_5168): a black gutter along the top of the walls and two black downpipes, sizes by eye
-    for (const [A, B, L] of [[[-16.3, 361.5], [-28.2, 367.5], [1.1, 7.4]], [[-28.2, 367.5], [-30.5, 363.1], []]]) for (const f of [face(A, B), face(B, A)]) { const bl = { wall: '#1c1e20', type: 3, smooth: 1, cap: '#2a2c2e' }, w = f.at(f.len / 2, 1); if (Math.hypot(w[0] + 21, w[1] - 360) > Math.hypot(f.at(f.len / 2, -1)[0] + 21, f.at(f.len / 2, -1)[1] - 360)) continue; prism(f.box(-.1, f.len + .1, -.2, 1.42), g + 4.95, g + 5.42, bl, 1); for (const v of L) { const u = v; prism(f.box(u, u + .15, 0, .16), g - .3, g + 4.8, bl); prism(f.box(u - .08, u + .23, 0, .24), g + 4.6, g + 4.96, bl); } }
-    { const S = face([-16.3, 361.5], [-6.4, 378.9]), l = S.len, dk = { wall: '#34383b', type: 3, smooth: 1, cap: '#4a4f52' }, bk = { wall: '#a45b43', type: 3, cap: '#4a4c4e' }, u0 = 3.25, u1 = l - .75, n = 8, zg = g + 2.95, top = g + 4.65;
+    for (const [A, B, L] of [[SZ(17.06, -4.35), SZ(17.06, -20.47), [1.1, 9.6]], [SZ(17.06, -20.47), SZ(10.78, -20.47), []]]) for (const f of [face(A, B), face(B, A)]) { const bl = { wall: '#1c1e20', type: 3, smooth: 1, cap: '#2a2c2e' }, M = SZ(13.9, -12), far = n => { const q = f.at(f.len / 2, n); return Math.hypot(q[0] - M[0], q[1] - M[1]); }; if (far(1) > far(-1)) continue; prism(f.box(-.1, f.len + .1, -.2, 1.42), g + 4.95, g + 5.42, bl, 1); for (const v of L) { const u = v; prism(f.box(u, u + .15, 0, .16), g - .3, g + 4.8, bl); prism(f.box(u - .08, u + .23, 0, .24), g + 4.6, g + 4.96, bl); } }
+    { const S = face(SZ(17.06, -4.35), SZ(33, 1.05)), l = S.len, dk = { wall: '#34383b', type: 3, smooth: 1, cap: '#4a4f52' }, bk = { wall: '#a45b43', type: 3, cap: '#4a4c4e' }, u0 = 3.25, u1 = l - .75, n = 8, zg = g + 2.95, top = g + 4.65;
       prism(S.box(0, l, -.3, .06), top - .02, g + 5.1, dk); prism(S.box(-.3, l + .3, -1, .5), g + 4.95, g + 5.3, { ...dk, wall: '#292c2e' }, 1);
       for (const [a, c] of [[0, .45], [2.44, u0], [u1, l]]) prism(S.box(a, c, -.3, .22), g - .4, top, bk);
       const door = S.box(.45, 2.44, -.3, .05); prism(door, g - .2, g + 3.05, { use: 2, wall: '#2b3034', trim: '#3a3630', type: 2, bay: .995, storey: 3.25, win: .5, cap: DK }); prism(door, g + 3.05, top, dk);
@@ -104,11 +103,10 @@ export function landmarks(K, by) {
       for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0 - .09) * i / n; prism(S.box(u, u + .09, 0, .13), g - .3, top, dk); } for (const z of [-.12, 2.9]) prism(S.box(u0, u1, 0, .12), g + z, g + z + .1, dk);
       sign('BARNES & NOBLE', S.at(u0 + .22, .07), S.at(u0 + 1.88, .07), g + 2.32, .25, '#eef0f0'); sign('LAMAR UNIVERSITY', S.at(u0 + .42, .07), S.at(u0 + 1.88, .07), g + 1.96, .15, '#eef0f0');
       prism(S.box(2.2, 2.36, .55, .67), g - .4, g + 1.05, { wall: '#b4b8ba', type: 3, smooth: 1, cap: '#2a2c2e' }); }      // post with the door button
-    // the curve between the pavilion and the south corner
-    const P = [-57.6, 325.7], Q = [-44.6, 345.4], M = [-47.6, 333.2], pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, s = 1 - t; pts.push(s * s * P[0] + 2 * s * t * M[0] + t * t * Q[0], s * s * P[1] + 2 * s * t * M[1] + t * t * Q[1]); }
-    prism([...pts, -52, 351], g - .5, g + 7.8, { wall: '#a45b43', trim: S, type: 3, cap: S }); prism([...pts, -52, 351], g + 7.8, g + 8.05, { wall: S, type: 3, smooth: 1, cap: S });
-    // each bay: a deep white frame, louvres above, a door or window below
-    for (let i = 0; i < 8; i++) { const at = t => { t = Math.max(0, Math.min(.9999, t)) * 10; const k = t | 0, f = t - k; return [pts[2 * k] + (pts[2 * k + 2] - pts[2 * k]) * f, pts[2 * k + 1] + (pts[2 * k + 3] - pts[2 * k + 1]) * f]; }, f = face(at((i + .1) / 8), at((i + .9) / 8)), l = f.len, w = { wall: W, type: 3, smooth: 1, cap: W }; for (const u of [0, l - .32]) prism(f.box(u, u + .32, -.2, .85), g - .3, g + 5.5, w); prism(f.box(-.05, l + .05, -.2, .95), g + 5.3, g + 5.75, w); prism(f.box(.3, l - .3, -.2, .7), g + 2.75, g + 3.1, w); prism(f.box(.32, l - .32, -.1, .18), g + .05, g + 2.8, { use: 2, wall: '#30363a', trim: '#e6dfd0', type: 2, bay: .95, storey: 2.6, win: .5, cap: DK }); prism(f.box(.32, l - .32, -.1, .2), g + 3.1, g + 5.35, { wall: '#3a3f42', trim: '#25282a', type: 4, bay: .22, storey: 9, smooth: 1, cap: DK }); }
+    // the curve south of the doors, as on the plan; heights from photo 022: brick to 9.6 m, seven deep white frames with louvres above a dark canopy
+    const pts = SETZER.bow.flatMap(q => SZ(...q)), back = SZ(-12, -20.47); prism([...pts, ...back], p - .6, p + 9.6, br); prism([...pts, ...back], p + 9.6, p + 9.8, { wall: '#4a4c4e', type: 3, smooth: 1, cap: '#8b8f91' });
+    const N = pts.length / 2 - 1, at = t => { t = Math.max(0, Math.min(.9999, t)) * N; const k = t | 0, f = t - k; return [pts[2 * k] + (pts[2 * k + 2] - pts[2 * k]) * f, pts[2 * k + 1] + (pts[2 * k + 3] - pts[2 * k + 1]) * f]; };
+    for (let i = 0; i < 7; i++) { const f = face(at((i + .05) / 7), at((i + .95) / 7)), l = f.len; for (const u of [0, l - .32]) prism(f.box(u, u + .32, -.25, .85), p - .6, p + 6.9, st); prism(f.box(-.05, l + .05, -.25, .95), p + 6.8, p + 7.65, st, 1); prism(f.box(-.02, l + .02, -.2, 1.15), p + 3.12, p + 3.46, dk('#3f4448'), 1); prism(f.box(.32, l - .32, -.2, .18), p, p + 3.14, { ...gl(.95, 2.6), wall: '#30363a' }); prism(f.box(.32, l - .32, -.2, .2), p + 3.4, p + 6.85, { wall: '#3a3f42', trim: '#25282a', type: 4, bay: .22, storey: 9, smooth: 1, cap: DK }); }
   }
   montagneOutside(K, by['montagne-center']);
   { // ── Science & Technology: brick bar, louvred west side, glass corner under a steel pergola ──

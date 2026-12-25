@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { lookOf, landmarks } from './looks.js';
 import { buildCovered, entrances, openPad } from './covered.js';
-import { RINGS } from './halls.js'; import { SETZER } from './covered.js'; import { WEST, setzerRing, westWalls } from './west.js'; import { SOUTH, southWalls } from './south.js';
+import { RINGS } from './halls.js'; import { SETZER, SZ } from './covered.js'; import { WEST, setzerRing, westWalls } from './west.js'; import { SOUTH, southWalls } from './south.js';
 import { peek, PEEK_GLSL } from './inside.js'; import { gladys, inTown } from './gladys.js'; import { inPlant } from './plant.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
@@ -48,8 +48,8 @@ export function buildBuildings(world) {
     b.i = i; const seed = (i * .61803) % 1 * .999 + use, L = b.look = inTown(b) ? { custom: 1, wall: '#8d7a62', cap: '#6a5a4b' } : inPlant(b) ? { custom: 1, wall: '#c9cbc8', cap: '#d9dad6' } : lookOf(b, seed); if (b.id) by[b.id] = b;
     if (b.id === 'lucas-engineering') for (let k = 0; k < b.ring.length; k += 2) { if (b.ring[k] < 43) b.ring[k] = 45.3; else if (Math.abs(b.ring[k] - 101.6) < 1) b.ring[k] = 103.4; else if (Math.abs(b.ring[k] - 74) < .8) b.ring[k] = 74.4; }   // the outline includes the open walkways on the west side of the wings
     if (RINGS[b.id]) b.ring = [...RINGS[b.id]]; const over = WEST[b.id] || SOUTH[b.id]; if (over) { b.ring = [...over]; delete b.roof; delete b.rm; }
-    if (b.id === 'barnes-noble-at-lamar-university') b.ring = [...SETZER.D, ...SETZER.C, ...SETZER.A, ...b.ring.slice(6)];      // the pavilion is narrower than the survey's outline (photo 022)
-    if (b.id === 'setzer-student-center') b.ring.splice(0, 8, -6.4, 378.9, -16.3, 361.5, -28.2, 367.5, -30.5, 363.1), setzerRing(b);      // and a court lies between it and the bookstore
+    if (b.id === 'barnes-noble-at-lamar-university') b.ring = SETZER.shop.flatMap(p => SZ(...p));      // the bookstore as on the plan; the survey has the name on Setzer's front
+    if (b.id === 'setzer-student-center') b.ring.splice(0, 16, ...SETZER.court.flatMap(p => SZ(...p)), ...SZ(10.2, -8.3), ...SZ(-6.6, -8.3), ...SETZER.bow.slice().reverse().flatMap(([x, z]) => SZ(x, z - .7))), setzerRing(b);      // the bookstore, the court beside it, the doors at the back of the porch, and the curve south of them
     if (b.id === 'wayne-a-reaud-building') for (let k = 0; k < b.ring.length; k += 2) if (b.ring[k + 1] < -490) b.ring[k + 1] = -487;      // the outline includes the open terrace under the portico
     b.ring = orient(b.ring, true);
     if (L.hole) b.holes = [K.poly(...L.hole, 28)];

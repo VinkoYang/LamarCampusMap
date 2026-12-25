@@ -10,8 +10,8 @@ import { Trees } from './trees.js';
 import { Surface } from './surface.js';
 
 const RAD = Math.PI / 180;
-// ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer; plaza at the south gate of the Montagne Center (concrete; the photo has a red object and its shadow there)
-const PAVED = [[-134.6, 393.9, -.449, -.8935, 11.4, 6.9], [340.65, 329.5, 1, 0, 10.85, 20]];
+// ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. Front porch, terrace and court of Setzer; its west porch; plaza at the south gate of the Montagne Center (concrete; the photo has a red object and its shadow there)
+const PAVED = [[-32.9, 356.5, .4067, .9135, 15.7, 10.5], [-134.6, 393.9, -.449, -.8935, 11.4, 6.9], [340.65, 329.5, 1, 0, 10.85, 20]];
 export class World {
   constructor(data, tiers) {
     this.d = data; this.q = tiers; this.half = data.half;

@@ -68,6 +68,7 @@ def today(walks):
     """What the photos of December 2026 show and the older survey does not."""
     out = [w for w in walks if w['a'] != [-18.0, 203.91]                       # the round Mary Gray Plaza is open to the sky
            and w['n'] != 'Library to Wimberly'                                 # taken down with the renovation (photos 051, 052)
+           and w['a'] != [-46.29, 344.9]                                       # the shelter south of Setzer's front doors (photo 022)
            and w['a'] != [-38.0, 150.23]]                                      # so is the short arm south of the library (photo 049)
     J = [6.5, 368.7]                                                           # photo 020 stands where the two walks meet, under one roof
     for w in out:

@@ -16,7 +16,7 @@
   {"id": "019", "lng": -94.0741212, "lat": 30.0437367, "heading": 130.5, "file": "data/panos/019_quad-cafe-terrace.jpg", "caption": "Raised terrace on the Quad", "taken": "2026-12-24", "building": "archer-building"},
   {"id": "020", "lng": -94.0744277, "lat": 30.0438366, "heading": 265.8, "file": "data/panos/020_covered-walk-junction.jpg", "caption": "Covered-walk junction by Archer Physics", "taken": "2026-12-24", "building": "archer-building"},
   {"id": "021", "lng": -94.0742398, "lat": 30.0439658, "heading": 321.0, "file": "data/panos/021_archer-physics.jpg", "caption": "Archer Physics, entrance", "taken": "2026-12-24", "building": "archer-building"},
-  {"id": "022", "lng": -94.0746495, "lat": 30.0436263, "heading": 297.8, "file": "data/panos/022_setzer-front.jpg", "caption": "Setzer Student Center, front entrance", "taken": "2026-12-24", "building": "setzer-student-center"},
+  {"id": "022", "lng": -94.0747096, "lat": 30.0436615, "heading": 297.2, "file": "data/panos/022_setzer-front.jpg", "caption": "Setzer Student Center, front entrance", "taken": "2026-12-24", "building": "setzer-student-center"},
   {"id": "023", "lng": -94.0748477, "lat": 30.0442583, "heading": 72.0, "file": "data/panos/023_geology.jpg", "caption": "Geology Building, entrance", "taken": "2026-12-24", "building": "geology"},
   {"id": "024", "lng": -94.0751723, "lat": 30.0446196, "heading": 240.0, "file": "data/panos/024_psychology.jpg", "caption": "Psychology, entrance", "taken": "2026-12-24", "building": "social-behavioral-sciences"},
   {"id": "025", "lng": -94.075351, "lat": 30.044842, "heading": 177.8, "file": "data/panos/025_science-plaza.jpg", "caption": "Brick plaza by Chemistry and the Science Auditorium", "taken": "2026-12-24", "building": "chemistry"},

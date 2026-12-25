@@ -38,7 +38,8 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 - 按照片修模型(orbs-2,2026-12-24):
   - 魔球位置写在 `tools/build_panos.py` 的 `FIX`(45 个室外点按楼顶线或柱脚方位重算)和 `TURN`(028、029 朝向补 15°、25°)。011、015、021、025、030 沿用 GPS;017、018、030、034 被树挡,误差可能较大。
   - 图书馆前的长廊已拆。那一带只按照片做,**不要再参考地图或航拍**;长廊数据在 `tools/build_covered.py` 的 `today()` 里改。
-  - Setzer 正面、小院、坡道:`covered.js` 的 `SETZER` 和 `entrance`;广场、路灯、标牌:`campus.js` 的 `library()`、`setzer()`、`nameSigns()`;Archer 长廊和门:`covered.js` 的 `physics()`。没写来源的尺寸是看照片估的。
+  - Setzer 正面、小院、坡道:`covered.js` 的 `SZ`(平面图坐标到校园坐标)、`SETZER` 和 `entrance`;广场、路灯、标牌:`campus.js` 的 `library()`、`setzer()`、`nameSigns()`;Archer 长廊和门:`covered.js` 的 `physics()`。没写来源的尺寸是看照片估的。
+  - Setzer 正门(2026-12-25 重做):平面图最东边那条线(像素 1446)是平台边,不是外墙;砖立面在 1404,真正的门在 1352,中间是有顶的室外门廊。魔球 022 按台阶、立面、两组门的距离重算,离平台边 4.9 m。二楼、屋檐、南侧弧墙的高度从 022 量;书店前墙和小院照平面图。平面图存 `04_data/setzer_floorplan_2024-11/`。
   - Setzer 西门实际凹进楼里约 11 m,模型的门还在外墙上,门廊和 028、029 按模型的门摆。
   - Cherry 室内:`tools/build_inside.py`、`cherry.js`、`atrium.js`、`stairs.js`。
 - 图片版:`walk.html?pictures`,12 处 360 度全景,不加载 3D。没有 WebGL 2 或 import map 的设备自动用它。全景在 `img/walk/pano-*.webp`,从 3D 校园里渲染,建筑外观大改后要重做。`?high` 强制高画质,`?low` 强制低画质。
