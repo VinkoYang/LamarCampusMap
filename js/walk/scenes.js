@@ -10,16 +10,24 @@ const FIT = ['Sports_Male_02', 'Sports_Male_03', 'Sports_Male_04', 'Sports_Femal
 const ring = (n, r) => Array.from({ length: n }, (_, i) => { const a = -1.25 + 2.5 * i / (n - 1); return [Math.sin(a) * r, Math.cos(a) * r, a + PI, null]; });
 const LIST = [
   { k: 'sweep', at: ['setzer-student-center', 52, 12], paved: 1, yaw: .8, hours: [[6, 11], [13, 17]], spots: [[0, 0, 0, 'sweep', 0]], room: .9, who: ['Gardener_Male_01'], wear: { pack: 0, nospecs: 1, music: 0 } },
-  { k: 'taichi', at: [0, -296], yaw: .6, hours: [[6.5, 10], [16.5, 19.5]], spots: [[0, 1.8, 0, 'taichi', 0], [-1.7, 0, 0, 'taichi', .25], [1.7, 0, 0, 'taichi', .4], [0, -1.7, 0, 'taichi', .55]], few: 2, who: YOUNG, wear: PLAIN },
+  { k: 'taichi', core: 2, at: [0, -296], yaw: .6, hours: [[6.5, 10], [16.5, 19.5]], spots: [[0, 1.8, 0, 'taichi', 0], [-1.7, 0, 0, 'taichi', .25], [1.7, 0, 0, 'taichi', .4], [0, -1.7, 0, 'taichi', .55]], few: 2, who: YOUNG, wear: PLAIN },
   { k: 'toss', at: [70, -290], yaw: 1, hours: [[10, 19.5]], pass: 'toss', gap: 13, F: 1, who: FIT, wear: TEAM },
-  { k: 'break', at: ['setzer-student-center', 40, 55], yaw: 0, hours: [[11, 14], [16, 22]], spots: [[0, 0, 0, 'breakdance', 0], ...ring(5, 2.7)], few: 3, who: YOUNG, wear: PLAIN },
-  { k: 'macarena', at: ['mary-john-gray-library', 60, 40], yaw: 2, hours: [[11.5, 14], [17, 21.5]], spots: [[-1.8, 0, 0, 'macarena', 0], [-.6, .3, 0, 'macarena', .06], [.6, .3, 0, 'macarena', .12], [1.8, 0, 0, 'macarena', .03]], few: 2, who: YOUNG.slice().reverse(), wear: PLAIN },
+  { k: 'break', core: 3, at: ['setzer-student-center', 40, 55], yaw: 0, hours: [[11, 14], [16, 22]], spots: [[0, 0, 0, 'breakdance', 0], ...ring(5, 2.7)], few: 3, who: YOUNG, wear: PLAIN },
+  { k: 'macarena', core: 3, at: ['mary-john-gray-library', 60, 40], yaw: 2, hours: [[11.5, 14], [17, 21.5]], spots: [[-1.95, 0, 0, 'macarena', 0], [-.65, 0, 0, 'macarena', .06], [.65, 0, 0, 'macarena', .12], [1.95, 0, 0, 'macarena', .03], [-1.3, -1.5, 0, 'macarena', .1], [0, -1.5, 0, 'macarena', .04], [1.3, -1.5, 0, 'macarena', .15]], few: 4, who: YOUNG.slice().reverse(), wear: PLAIN },
   { k: 'violin', at: ['james-m-jimmy-simmons-music-building', 0, -45], yaw: 0, hours: [[10, 20.5]], spots: [[0, 0, 0, 'violin', 0], [-.7, 2.6, PI - .3, null], [.6, 2.9, PI + .2, null]], few: 2, who: ['Female_Adult_09', 'Male_Adult_13', 'Female_Adult_15'], wear: PLAIN },
   { k: 'salsa', at: ['brooks-shivers-dining-hall', 45, 0], yaw: 0, hours: [[16.5, 22.5]], spots: [[-1.7, 0, 0, 'salsa', 0], [-1.7, 0, 0, 'salsa2', 0], [1.9, .6, 1.2, 'salsa', 8], [1.9, .6, 1.2, 'salsa2', 8]], few: 2, room: 1.3, who: ['Male_Adult_11', 'Female_Party_02', 'Male_Adult_18', 'Female_Party_01'], wear: PLAIN },
   { k: 'chicken', at: ['campbell-hall-cardinal-village-iv', 50, 0], yaw: 0, hours: [[12, 21]], spots: [[0, 0, 0, 'chicken', 0], [0, 0, 0, 'chicken2', 0]], room: 1.1, who: ['Male_Adult_20', 'Female_Adult_02'], wear: PLAIN },
   { k: 'kick', at: ['gentry-hall-cardinal-village-i', 45, 0], yaw: .4, hours: [[9, 12], [14, 19.8]], pass: 'kick', gap: 11, F: 2.7, who: ['Sports_Male_02', 'Sports_Male_03'], wear: GYM },
+  // on the fields: the practice field, the stadium, the grass inside the track
+  { k: 'toss', fix: [34, 366], yaw: 1.5, hours: [[9, 21.5]], pass: 'toss', gap: 14, F: 1.05, who: ['Male_Adult_17', 'Sports_Male_04'], wear: TEAM },
+  { k: 'toss', fix: [36, 392], yaw: 1.7, hours: [[15, 21.5]], pass: 'toss', gap: 13, F: 1, who: ['Sports_Male_02', 'Male_Adult_10'], wear: TEAM, pc: 1 },
+  { k: 'toss', fix: [430, -298], yaw: 2.4, hours: [[9, 21.5]], pass: 'toss', gap: 15, F: 1.1, who: ['Sports_Male_03', 'Male_Adult_17'], wear: TEAM },
+  { k: 'toss', fix: [452, -322], yaw: 2.2, hours: [[14, 21.5]], pass: 'toss', gap: 13, F: 1, who: ['Male_Adult_10', 'Sports_Female_02'], wear: TEAM, pc: 1 },
+  { k: 'kick', fix: [84, 372], yaw: .2, hours: [[9, 21.5]], pass: 'kick', gap: 12, F: 2.7, who: ['Sports_Male_02', 'Sports_Male_03'], wear: GYM },
+  { k: 'kick', fix: [-389, -330], yaw: 1.2, hours: [[8, 21.5]], pass: 'kick', gap: 12, F: 2.7, who: ['Sports_Male_03', 'Sports_Male_02'], wear: GYM },
+  { k: 'kick', fix: [-396, -272], yaw: .5, hours: [[14, 21.5]], pass: 'kick', gap: 10, F: 2.6, who: ['Sports_Female_02', 'Sports_Male_04'], wear: TEAM, pc: 1 },
   { k: 'dribble', at: ['sheila-umphrey-recreational-sports-center', 0, 62], paved: 1, edge: 1.3, yaw: 0, hours: [[9, 21]], spots: [[0, 0, 0, null], [1.1, 1.9, PI + .5, null]], few: 1, who: ['Sports_Male_04', 'Male_Adult_17'], wear: TEAM },
-  { k: 'warmup', fix: [-361.5, -292], yaw: -PI / 2, hours: [[6, 11], [16, 20.5]], spots: [[0, 0, 0, 'warmup', 0], [1.9, .3, 0, 'warmup', 1.2], [-1.8, .2, 0, 'warmup', 2.6]], few: 1, who: ['Sports_Female_02', 'Sports_Male_04', 'Female_Adult_12'], wear: TEAM },
+  { k: 'warmup', core: 2, fix: [-361.5, -292], yaw: -PI / 2, hours: [[6, 11], [16, 20.5]], spots: [[0, 0, 0, 'warmup', 0], [1.9, .3, 0, 'warmup', 1.2], [-1.8, .2, 0, 'warmup', 2.6]], few: 1, who: ['Sports_Female_02', 'Sports_Male_04', 'Female_Adult_12'], wear: TEAM },
   { k: 'bat', fix: [-57, 599.4], yaw: 0, hours: [[10, 12.5], [14.5, 19.5]], who: ['Male_Adult_10', 'Male_Adult_17'], wear: { pack: 0, nospecs: 1, cap: '#a5131f', legs: '#c9c6bd' } },
   { k: 'wipe', wall: 'mary-john-gray-library', yaw: 0, hours: [[7, 12]], spots: [[0, 0, 0, 'wipe', 0]], who: ['Gardener_Male_01'], wear: { pack: 0, nospecs: 1, music: 0 } },
 ];
@@ -45,6 +53,7 @@ export class Scenes {
   place(keep = []) {
     const W = this.w, few = this.few, far = few ? 58 : 34;
     for (const d of LIST) {
+      if (few && d.pc) continue;
       const s = { ...d, L: [], who: d.who }; if (d.pass) s.spots = [[0, -d.gap / 2, 0, null], [0, d.gap / 2, PI, null]]; if (d.k === 'bat') s.spots = [[0, 0, 0, null], [0, 0, 0, null]]; else if (few && d.few) s.spots = s.spots.slice(0, d.few); const free = (x, z) => keep.every(q => Math.hypot(q[0] - x, q[1] - z) > far);
       if (d.fix) [s.x, s.z] = d.fix; else if (d.wall) { if (!this.wall(s, d.wall)) continue; } else {
         let [x, z] = d.at; if (typeof x === 'string') { const b = W.d.buildings.find(b => b.id === x); if (!b) continue; x = b.c[0] + d.at[1]; z = -b.c[1] + d.at[2]; }
@@ -68,10 +77,11 @@ export class Scenes {
       const pose = (c, x = {}) => play(M[c], x), grip = (...L) => (p, k) => { for (const s of L) fist(p, J, s, k); };
       if (s.k === 'dribble' && !i) this.dribble(s, a, M, arms); else if (s.pass) { a.c = M[s.pass]; a.pose = pose(s.pass); } else if (s.k === 'bat') { a.c = M[i ? 'bat' : 'pitch']; a.pose = pose(i ? 'bat' : 'pitch', { then: i ? grip('L ', 'R ') : null }); }
       else if (q[3]) { p.pose = p.last = pose(q[3], { lag: a.lag, then: { sweep: grip('L ', 'R '), violin: grip('R '), wipe: null }[q[3]] }); p.poseK = 1; } else a.idle = true;
-      s.L.push(a); if (s.L.length === s.spots.length) this.ready(s, J);
+      s.L.push(a); if (s.L.length === this.need(s)) this.ready(s, J); else if (s.on) p.root.visible = !s.away;
     } catch (e) { console.warn(s.k, e); s.bad = true; } finally { this.busy = false; }
   }
-  // everybody is here: the things they use, and who begins
+  need(s) { return Math.min(s.core || 99, s.spots.length); }      // core = with this many it begins, the rest join in
+  // enough of them are here: the things they use, and who begins
   ready(s, J) {
     const G = s.G = new THREE.Group(), add = (...L) => { for (const m of L) { m.castShadow = true; m.frustumCulled = false; G.add(m); } }; this.scene.add(G); if (THINGS[s.k]) add(s.ball = THINGS[s.k]());
     if (s.k === 'sweep') { add(s.rod = rod(.013, '#b08a55'), s.end = new THREE.Mesh(new THREE.BoxGeometry(.40, .09, .07), mat('#3b3f42'))); }
@@ -98,7 +108,7 @@ export class Scenes {
   update(time, dt, P, cam) {
     const h = this.w.hour ?? 14, fair = !/rain|snow|drizzle/.test(this.w.weather || ''); this.peds.length = 0;
     for (const s of this.S) {
-      const d = Math.hypot(s.x - P.x, s.z - P.z), on = !s.bad && fair && d < this.R + (s.on ? 8 : 0) && s.hours.some(([a, b]) => h > a && h < b); if (on && s.L.length < s.spots.length) this.fill(s); const go = on && s.L.length === s.spots.length && s.G; if (s.on !== !!go) { s.on = !!go; s.fresh = true; for (const q of s.L) q.p.root.visible = !!go; if (s.G) s.G.visible = !!go; } if (!go) continue;
+      const d = Math.hypot(s.x - P.x, s.z - P.z), on = !s.bad && fair && d < this.R + (s.on ? 8 : 0) && s.hours.some(([a, b]) => h > a && h < b); if (on && s.L.length < s.spots.length) this.fill(s); const go = on && s.L.length >= this.need(s) && s.G; if (s.on !== !!go) { s.on = !!go; s.fresh = true; for (const q of s.L) q.p.root.visible = !!go; if (s.G) s.G.visible = !!go; } if (!go) continue;
       const away = cam && (s.x - cam.position.x) * cam.dx + (s.z - cam.position.z) * cam.dz < -14, D = Math.min(dt, .1); s.t += D; for (const q of s.L) this.peds.push(q.p.pos); if (s.away !== away) { s.away = away; for (const q of s.L) q.p.root.visible = !away; s.G.visible = !away; } if (away) continue;
       if (s.pass) this.passing(s, D); else if (s.k === 'bat') this.batting(s, D);
       for (const q of s.L) { const p = q.p; if (!s.pass && s.k !== 'bat') p.clock = s.t; if (q.idle) this.watch(s, q, D); p.mesh.castShadow = d < 45; p.update(D); } this.things(s, D);
