@@ -167,3 +167,4 @@ body.still > :not(#still) { display: none; }
 #menu .vers small { font-weight: 400; opacity: .65; }
 #menu .vers ul { margin: 0; padding-left: 1.1rem; }
 #menu .vers li { margin: .2rem 0; line-height: 1.4; }
+@media (max-width: 520px) { #menu-in .row { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); } #menu-in .row > :last-child:nth-child(odd) { grid-column: 1 / -1; } }

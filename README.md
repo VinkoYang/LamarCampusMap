@@ -245,4 +245,4 @@ python tools/build_indoor.py ../../04_data/indoor/cherry-engineering.trace.json 
 
 **下一栋楼:** 拍平面图 → 复制一份描图文件,填 `panel` → 用 `prep/register.py` 求 `reg` → `prep/ocr.py` 读房间号 → 描走廊 → `build_indoor.py --check` 看叠加图。
 
-**手机自测:** 打开 `walk.html?test`,点 Explore freely,放半分钟不动,页面会显示帧率,以及卡在显卡还是处理器。
+**手机自测:** 点 Explore freely 进入,再点 Menu 里的 Speed test(或打开 `walk.html?test`),放半分钟不动,页面会显示帧率,以及卡在显卡还是处理器。
