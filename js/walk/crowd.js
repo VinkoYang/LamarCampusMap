@@ -1,5 +1,5 @@
 // People on campus: they walk the mapped paths alone or in small groups, stop to chat, text and sit. Simulated, not real people.
-import * as THREE from 'three';
+import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 import { curve } from './traffic.js';
 import { stairAt } from './covered.js';
@@ -22,7 +22,7 @@ export class Crowd {
   next(a, b) { const o = this.adj[b].filter(n => n !== a); if (!o.length) return -1; const [bx, bz] = this.nodes[b], ux = bx - this.nodes[a][0], uz = bz - this.nodes[a][1], f = o.filter(n => { const x = this.nodes[n][0] - bx, z = this.nodes[n][1] - bz; return x * ux + z * uz > .3 * Math.hypot(x, z) * Math.hypot(ux, uz); }); return any(f.length && Math.random() < .8 ? f : o); }
   set count(n) { this.want = n; }
   target() { return Math.round(this.want * level(this.w.hour ?? 14, this.w.weekend, this.w.weather)); }
-  async grow() { if (this.busy) return; this.busy = 1; try { let k = this.made++; const of = k => this.ids[(k * 5 + 2 + (k / this.ids.length | 0)) % this.ids.length]; while (of(k) === this.me && this.ids.length > 1) k = this.made++; const jog = this.L.filter(c => c.jog).length < this.joggers() && this.L.length > 5, c = { p: await Person.make(jog ? any(SPORT.filter(i => i !== this.me && this.ids.includes(i))) : of(k), this.scene), off: true, role: 'walk', lag: 0, jog }; c.p.dress(this.made * 31 + (Math.random() * 1e4 | 0), jog ? RUN : undefined); c.brolly = Math.random() < .76; c.p.umbC = Math.random() * 8 | 0; c.p.root.visible = false; this.L.push(c); } finally { this.busy = 0; } }
+  async grow() { if (this.busy) return; this.busy = 1; try { let k = this.made++; const of = k => this.ids[(k * 5 + 2 + (k / this.ids.length | 0)) % this.ids.length]; while (of(k) === this.me && this.ids.length > 1) k = this.made++; const jog = this.L.filter(c => c.jog).length < this.joggers() && this.L.length > 5, c = { p: await Person.make(jog ? any(SPORT.filter(i => i !== this.me && this.ids.includes(i))) : of(k), this.scene), off: true, role: 'walk', lag: 0, jog }; c.p.dress(this.made * 31 + (Math.random() * 1e4 | 0), jog ? RUN : undefined); c.brolly = Math.random() < .76; c.p.umbC = Math.random() * 8 | 0; c.p.root.visible = false; await fresh(c.p, this.scene); this.L.push(c); } finally { this.busy = 0; } }
 
   // ── where a group starts ──
   // would the visitor notice somebody appearing or vanishing here? Not behind a building, not behind the camera, not a speck far away
@@ -49,7 +49,7 @@ export class Crowd {
   }
   // a few people running laps on Ty Terrell Track, the way everybody runs them: with the left side to the grass
   async laps(dt, P) {
-    const far = Math.hypot(P.x + 389, P.z + 303.6), on = far < 190 && this.joggers() > 0, L = this.track ||= []; if (on && L.length < (this.w.q.low ? 2 : 4) && !this.lapBusy) { this.lapBusy = true; const n = L.length, p = await Person.make(SPORT[(n * 3 + 1) % SPORT.length], this.scene); p.dress(n * 57 + 9, RUN); L.push({ p, s: n * 97 + 20, lane: [.5, 1.6, .5, 2.7][n], v: [3.1, 3.7, 2.7, 3.4][n] }); this.lapBusy = false; }
+    const far = Math.hypot(P.x + 389, P.z + 303.6), on = far < 190 && this.joggers() > 0, L = this.track ||= []; if (on && L.length < (this.w.q.low ? 2 : 4) && !this.lapBusy) { this.lapBusy = true; const n = L.length, p = await Person.make(SPORT[(n * 3 + 1) % SPORT.length], this.scene); p.dress(n * 57 + 9, RUN); p.root.visible = false; await fresh(p, this.scene); p.root.visible = true; L.push({ p, s: n * 97 + 20, lane: [.5, 1.6, .5, 2.7][n], v: [3.1, 3.7, 2.7, 3.4][n] }); this.lapBusy = false; }
     for (const c of L) { c.p.root.visible = on; if (!on) continue; c.s += c.v * dt; const at = s => { const S = 46.6, r = 32.6 + c.lane, A = 2 * S, B = Math.PI * r; s %= 2 * (A + B); const [u, v] = s < A ? [s - S, r] : s < A + B ? [S + r * Math.sin((s - A) / r), r * Math.cos((s - A) / r)] : s < 2 * A + B ? [S - (s - A - B), -r] : [-S - r * Math.sin((s - 2 * A - B) / r), -r * Math.cos((s - 2 * A - B) / r)]; return [-389 + v, -303.6 - u]; }, [x, z] = at(c.s), [X, Z] = at(c.s + .3); c.p.pos.set(x, this.w.stand(x, z), z); c.p.yaw = Math.atan2(X - x, Z - z); c.p.speed = c.v; c.p.update(dt); }
   }
   // what somebody standing alone is up to

@@ -1,7 +1,7 @@
 // The rooms seen from the street. While you are near a building you can enter, its room is drawn from your place into a picture, and
 // the glass of the facade and the open doorways show that picture. Also here: the open doors themselves, and the light inside the rooms.
 import * as THREE from 'three';
-import { Kit, kitMaterial } from './kit.js';
+import { Kit, kitMaterial } from './kit.js'; import { room as warm } from './warm.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), inv = new THREE.Matrix4(), N = 24, FAR = 75, DARK = '#26282a';
 // what the facade shader and the doorways read
@@ -63,9 +63,14 @@ export class Inside {
   // draws the closest room, if one is near and in view
   draw(time, dt, cam, night, dull, low) {
     let best = null, D = FAR; for (const d of this.doors) { const l = Math.hypot(d.x - cam.position.x, d.hole.position.y - cam.position.y, d.z - cam.position.z); if (l < D) { D = l; best = d; } } if (this.via) { best = this.via; D = 1; }      // somebody walks through this one now
-    const u = peek.uInK; let show = false; if (best) { const o = this.rooms.build(best, this.me); this.n++; show = D < (this.reach ?? FAR) && this.shot(o, best, cam, time, dt, night, dull, low); }
+    const u = peek.uInK; let show = false; if (best) { const o = this.rooms.build(best, this.me); this.n++; if (!o.warm) warm(o, this.target(low), this.guest); show = (o.ready || !!this.via) && D < (this.reach ?? FAR) && this.shot(o, best, cam, time, dt, night, dull, low); }
     if (this.last !== best?.id) { u.value = 0; this.last = best?.id; for (const d of this.doors) d.hole.material.uniforms.on.value = d.id === best?.id ? 1 : 0; }
     u.value = show ? Math.min(1, u.value + dt * 2.5) * 1 : 0; if (show) u.value = Math.min(u.value, Math.max(0, Math.min(1, ((this.reach || FAR) - D) / (this.reach < 40 ? 6 : 12))));
+  }
+  // the picture the rooms are drawn into, as large as the screen asks for
+  target(low) {
+    this.R.getDrawingBufferSize(this.size); const k = low ? .5 : .7, w = Math.max(2, this.size.x * k | 0), h = Math.max(2, this.size.y * k | 0);
+    if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: low ? 0 : 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); peek.uInT.value = this.rt.texture; peek.uInD.value = this.rt.depthTexture; } if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); return this.rt;
   }
   shot(o, d, cam, time, dt, night, dull, low) {
     const R = this.R, c2 = this.cam, m = o.m; if (!m) return false; c2.projectionMatrix.copy(cam.projectionMatrix); c2.projectionMatrixInverse.copy(cam.projectionMatrixInverse); inv.copy(m).invert(); c2.matrix.multiplyMatrices(inv, cam.matrixWorld); c2.matrixWorld.copy(c2.matrix); c2.matrixWorldAutoUpdate = false; c2.matrixWorldInverse.copy(c2.matrixWorld).invert(); a.setFromMatrixPosition(c2.matrixWorld);
@@ -74,7 +79,7 @@ export class Inside {
     for (const g of o.glass) { if ((a.x - g.x) * g.nx + (a.z - g.z) * g.nz < .2 || n >= N) continue; const h = g.h || 2.6; let near = false, X0 = 1, Y0 = 1, X1 = -1, Y1 = -1; for (const s of [-1, 1]) for (const v of [-1, 1]) for (const f of [0, 5]) { b.set(g.x + g.nz * s * (g.w / 2 + .5) + g.nx * f, g.y + v * h, g.z - g.nx * s * (g.w / 2 + .5) + g.nz * f); const e = vp.elements, w = e[3] * b.x + e[7] * b.y + e[11] * b.z + e[15]; if (w < .1) { near = true; continue; } b.applyMatrix4(vp); X0 = Math.min(X0, b.x); X1 = Math.max(X1, b.x); Y0 = Math.min(Y0, b.y); Y1 = Math.max(Y1, b.y); }
       if (near) { X0 = Y0 = -1; X1 = Y1 = 1; } if (X1 <= -1 || X0 >= 1 || Y1 <= -1 || Y0 >= 1) continue; x0 = Math.min(x0, X0); x1 = Math.max(x1, X1); y0 = Math.min(y0, Y0); y1 = Math.max(y1, Y1); peek.uInP.value[n].set(g.x, g.z, g.nx, g.nz); peek.uInQ.value[n++].set(g.w / 2 + .5, g.y, h); }
     if (this.via) { x0 = y0 = -1; x1 = y1 = 1; } else if (!n) return false; peek.uInN.value = n; peek.uInM.value.copy(inv); peek.uInB.value = .8 + .25 * night; R.getDrawingBufferSize(this.size); peek.uInR.value.copy(this.size);
-    const k = low ? .5 : .7, w = Math.max(2, this.size.x * k | 0), h = Math.max(2, this.size.y * k | 0); if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: low ? 0 : 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); peek.uInT.value = this.rt.texture; peek.uInD.value = this.rt.depthTexture; } if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
+    const { width: w, height: h } = this.target(low);
     const X = Math.max(0, Math.floor((Math.max(-1, x0) + 1) / 2 * w) - 2), Y = Math.max(0, Math.floor((Math.max(-1, y0) + 1) / 2 * h) - 2); this.rt.scissor.set(X, Y, Math.min(w - X, Math.ceil((Math.min(1, x1) + 1) / 2 * w) - X + 2), Math.min(h - Y, Math.ceil((Math.min(1, y1) + 1) / 2 * h) - Y + 2)); this.rt.scissorTest = true;
     // the room lives on: its people walk, and the lamps throw their shadows round the point you look at
     o.dull = dull; const bx = o.box; this.far.set(Math.max(bx[0], Math.min(bx[2], a.x)), -4, Math.max(bx[1], Math.min(bx[3], a.z))); o.update(time, dt, this.far, night); const every = this.n % (low ? 30 : 8) === 1; for (const s of o.suns ||= o.scene.children.filter(q => q.isDirectionalLight)) { s.shadow.autoUpdate = false; if (every) s.shadow.needsUpdate = true; }

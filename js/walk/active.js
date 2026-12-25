@@ -1,6 +1,6 @@
 // People keeping fit outdoors: a yoga class on the lawn and a few doing jumping jacks, squats and lunges near the recreation center.
 // The classes, their places and hours are made up; joggers on the paths and the track are in crowd.js.
-import * as THREE from 'three';
+import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), sm = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, HALVES = [['L ', 1], ['R ', -1]];
@@ -41,7 +41,7 @@ export class Active {
     this.lay = () => { let n = 0; for (const s of this.S) if (s.on && s.kind === 'yoga') s.spots.forEach(([x, z], i) => { mats.setMatrixAt(n, M.compose(V(x, W.stand(x, z) + .035, z), Q.setFromAxisAngle(V(0, 1, 0), s.yaw), V(1, 1, 1))); mats.setColorAt(n++, C.set(['#5a3f8c', '#1f7a72', '#b23a5a', '#2d5fa8', '#d98a2b', '#6b7f3a', '#8a4fa0'][i % 7])); }); mats.count = n; mats.visible = n > 0; if (n) { mats.instanceMatrix.needsUpdate = true; mats.instanceColor.needsUpdate = true; } };
   }
   async fill(s) {
-    if (this.busy) return; this.busy = true; const i = s.L.length, no = this.S.indexOf(s) * 3 + i, p = await Person.make(SPORT[no % SPORT.length], this.scene); p.dress(no * 71 + 5, WEAR); p.J = this.J(); p.H = p.a.hip * .985; p.clock = 0; const [x, z] = s.spots[i], lead = i === 0; p.pos.set(x, this.w.stand(x, z) + (s.kind === 'yoga' ? .04 : 0), z); p.yaw = lead ? s.yaw + Math.PI : s.yaw; p.pose = p.last = s.kind === 'yoga' ? yoga(lead ? .05 : -.02 * i) : DRILL[['squat', 'jacks', 'lunge', 'squat'][i % 4]]; p.poseK = 1; p.flat = true; s.L.push(p); this.busy = false;
+    if (this.busy) return; this.busy = true; const i = s.L.length, no = this.S.indexOf(s) * 3 + i, p = await Person.make(SPORT[no % SPORT.length], this.scene); p.dress(no * 71 + 5, WEAR); p.root.visible = false; await fresh(p, this.scene); p.root.visible = true; p.J = this.J(); p.H = p.a.hip * .985; p.clock = 0; const [x, z] = s.spots[i], lead = i === 0; p.pos.set(x, this.w.stand(x, z) + (s.kind === 'yoga' ? .04 : 0), z); p.yaw = lead ? s.yaw + Math.PI : s.yaw; p.pose = p.last = s.kind === 'yoga' ? yoga(lead ? .05 : -.02 * i) : DRILL[['squat', 'jacks', 'lunge', 'squat'][i % 4]]; p.poseK = 1; p.flat = true; s.L.push(p); this.busy = false;
   }
   update(time, dt, P, cam) {
     const W = this.w, h = W.hour ?? 14, fair = !/rain|snow|drizzle/.test(W.weather || ''); this.peds.length = 0; let ch = false;

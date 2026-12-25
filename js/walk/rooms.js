@@ -78,8 +78,8 @@ export class Rooms {
   constructor(world, ids, low) { Object.assign(this, { w: world, ids, low, made: {}, now: null, doors: [] }); }
   door(id, x, z, r, name, make, more) { const d = { id, x, z, r, name, make, ...more }; this.doors.push(d); return d; }
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
-  build(d, me) {
-    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= []; if (!R.old) for (const q of this.doors) if (q.id === d.id) passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); light(R, R.lit); R.cast(this.ids, me).catch(() => {}); } return R;
+  build(d, me, cast = true) {
+    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= []; if (!R.old) for (const q of this.doors) if (q.id === d.id) passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); light(R, R.lit); } if (cast && !R.casting) R.casting = R.cast(this.ids, me).catch(() => {}); return R;
   }
   open(d, me) {
     const R = this.build(d, me), W = this.w; this.now = R; for (const s of R.suns || []) s.shadow.autoUpdate = true;

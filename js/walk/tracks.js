@@ -1,6 +1,6 @@
 // Marks in the snow: two dark ruts in every lane that carries cars, lines of old footprints along the walks, and fresh prints behind
 // people near you, which the falling snow fills again. The lanes and walks are the map's; where a wheel or a shoe went is illustrative.
-import * as THREE from 'three';
+import { person as fresh } from './warm.js'; import * as THREE from 'three';
 const LIFE = 110, UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 const NOISE = 'float th2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); } float tvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(th2(i), th2(i+vec2(1,0)), f.x), mix(th2(i+vec2(0,1)), th2(i+vec2(1,1)), f.x), f.y); }';
 export class Tracks {
@@ -15,7 +15,7 @@ export class Tracks {
       const s0 = side(best(into[a].filter(v => v !== e.b), v => dir(v, a))), s1 = side(best(adj[e.b].filter(v => v.b !== a).map(v => v.b), v => dir(e.b, v))), l = e.lane; strip(xy[a][0] + s0[0] * l, xy[a][1] + s0[1] * l, xy[e.b][0] + s1[0] * l, xy[e.b][1] + s1[1] * l, s0, s1, 1.25, e.cls ? 1 : .6, .035); }));
     for (const [x0, z0, x1, z1] of this.walks) { const l = Math.hypot(x1 - x0, z1 - z0); if (l < 1.5) continue; const s = [-(z1 - z0) / l, (x1 - x0) / l]; strip(x0, z0, x1, z1, s, s, .75, 2, .02); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('trk', new THREE.Float32BufferAttribute(q, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
-    const mat = (vertex, body) => { const m = new THREE.MeshStandardMaterial({ roughness: .8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.uSnow = W.u.snow; s.uniforms.uTime = W.u.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vP;' + vertex[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;' + vertex[1]); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vP; uniform float uSnow, uTime;' + NOISE).replace('#include <color_fragment>', body); }; m.customProgramCacheKey = () => 'track' + body.length; return m; };
+    const mat = (vertex, body) => { const m = new THREE.MeshStandardMaterial({ roughness: .8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide, forceSinglePass: true }); m.onBeforeCompile = s => { s.uniforms.uSnow = W.u.snow; s.uniforms.uTime = W.u.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vP;' + vertex[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;' + vertex[1]); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vK; varying vec3 vP; uniform float uSnow, uTime;' + NOISE).replace('#include <color_fragment>', body); }; m.customProgramCacheKey = () => 'track' + body.length; return m; };
     this.road = new THREE.Mesh(g, mat(['attribute vec3 trk;', 'vK = trk;'], `float far = length(vViewPosition), a = 0.; vec3 col = vec3(.17, .17, .175);
       if (vK.z < 1.5) { float sway = (tvn(vec2(vK.y * .035, 3.)) - .5) * .5, s2 = (tvn(vec2(vK.y * .05, 9.)) - .5) * .8, e = (tvn(vP.xz * 9.) - .5) * .05 + (tvn(vP.xz * .7) - .5) * .07, soft = .08 + far * .0012;
         float r1 = 1. - smoothstep(.13, .13 + soft, abs(abs(vK.x - sway * .5) - .76) + e), r2 = 1. - smoothstep(.09, .09 + soft, abs(abs(vK.x - s2 * .5) - .76) + e);
@@ -29,7 +29,7 @@ export class Tracks {
   }
   // walkers: { pos, yaw, speed } and so on
   update(time, P, walkers) {
-    const s = this.w.u.snow.value; this.group.visible = s > .2; if (s <= .2) return; if (!this.road) this.build(); const W = this.w; let put = false;
+    const s = this.w.u.snow.value; if (s > .02 && !this.road) { this.build(); fresh(this.group, this.w.group.parent).then(() => { this.ok = true; }); } this.group.visible = s > .2 && !!this.ok; if (s <= .2) return; const W = this.w; let put = false;
     for (const c of walkers) {
       const x = c.pos.x, z = c.pos.z; if (Math.abs(x - P.x) > 32 || Math.abs(z - P.z) > 32) continue; let q = this.last.get(c); if (!q) this.last.set(c, q = { x, z, s: 1 }); const d = Math.hypot(x - q.x, z - q.z); if (d < (c.speed > 3 ? 1.15 : .66)) continue; q.x = x; q.z = z; q.s = -q.s; if (d > 2.5 || !(c.speed > .2) || W.dry?.(x, z, c.pos.y + 2)) continue;
       const g = W.stand(x, z); if (Math.abs(c.pos.y - g) > .12) continue; const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw); P0.set(x + cs * .10 * q.s, g + .012, z - sn * .10 * q.s); this.prints.setMatrixAt(this.n, M.compose(P0, Q.setFromAxisAngle(UP, c.yaw + Math.PI + q.s * -.09), ONE)); this.born.setX(this.n, time); this.n = (this.n + 1) % this.N; put = true;

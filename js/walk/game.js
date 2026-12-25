@@ -1,5 +1,5 @@
 // The open campus: jobs, the official tour, birds to find. Keeps its state in this browser only.
-import * as THREE from 'three';
+import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 import { Kit, kitMaterial } from './kit.js';
 import { INTRO, SPOTS, TOUR, tx } from './guide.js';
@@ -83,7 +83,7 @@ export class Game {
     for (const b of this.birds) { if (!b.m.visible) continue; const d = Math.hypot(b.x - P.x, b.z - P.z); if (d > 120) continue; b.m.rotation.y = t * 1.2; if (d < 1.5 && this.playing()) { b.m.visible = false; this.S.birds.push(b.i); this.add(10); this.keep(); this.sound.play.bird?.(); const w = INTRO[b.id] || this.spot[b.id]?.text; this.banner(this.zh() ? `红雀 ${this.S.birds.length} / ${this.birds.length}` : `Cardinal ${this.S.birds.length} of ${this.birds.length}`, '+10', w && tx(w)); } }
     for (const c of [...this.givers.map(g => g.c), J?.p, ...(this.old || [])]) if (c) { const p = c.p, d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (d < 7 || c.talk) p.yaw += Math.atan2(Math.sin(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw), Math.cos(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw)) * Math.min(1, dt * 4); p.lookAt = d < 8 ? P : null; if (!c.waved && d < 9 && !c.talk) { c.waved = true; p.do('wave'); } if (d < 60) p.update(dt); }
   }
-  async person(key, a, look) { let h = 7; for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 997; const ids = this.ids.filter(i => i !== this.me().id), p = await Person.make(ids[h % ids.length], this.scene); p.dress(h, look?.wear); p.pos.set(a.x, this.W.stand(a.x, a.z), a.z); p.yaw = a.dx === undefined ? Math.random() * 6 : Math.atan2(a.x - a.dx, a.z - a.dz); if (look === 'read') { p.pose = p.last = 'read'; p.hold('book'); } else if (look) { p.idle = look.idle || 'idle'; if (look.hold) p.hold(look.hold); if (look.call) p.call = true; } return { p, role: 'quest', unit: null }; }
+  async person(key, a, look) { let h = 7; for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 997; const ids = this.ids.filter(i => i !== this.me().id), p = await Person.make(ids[h % ids.length], this.scene); p.dress(h, look?.wear); p.root.visible = false; await fresh(p, this.scene); p.root.visible = true; p.pos.set(a.x, this.W.stand(a.x, a.z), a.z); p.yaw = a.dx === undefined ? Math.random() * 6 : Math.atan2(a.x - a.dx, a.z - a.dz); if (look === 'read') { p.pose = p.last = 'read'; p.hold('book'); } else if (look) { p.idle = look.idle || 'idle'; if (look.hold) p.hold(look.hold); if (look.call) p.call = true; } return { p, role: 'quest', unit: null }; }
   marks(P) {
     const B = this.blips; B.length = 0; const J = this.job, a = J && this.target(); if (a && !(this.step.hint && Math.hypot(a.x - P.x, a.z - P.z) > 60)) B.push({ x: a.x, z: a.z, icon: '★', color: YEL, ink: '#1b1716', r: 15, edge: true });
     else if (!J && this.touring < 0) for (const g of this.givers) if (!this.S.done.includes(g.q.id)) B.push({ x: g.x, z: g.z, icon: '!', color: YEL, ink: '#1b1716', r: 13 });
