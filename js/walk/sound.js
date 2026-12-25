@@ -1,6 +1,6 @@
 // All sound but the voices is made in the browser. Loops of shaped noise and small synthesized events, on three buses:
 // weather (rain, wind), campus (birds, insects, traffic) and what you do yourself (steps, bicycle).
-let A, out, wx, amb, own, shelter, hush, B = {}, L = {}, off = false;
+let A, out, wx, amb, own, shelter, hush, talkBus, B = {}, L = {}, off = false;
 const get = (k, d) => +(localStorage.getItem('walk-' + k) ?? d), V = { vol: get('vol', .6), wx: get('vol-wx', .8), amb: get('vol-amb', .8) };
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const volume = (v, k = 'vol') => { if (v !== undefined) { V[k] = v; localStorage.setItem(k === 'vol' ? 'walk-vol' : 'walk-vol-' + k, v); const g = { vol: out, wx, amb }[k]; if (g) g.gain.setTargetAtTime(v, A.currentTime, .1); } return V[k]; };
@@ -23,9 +23,9 @@ const node = { gain: g => { const n = A.createGain(); n.gain.value = g; return n
 const wire = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[0]; };
 function bed(name, buf, to, ...f) { const s = A.createBufferSource(), g = node.gain(0); s.buffer = B[buf]; s.loop = true; s.loopEnd = B[buf].end || B[buf].duration; wire(s, ...f, g, to); s.start(0, R() * 2); L[name] = { g, f, s }; }
 export function start(ctx) {
-  if (A && !ctx) { if (A.state === 'suspended') A.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!ctx && !X) return; off = !!ctx; A = ctx || new X(); L = {}; make();
+  if (A && !ctx) { if (A.state === 'suspended') A.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!ctx && !X) return; off = !!ctx; A = ctx || new X(); L = {}; CW = null; make();
   const lim = A.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .25; out = node.gain(V.vol); wire(out, lim, A.destination);
-  wx = node.gain(V.wx); shelter = node.filt('lowpass', 19000, .4); amb = node.gain(V.amb); hush = node.filt('lowpass', 19000, .4); const lift = node.gain(1.9); own = node.gain(1); wire(shelter, wx, out); wire(hush, lift, amb, out); own.connect(out);
+  wx = node.gain(V.wx); shelter = node.filt('lowpass', 19000, .4); amb = node.gain(V.amb); hush = node.filt('lowpass', 19000, .4); const lift = node.gain(1.9); own = node.gain(1); wire(shelter, wx, out); wire(hush, lift, amb, out); own.connect(out); talkBus = lift;
   const f = node.filt;
   bed('air', 'white', shelter, f('highpass', 1100, .5), f('lowpass', 7500, .5)); bed('body', 'brown', shelter, f('lowpass', 520), f('highpass', 60)); bed('hard', 'hard', shelter, f('highpass', 1500, .5)); bed('soft', 'soft', shelter, f('lowpass', 3200, .5)); bed('leaf', 'soft', shelter, f('bandpass', 2300, .5)); bed('roof', 'roof', wx, f('lowpass', 2600, .5));
   bed('low', 'brown', shelter, f('bandpass', 170, .6)); bed('howl', 'white', shelter, f('bandpass', 420, 5)); bed('rustle', 'white', shelter, f('bandpass', 3300, .5)); bed('flap', 'brown', shelter, f('bandpass', 420, 1.1));
@@ -88,10 +88,45 @@ function shot(name, k, g, rate = 1, to = own, pan = 0, at = 0) {
   wire(s, v, ...(pan ? [node.pan(pan)] : []), to); s.start(A.currentTime + at, c[0], c[1] + .01); return true;
 }
 
+// ── crowd murmur ──
+// Two loops from data/sound/crowd.mp3 (tools/audio/crowd.py): near, the people within about 30 m, and far, the rest of the square, duller.
+// Each is as loud as the people actually around you: someone in a group counts as one talker, someone alone a quarter, a jogger a tenth, and the level
+// goes with the square root of the count (voices that do not keep time with each other add up that way). The sound leans to the side the people are on.
+// Inside a building the room's own people make the near loop (Setzer louder and with an echo, the library almost silent) and the square outside
+// comes through the walls as a dull far loop. When someone talks to you, or a talk nearby can be heard, the murmur steps back.
+let CW = null, cwT = 0, cwOut = [0, 0];
+function murmur() {
+  const b = BANK.crowd; if (!b || !b.c.near || !b.c.far) return null; const sr = A.sampleRate, n = sr * 1.6 | 0, ir = A.createBuffer(2, n, sr), echo = A.createConvolver(), duck = node.gain(1), send = node.gain(0);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { y += (R() * 2 - 1 - y) * .35; d[i] = i < sr * .015 ? 0 : y * Math.exp(-6.9 * i / n); } }   // a dark tail, a different one in each ear
+  echo.buffer = ir; wire(duck, talkBus); wire(duck, send, echo, talkBus);
+  const lane = k => { const [at, len, g] = b.c[k], s = A.createBufferSource(), v = node.gain(0), f = node.filt('lowpass', 19000, .5), p = node.pan(0); s.buffer = b.b; s.loop = true; s.loopStart = at; s.loopEnd = at + len; wire(s, v, f, p, duck); s.start(0, at + R() * len); return { v, f, p, g }; };
+  return { duck, send, near: lane('near'), far: lane('far'), d: 1, n: [0, 0] };
+}
+// people: [{ off, p: { pos }, unit: { M, jog } } or { p, g }] · ear: [x, z, yaw, y]; y only inside, where people on other floors count less
+function heads(P, [x, z, yaw, y]) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw); let a = 0, b = 0, pa = 0, pb = 0;
+  for (const c of P) {
+    if (c.off) continue; const q = c.p.pos, dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz); if (d > 120) continue;
+    let k = c.unit?.jog ? .1 : (c.unit?.M.length > 1 || c.g) ? 1 : .25; if (y !== undefined && Math.abs((q.y || 0) - y) > 2.5) k *= .25;
+    const side = (dx * cs - dz * sn) / (d + 2), wn = k / (1 + (d / 9) ** 2) * clamp((32 - d) / 10), wf = k * clamp((d - 8) / 14) / (1 + (d / 45) ** 2); a += wn; b += wf; pa += wn * side; pb += wf * side;
+  }
+  return [a, b, a ? pa / a : 0, b ? pb / b : 0];
+}
+function crowd(dt, s) {
+  if (BANK.crowd === undefined) preload('crowd'); if (!CW && BANK.crowd) CW = murmur(); if (!CW) return; const now = A.currentTime, room = s.room || '';
+  if ((cwT -= dt) < 0) { cwT = .25; const [a, b, pa, pb] = s.people && s.ear ? heads(s.people, s.ear) : [0, 0, 0, 0]; CW.n = [a, b]; let gn, gf, fn = 19000, ff = 19000, echo = 0, pf = pb;
+    if (room) { const k = /setzer/.test(room) ? 1.6 : /library/.test(room) ? .08 : 1; gn = Math.min(.45, .11 * Math.sqrt(a + .5 * b) * k); gf = (/library/.test(room) ? .08 : .3) * (cwOut[0] + cwOut[1]); fn = 6500; ff = 380; echo = /setzer/.test(room) ? .5 : /library/.test(room) ? .15 : .25; pf = 0; }
+    else { gn = Math.min(.35, .11 * Math.sqrt(a)); gf = Math.min(.3, .055 * Math.sqrt(b)); cwOut = [gn, gf]; if (s.inside) { gn *= .5; gf *= .5; fn = ff = 700; } }     // inside on the bus: the windows are shut
+    const set = (p, v, T) => p.setTargetAtTime(v, now, T); set(CW.near.v.gain, gn * CW.near.g, 1.2); set(CW.far.v.gain, gf * CW.far.g, 1.2); set(CW.near.f.frequency, fn, .3); set(CW.far.f.frequency, ff, .3); set(CW.near.p.pan, clamp(pa * .9, -.8, .8), .8); set(CW.far.p.pan, clamp(pf * .6, -.5, .5), 1.2); set(CW.send.gain, echo, .5); }
+  const hv = said ? clamp(said.g.gain.value / 1.5) : 0, d = clamp(1 - .6 * hv - (s.talk ? .45 : 0), .3, 1); if (Math.abs(d - CW.d) > .02) { CW.d = d; CW.duck.gain.setTargetAtTime(d, now, .25); }
+}
+export const murmurs = () => CW && { near: +CW.near.v.gain.value.toFixed(4), far: +CW.far.v.gain.value.toFixed(4), pan: [+CW.near.p.pan.value.toFixed(2), +CW.far.p.pan.value.toFixed(2)], duck: +CW.duck.gain.value.toFixed(2), echo: +CW.send.gain.value.toFixed(2), heads: CW.n.map(v => +v.toFixed(2)) };
+
 // s: rain snow wet wind(m/s) gust · under inside · grass litter trees(0–1 leaf cover near you) · hour night season warm act(animals 0–1) · road flag[distance, pan] · mode speed moved fly
+// · people (the crowd near you, or the room's people inside) ear[x, z, yaw, y] room (building id inside) talk (someone is talking to you)
 let birdT = 1, dripT = 1, clankT = 1, stepS = 0;
 export function update(t, dt, s) {
-  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) preload('ui');
+  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) preload('ui'); crowd(dt, s);
   const r = s.rain, heavy = clamp((r - .45) / .55), dull = s.inside ? 1 : s.under ? .72 : 0, open = 1 - dull, w = clamp(s.wind / 21, 0, 1.25), g = s.gust * clamp(s.wind / 9, .1, 1.3), paved = s.grass ? .25 : 1;
   shelter.frequency.setTargetAtTime(19000 * (open ** 2.4) + 620, A.currentTime, .25); hush.frequency.setTargetAtTime(s.inside ? 700 : 19000 - 15500 * clamp(s.snow), A.currentTime, .6);
   // rain: air, ground, leaves, canopy

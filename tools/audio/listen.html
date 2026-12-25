@@ -31,6 +31,17 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 <h2>Interface 界面音效</h2>
 <table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
 
+<h2>Crowd 人群嘈杂声</h2>
+<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = nothing: the site had no murmur. A calm day's faint wind plays under it, as on the site.</p>
+<table id="crowd"><tbody>
+<tr><td class="k">Play</td><td><button id="cr-on">Start</button><button id="cr-off">Stop</button> <span id="cr-read"></span></td></tr>
+<tr><td class="k">People nearby 附近人数</td><td><input id="cr-n" type="range" min="0" max="80" step="1" value="25"> <b id="cr-n-v"></b><small>Spread 3–63 m from you, most within 30 m; seven in ten stand in pairs and talk (count 1), the rest walk alone (count ¼).</small></td></tr>
+<tr><td class="k">Where they are</td><td><select id="cr-dir"><option value="around">all around</option><option value="left">on your left</option><option value="right">on your right</option><option value="far">all far away (40–90 m)</option></select></td></tr>
+<tr><td class="k">Where you are</td><td><select id="cr-room"><option value="">outside</option><option value="bus">on the bus</option><option value="setzer">inside Setzer (louder, echo)</option><option value="mary-john-gray-library">inside the library (almost silent)</option><option value="dade-phelan-building">inside another building</option></select><small>Inside, the people are the room's own and the square outside comes through the walls as it sounded when you left it.</small></td></tr>
+<tr><td class="k">Step back 压低</td><td><label><input id="cr-talk" type="checkbox"> someone is talking to you</label> <button id="cr-say">Overheard talk nearby</button><small>The overheard line plays a recorded voice at the strength hear.js gives a talker 3 m away.</small></td></tr>
+<tr><td class="k">Loop seam 接缝</td><td><button id="cr-near">near loop, raw, twice</button><button id="cr-far">far loop, raw, twice</button><small>40 s each: the loop played two times in a row, before the page sets any level, so the join at 20 s can be heard.</small></td></tr>
+</tbody></table>
+
 <h2>Fast sweep 快速滑过</h2>
 <p>Move the mouse quickly across the 30 buttons, or press a sweep: 30 hover sounds in 1.2 s, as the site sends them (spaced to 45 ms, quieter when they come thick and fast).</p>
 <div class="sweep"><button id="sw-old">Sweep, old</button><button id="sw-new">Sweep, new (bank)</button></div>
@@ -76,7 +87,7 @@ function ctx() {
 async function cand(group, id) {
   ctx(); if (C.state !== 'running') await C.resume();
   const b = bufs[id] ||= await fetch(`tools/audio/cand/${group}/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no)));
-  const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * (id.startsWith('arrive') ? .01 : .03); g.gain.value = index[group].cand[id].gain; s.connect(g); g.connect(master); s.start();
+  const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = group === 'crowd' ? 1 : 1 + (Math.random() * 2 - 1) * (id.startsWith('arrive') ? .01 : .03); g.gain.value = index[group].cand[id].gain ?? 1; s.connect(g); g.connect(master); s.start();
 }
 function wake() { OLD.start(); NEW.start(); NEW.preload('ui'); ctx(); C.resume(); }
 document.addEventListener('pointerdown', wake, { capture: true });
@@ -97,6 +108,27 @@ for (const [k, zh, what, old] of KINDS) {
 for (let i = 0; i < 30; i++) { const b = document.createElement('button'); b.textContent = i + 1; b.onpointerover = e => { if (e.pointerType === 'mouse') NEW.ui('hover'); }; $('grid').append(b); }
 const sweep = M => { for (let i = 0; i < 30; i++) setTimeout(() => M.ui('hover'), 30 + i * 40); };
 $('sw-old').onclick = () => sweep(OLD); $('sw-new').onclick = () => sweep(NEW);
+
+// crowd: NEW.update() every frame with a still, dry, calm noon and a made-up crowd
+let crowdOn = false, folk = [], talkT = 0, lastT = 0;
+function place() {
+  const n = +$('cr-n').value, dir = $('cr-dir').value; $('cr-n-v').textContent = n; folk = [];
+  for (let i = 0; i < n; i++) {
+    const r = dir === 'far' ? 40 + 50 * Math.random() : 3 + 60 * Math.random() ** 1.5, a = dir === 'left' ? -Math.PI / 2 + (Math.random() - .5) * 1.6 : dir === 'right' ? Math.PI / 2 + (Math.random() - .5) * 1.6 : Math.random() * 6.283;
+    const pos = { x: Math.sin(a) * r, z: -Math.cos(a) * r, y: 0 }, pair = Math.random() < .7; folk.push(pair ? { p: { pos }, unit: { M: [0, 1] }, g: 1 } : { p: { pos }, unit: { M: [0] } });
+  }
+}
+['cr-n', 'cr-dir'].forEach(k => $(k).oninput = place); place();
+function frame(ms) {
+  if (!crowdOn) return; requestAnimationFrame(frame); const t = ms / 1000, dt = Math.min(.1, t - (lastT || t)); lastT = t; const where = $('cr-room').value, room = where && where !== 'bus' ? where : undefined;
+  NEW.update(t, dt, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: !!room, inside: !!where, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: folk, ear: [0, 0, 0, room ? 0 : undefined], room, talk: $('cr-talk').checked });
+  if (talkT > 0) { talkT -= dt; NEW.heard(Math.max(0, 1 - 3 / 10.5) ** 1.3, .3); }
+  const m = NEW.murmurs(); $('cr-read').textContent = m ? `near ${m.near} · far ${m.far} · pan ${m.pan} · step back ×${m.duck} · echo ${m.echo} · count ${m.heads}` : `crowd bank: ${NEW.banks().crowd || 'not asked yet'}`;
+}
+$('cr-on').onclick = () => { if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
+$('cr-off').onclick = () => { crowdOn = false; NEW.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] }); };
+$('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = NEW.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = NEW.clip(u); } if (b) { NEW.speak(b); talkT = b.duration + .2; } };
+$('cr-near').onclick = () => cand('crowd', 'near'); $('cr-far').onclick = () => cand('crowd', 'far');
 </script>
 </body>
 </html>
