@@ -11,7 +11,7 @@ import { Lesson } from './lesson.js';
 import { Outside } from './window.js';
 import { Life } from './life.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
-import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from './people.js';
+import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from './people.js'; import { Mime } from './mymoves.js'; 
 import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
 import { ridden } from './bikes.js';
@@ -125,7 +125,7 @@ function rackSpot(p) {                // beside the first door, clear of walls a
 }
 let people, pickNo = 0;
 async function choose(i) {
-  const L = everyone(), no = ++pickNo; people ||= new WhosWho(document.querySelector('.pick-who'), L, choose); people.set(i); const p = await Person.make(L[i], rooms?.now?.scene || scene); if (no !== pickNo) return p.dispose(); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); if (body.classList.contains('gate')) me.do('wave');
+  const L = everyone(), no = ++pickNo; people ||= new WhosWho(document.querySelector('.pick-who'), L, choose); people.set(i); const p = await Person.make(L[i], rooms?.now?.scene || scene); if (no !== pickNo) return p.dispose(); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.mime = new Mime(me, joints()); me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); if (body.classList.contains('gate')) me.do('wave');
 }
 function gate() {
   const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)); starts ||= new StartList($('from'), $('from-list'), { top, rest, esc, norm, pick: id => { startAt = id; goTo(id); } }); starts.set(places.get(startAt));
@@ -284,7 +284,7 @@ function autoWalk(dt, v) {
 // ── sitting, riding ──
 function leave() {
   if (st.mode === 'bike') { const b = st.bike; b.position.set(st.p.x, W.stand(st.p.x, st.p.z), st.p.z); b.rotation.set(0, st.face, 0); b.busy = false; st.roll?.end(); st.roll = null; props.park(b); st.bike = null; for (const k of [.9, -.9]) { const X = st.p.x + Math.cos(st.face) * k, Z = st.p.z - Math.sin(st.face) * k; if (!W.blocked(X, Z)) { st.p.x = X; st.p.z = Z; break; } } sound.play.door(); }
-  if (st.mode === 'sit') { const q = st.seat; if (q.b) { if (q.e > 0) st.p.copy(q.F); q.b.used = null; } me.poseK = q.e; me.sitK = undefined; st.seat = null; }
+  if (st.mode === 'sit') { const q = st.seat; if (q.b) { if (q.e > 0) st.p.copy(q.F); q.b.used = null; } me.poseK = q.e; me.sitK = me.sitU = undefined; st.seat = null; }
   if (st.mode === 'bus') { const b = st.ride; st.p.set(b.x - b.uz * (b.hw + 1.3), 0, b.z + b.ux * (b.hw + 1.3)); free(); st.p.y = W.stand(st.p.x, st.p.z); st.off = false; sound.play.door(); me.root.visible = true; }
   st.mode = 'foot'; st.v = 0; me.pose = null; st.dist = Math.min(st.dist, st.zoom);
 }
@@ -293,7 +293,7 @@ function bikeUp(dt) { st.p.y = W.floor(st.p.x, st.p.z, st.p.y); me.crank -= st.v
 // Sitting down: walk round to the front of the seat, turn, then lower yourself while the feet stay where they are. Standing up is the same backwards.
 const FRONT = .44, ease = u => u * u * u * (u * (6 * u - 15) + 10);
 function sit(b) {
-  st.mode = 'sit'; st.v = 0; me.act = null; const q = st.seat = { b, ph: b ? 'go' : 'down', t: 0, e: 0, held: true, path: [] }; me.sitOff = 0; if (!b) { me.pose = 'lawn'; me.sitK = 0; return; }
+  st.mode = 'sit'; st.v = 0; me.act = null; const q = st.seat = { b, ph: b ? 'go' : 'down', t: 0, e: 0, held: true, path: [] }; me.sitOff = 0; if (!b) { me.pose = 'lawn'; me.sitK = me.sitU = 0; return; }
   b.used = me; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = st.p.x - b.x, dz = st.p.z - b.z, side = dx * c - dz * s, ahead = dx * s + dz * c, o = b.one ? 0 : Math.max(-.5, Math.min(.5, side)), at = (u, f) => new THREE.Vector3(b.x + c * u + s * f, 0, b.z - s * u + c * f);
   q.S = at(o, 0); q.S.y = b.y ?? W.stand(q.S.x, q.S.z); q.f = b.one ? .28 : FRONT; q.F = at(o, q.f); q.F.y = b.y ?? W.stand(q.F.x, q.F.z);
   if (ahead < .2) { const k = (side < 0 ? -1 : 1) * (b.one ? .6 : 1.2); if (Math.abs(side) < Math.abs(k)) q.path.push(at(k, Math.min(-.1, ahead))); q.path.push(at(k, b.one ? .3 : .5)); } q.path.push(q.F);
@@ -307,10 +307,11 @@ function seating(dt, go) {
   st.v = 0; const soft = () => { if (b && !st.third && !drag && st.lastTurn > .3) st.yaw = turnTo(st.yaw, b.yaw + Math.PI, dt * 2.6); };
   if (q.ph === 'turn') { const a = Math.atan2(Math.sin(b.yaw - st.face), Math.cos(b.yaw - st.face)), w = Math.min(Math.abs(a), Math.min(1, q.t * 5) * (1.2 + Math.abs(a) * 4.5) * dt); st.face += Math.sign(a) * w; soft(); if (Math.abs(a) - w < .02) { st.face = b.yaw; q.ph = 'down'; q.t = 0; me.pose = 'sit'; me.sitK = 0; } return; }
   if (q.ph === 'sat') { if (go && !q.held) stand(); return; }
-  const T = b ? 1.15 : 1.35, u = Math.min(1, q.t / T); q.e = ease(q.ph === 'down' ? u : 1 - u); me.sitK = q.e; if (b) { st.p.lerpVectors(q.F, q.S, q.e); me.sitOff = q.f * (1 - q.e); } if (q.ph === 'down') soft();
+  const T = sitTime(q, q.ph), u = Math.min(1, q.t / T); if (!b) me.sitU = q.ph === 'down' ? u : 1 - u; q.e = ease(q.ph === 'down' ? u : 1 - u); me.sitK = q.e; if (b) { st.p.lerpVectors(q.F, q.S, q.e); me.sitOff = q.f * (1 - q.e); } if (q.ph === 'down') soft();
   if (u >= 1) { if (q.ph === 'down') q.ph = 'sat'; else { q.e = 0; leave(); } }
 }
-function stand() { const q = st.seat; if (!q) return; if (q.ph === 'go' || q.ph === 'turn') leave(); else if (q.ph === 'sat') { q.ph = 'up'; q.t = 0; } else if (q.ph === 'down') { q.ph = 'up'; q.t = (q.b ? 1.15 : 1.35) - q.t; } }
+function stand() { const q = st.seat; if (!q) return; if (q.ph === 'go' || q.ph === 'turn') leave(); else if (q.ph === 'sat') { q.ph = 'up'; q.t = 0; } else if (q.ph === 'down') { q.ph = 'up'; q.t = (1 - q.t / sitTime(q, 'down')) * sitTime(q, 'up'); } }
+const sitTime = (q, ph) => q.b ? 1.15 : !me.mime?.ready ? 1.35 : ph === 'up' ? 1.7 : 2.4;      // seconds; the captured way to the grass takes longer
 function rideBus() { const b = st.ride, y = Math.atan2(b.ux, b.uz); st.p.set(b.x, b.y, b.z); st.v = b.v; st.face = y; if (!drag && document.pointerLockElement !== view && st.lastTurn > 2.5) st.yaw = turnTo(st.yaw, y + Math.PI, .02); if (st.off && b.hold > 0) leave(); }
 
 // ── frisbee on the Quad ──
@@ -689,7 +690,7 @@ function alive(time, dt, P, c) {
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
   const stop = !$('menu').hidden || !$('map').hidden || !$('log').hidden; if (st.playing) { if (st.pass) { if (!stop) passing(dt); } else if (!stop && !st.photo && !talk) move(dt); else st.v = 0; pace(real); }
-  me.pos.copy(st.p); me.yaw = st.face; if (st.pass) { const q = st.pass, i = me.root.parent !== scene; me.pos.copy(q.P); if (i) me.pos.applyMatrix4(q.inv); me.yaw = q.face - (i ? q.turn : 0); } me.speed = (st.mode === 'foot' || st.seat?.ph === 'go') && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = fr && fr.who !== 'mate' && !fr.fly && fr.who !== 'lost' ? 'disc' : null; me.lookAt = talk ? talk.p.pos : fr?.fly ? fr.m.position : null; crowd.speed = st.playing && !st.fly && st.mode !== 'bus' ? st.v : 0; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw' && me.act !== 'catch') me.act = null; me.careful = !st.air; if (st.mode === 'foot' && (st.air || st.dip)) Object.assign(me.hop ||= {}, { air: st.air, dip: st.dip > 0, vy: st.vy }); else if (me.hop) me.hop.air = me.hop.dip = false; me.flat = !!rooms?.now || !!st.pass || st.mode !== 'foot'; if (st.mode !== 'bus') me.update(dt);
+  me.pos.copy(st.p); me.yaw = st.face; if (st.pass) { const q = st.pass, i = me.root.parent !== scene; me.pos.copy(q.P); if (i) me.pos.applyMatrix4(q.inv); me.yaw = q.face - (i ? q.turn : 0); } me.speed = (st.mode === 'foot' || st.seat?.ph === 'go') && st.v > .1 ? st.v : 0; if (st.mode === 'foot') me.pose = fr && fr.who !== 'mate' && !fr.fly && fr.who !== 'lost' ? 'disc' : null; me.lookAt = talk ? talk.p.pos : fr?.fly ? fr.m.position : null; crowd.speed = st.playing && !st.fly && st.mode !== 'bus' ? st.v : 0; if (st.v > .4 && me.act && me.actD < 900 && me.act !== 'throw' && me.act !== 'catch') me.act = null; if (me.has === 'phone' && me.act !== 'selfie') me.hold(null); me.careful = !st.air; if (st.mode === 'foot' && (st.air || st.dip)) Object.assign(me.hop ||= {}, { air: st.air, dip: st.dip > 0, vy: st.vy }); else if (me.hop) me.hop.air = me.hop.dip = false; me.flat = !!rooms?.now || !!st.pass || st.mode !== 'foot'; if (st.mode !== 'bus') me.update(dt);
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   if (rooms?.now) { const o = rooms.now; R.shadowMap.autoUpdate = true; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); if (shot) save(); return; }
