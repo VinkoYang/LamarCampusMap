@@ -59,7 +59,7 @@ for f in sorted(glob.glob(src + '/*/Export/*.fbx')):
     P = np.array(P); U = np.array(U); lo, hi = P.min(0), P.max(0); S = (hi - lo).max()
     n = len(P); pad = lambda a, t: np.c_[a, np.zeros(n)].astype(t)
     idx = np.concatenate([np.array(tri[k], '<u2') for k in (0, 1, 2)])
-    U = U - np.floor(U.min(0)) if U.min() < 0 else U
+    U = U - np.round(U.min(0))      # whole tiles only: a hair below zero is just the edge of the picture
     raw = b''.join(a.tobytes() for a in (pad(np.round((P - lo) / S * 32767), '<i2'), pad(np.round(np.array(Nn) * 127), 'i1'),
           np.round(np.clip(U, 0, 1) * 65535).astype('<u2'), np.array(Ji, 'u1'), np.array(Wt, 'u1'), idx))
     open(f'{out}/{name}.bin', 'wb').write(raw)

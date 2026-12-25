@@ -15,8 +15,8 @@ export class Outside {
   // let fn run with the outdoor answers of the world
   free(rooms, fn) { const W = this.w, keep = {}, solid = W.solid; for (const k of KEYS) { keep[k] = W[k]; delete W[k]; } W.solid = rooms.solid; try { fn(); } finally { Object.assign(W, keep); W.solid = solid; } }
   draw(rooms, o, cam, live) {
-    const g = this.pick(o, cam), c = this.cam; if (!g) { if (o.scene.background !== o.dark) o.scene.background = o.dark; return false; }
-    c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); c.matrixAutoUpdate = false; c.matrix.multiplyMatrices(g.m, cam.matrixWorld); c.matrix.decompose(c.position, c.quaternion, S); c.updateMatrixWorld(true); c.getWorldDirection(d); c.dx = d.x; c.dz = d.z;
+    const g = this.via || this.pick(o, cam), c = this.cam; if (!g) { if (o.scene.background !== o.dark) o.scene.background = o.dark; return false; }
+    c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix(); c.matrixAutoUpdate = false; c.matrix.multiplyMatrices(g.m, cam.matrixWorld); c.matrix.decompose(c.position, c.quaternion, S); c.updateMatrixWorld(true); c.getWorldDirection(d); c.dx = d.x; c.dz = d.z; c.wide = Math.tan(c.fov * Math.PI / 360) * c.aspect * 1.15;
     a.set(g.x + g.nx * (g.cut || 0), 0, g.z + g.nz * (g.cut || 0)).applyMatrix4(g.m); n.set(g.nx, 0, g.nz).transformDirection(g.m); this.eye.copy(a).addScaledVector(n, 1); this.free(rooms, () => live(this.eye, c));
     o.scene.background = null; this.clip(c, g); this.R.render(this.scene, c);
     // at a corner you look out of two walls at once: the other one gets a picture of its own, on its part of the screen only

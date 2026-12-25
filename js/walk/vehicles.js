@@ -45,7 +45,7 @@ export function carMaterial(world, wheels, move, single) {
       .replace('#include <emissivemap_fragment>', `vec3 vd = normalize(vViewPosition), rw = (vec4(reflect(-vd, normal), 0.) * viewMatrix).xyz; float fre = pow(1. - abs(dot(vd, normal)), 3.);
         if (pa < 2) totalEmissiveRadiance += mix(uLow * .35, mix(uLow, uTop, smoothstep(0., .6, rw.y)), smoothstep(-.05, .1, rw.y)) * (pa == 1 ? .16 + .6 * fre : .04 + .34 * fre);
         float up = (vec4(normal, 0.) * viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .85, .9), uSnow * smoothstep(.55, .9, up));
-        ${move ? 'if (pa == 4) totalEmissiveRadiance += vec3(1., .93, .8) * (.25 + 5. * uNight); if (pa == 5) totalEmissiveRadiance += vec3(1., .03, .02) * (vB * 1.6 + .9 * uNight);' : ''}
+        ${move ? 'if (pa == 4) totalEmissiveRadiance += vec3(1., .93, .8) * (.25 + 5. * uNight); if (pa == 5) { float bk = mod(floor(vB + .5), 2.); totalEmissiveRadiance += vec3(1., .03, .02) * (bk * 3.4 + .9 * uNight); } if ((pa == 4 || pa == 5) && abs(vL.z) > .5) { float sg = floor(floor(vB + .5) / 2.); if ((sg > 1.5 && vL.z > 0.) || (sg > .5 && sg < 1.5 && vL.z < 0.)) totalEmissiveRadiance = vec3(3., 1.05, .04); }' : ''}
         ${single ? 'if (pa == 1) totalEmissiveRadiance += vec3(1., .86, .62) * .22 * uNight;' : ''}`);
   };
   m.customProgramCacheKey = () => `car${move ? 1 : 0}${single ? 1 : 0}`;

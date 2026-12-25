@@ -1,5 +1,5 @@
 // What people on campus say. The people and their lives are made up; lines under FACTS are about the real campus and carry their source.
-import { zh } from './i18n.js';
+import { zh } from './i18n.js'; import { courses, event } from './studies.js';
 
 const any = L => L[Math.random() * L.length | 0], tx = p => p[zh() ? 1 : 0];
 let recent = [];
@@ -32,8 +32,6 @@ const HELLO = {
 const WX = {
   rain: [['I forgot my umbrella. Again.', '我又忘带伞了。'], ['The covered walks are my best friends today.', '今天长廊是我最好的朋友。'], ['My shoes gave up ten minutes ago.', '我的鞋十分钟前就放弃了。']],
   drizzle: [['Is this rain or is the air just wet?', '这算下雨，还是空气太湿？'], ['Not enough rain to run. Enough to complain.', '不够跑起来，够抱怨几句。']],
-  storm: [['We should not stand under a tree right now.', '现在别站在树下。'], ['If you hear thunder, go inside. Really.', '听到打雷就进屋，真的。']],
-  severe: [['Why are we talking? Get inside, away from windows!', '还聊什么？快进屋，离窗户远点！']],
   snow: [['Snow! In Beaumont! Take a photo of everything!', '下雪了！博蒙特！什么都拍下来！'], ['Nobody here owns a real coat.', '这里没人有像样的大衣。']],
   fog: [['I walked past my own building.', '我刚才走过了自己的楼。'], ['It feels like a film today.', '今天像在电影里。']],
   high: [['Look west in a little while. The sky is going to show off.', '过一会儿往西看，天空要表演了。'], ['Those thin clouds make the best sunsets.', '这种薄云，晚霞最好看。']],
@@ -72,15 +70,37 @@ const RUN = [['Whoa, slow down! Are you late?', '哇，慢点！要迟到了？'
 const SIT = [['I am not lazy, I am on a break.', '我不是懒，是在休息。'], ['There is room on the bench if you want it.', '长椅还有位置，想坐就坐。'], ['Best seat on campus, right here.', '全校最好的位子就在这。']];
 
 export function persona(c) { if (!c.who) { const i = Math.random() * WHO.length | 0; c.who = { i, mood: any(LOOK), met: 0, told: 0, does: any(DO) }; } return c.who; }
-export const label = c => c.tag ? tx(c.tag) : tx(WHO[persona(c).i]);
+// people at work indoors: what they are called, what they say first and what they can be asked. a: { name, list, point } of the building
+const JOBS = {
+  desk: { name: ['Information desk', '服务台'], hello: ['Welcome to the Setzer Student Center. What can I help you find?', 'Hi there! Information desk. Ask me anything.', 'Good to see you. Are you looking for something?'], again: ['Welcome back. Did you find it?', 'Hello again. What else can I look up for you?'], topics: [
+    ['What is in this building?', (c, a) => `The campus map lists ${a.list} here. The food court is on this floor.`],
+    ['Where can I get food?', (c, a) => { a.point('food'); return 'Down the hall that way. Look for the FOOD COURT sign.'; }],
+    ['Where is the Live Oak Ballroom?', (c, a) => { a.point('ballroom'); return 'Over there on this floor, room 110. The board next to my desk shows the other rooms.'; }],
+    ['Where are the meeting rooms?', (c, a) => { a.point('rooms'); return 'Rooms 120 to 127 are that way. Neches, Sabine II, Bayou South and Cypress I are on the board.'; }],
+    ['When are you open?', () => 'Hours change with the term and the holidays, so check lamar.edu before you come.'],
+    ['What do people ask you most?', () => fresh([['Where the food is. Then where the ballroom is. Then where they left their keys.', ''], ['"Is this the library?" It is not, but I can point you to it.', '']])]] },
+  cook: { name: ['Food counter', '餐台'], hello: ['Hi! What can I get you?', 'Next, please! What sounds good?'], again: ['Back for seconds?', 'Hungry again? Good.'], topics: [
+    ['What is good today?', () => fresh([['Whatever just came out. It is hot and it goes fast.', ''], ['Get in line before noon and you can have your pick.', '']])],
+    ['When is it busy?', () => 'Right around noon, when the classes let out.'],
+    ['How is your day going?', () => fresh([['On my feet since morning, but the people are nice.', ''], ['Busy. I like busy.', '']])]] },
+  keeper: { name: ['Storekeeper', '店主'], hello: ['Come in, come in. Mind the mud on your boots.', 'Welcome to Gladys City, friend.'], again: ['Back again? Make yourself at home.'], topics: [
+    ['What is this place?', () => 'Gladys City, the boomtown by the Spindletop oil field, as folks remember it from 1901.'],
+    ['What happened at Spindletop?', () => 'The Lucas gusher came in on January 10, 1901, and oil shot up over the derrick for days.'],
+    ['How is business?', () => fresh([['Everybody wants boots, rope and a bed, and there is not enough of any of them.', ''], ['Better than before the oil. Louder, too.', '']])]] },
+};
+export const job = c => JOBS[c.job];
+export const topics = c => job(c)?.topics || TOPICS;
+export const label = c => c.tag ? tx(c.tag) : c.job ? tx(job(c).name) : tx(WHO[persona(c).i]);
 // x = { hour, weather, season, wet, group, sit, ran }
 export function hello(c, x) {
-  const w = persona(c); w.met++; if (x.weather === 'severe') return fresh(WX.severe); if (w.met > 1) return fresh(AGAIN); if (x.ran) return fresh(RUN); if (x.sit && Math.random() < .6) return fresh(SIT); if (x.group && Math.random() < .5) return fresh(GROUP);
+  const w = persona(c); w.met++; const j = job(c); if (j) return any(w.met > 1 ? j.again : j.hello); if (w.met > 1) return fresh(AGAIN); if (x.ran) return fresh(RUN); if (x.sit && Math.random() < .6) return fresh(SIT); if (x.group && Math.random() < .5) return fresh(GROUP);
   if (Math.random() < .35 && WX[x.weather]) return fresh(WX[x.weather]); const h = x.hour; return fresh(HELLO[h < 5 || h >= 21.5 ? 'night' : h < 11 ? 'morning' : h < 13.6 ? 'noon' : h < 17.3 ? 'after' : 'evening']);
 }
 export const bye = () => fresh(BYE);
 export const TOPICS = [
   [['About you', '聊聊你'], c => { const w = persona(c); return fresh(WHO[w.i][2]); }],
+  [['What are you taking this term?', '这学期上什么课？'], c => { const L = courses(WHO[persona(c).i][0]); return L ? fresh(L.map(s => [s, s])) : fresh([['No classes for me. I am just here for the trees.', ''], ['I am not a student, but I hear a lot of lectures through open doors.', '']]); }],
+  [['Anything going on around here?', '最近有什么活动？'], (c, x) => fresh(event(x.season).map(s => [s, s]))],
   [['What do you do here for fun?', '平时在这玩什么？'], c => fresh(persona(c).does)],
   [['How about this weather?', '今天天气怎么样？'], (c, x) => fresh([...(WX[x.weather] || []), ...YEAR[Math.round(x.season) % 4]])],
   [['Any tips?', '有什么推荐？'], () => fresh(TIP.map(q => q[0]))],

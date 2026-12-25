@@ -3,11 +3,11 @@
 // How many cars, where they go, the shuttle loop and the bus loop are made up for this page.
 import * as THREE from 'three';
 import { KINDS, kindOf, paintOf, zero, done } from './vehicles.js';
-import { Kit, kitMaterial } from './kit.js';
+import { Kit, kitMaterial } from './kit.js'; import { CarLights } from './carlights.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color();
 const STEP = 1.5, B = 2.3;                                    // path sampling in metres, comfortable braking in m/s²
-export const RUSH = [[0, .06], [5, .06], [6.5, .45], [7.6, 1], [9, .85], [10, .6], [12, .72], [14, .62], [15.8, .85], [17.2, 1], [18.6, .6], [21, .32], [23, .12], [24, .06]];      // share of cars by hour, made up
+export const RUSH = [[0, .06], [5, .06], [6.5, .45], [7.6, 1], [9, .85], [10, .6], [12, .72], [14, .62], [15.8, .85], [17.2, 1], [18.6, .6], [20, .26], [21, .17], [22, .10], [23, .06], [24, .05]];      // share of cars by hour, made up
 export const curve = (L, h) => { for (let i = 1; i < L.length; i++) if (h <= L[i][0]) { const [a, x] = L[i - 1], [b, y] = L[i]; return x + (y - x) * (h - a) / (b - a); } return L[L.length - 1][1]; };
 
 export class Traffic {
@@ -22,7 +22,7 @@ export class Traffic {
     const big = this.adj.map(L => L.some(e => e.cls)); this.adj.forEach(L => L.forEach(e => { if (e.cls) big[e.b] = true; })); const rev = this.xy.map(() => []); this.adj.forEach((L, a) => L.forEach(e => { if (e.cls) rev[e.b].push(a); }));
     this.ends = this.xy.map((_, i) => i).filter(i => { const out = this.adj[i].filter(e => e.cls); return big[i] && (!out.length || (out.length === 1 && this.adj[out[0].b].some(e => e.b === i))); });
     this.from = new Map(this.ends.map(i => { const R = new Uint8Array(this.xy.length), H = [i]; R[i] = 1; while (H.length) for (const a of rev[H.pop()]) if (!R[a]) { R[a] = 1; H.push(a); } return [i, R]; }));      // where each way out can be reached from
-    this.meshes = fleet.set(this.max, true, true); this.posts();
+    this.meshes = fleet.set(this.max, true, true); this.posts(); this.lights = new CarLights(world, fleet);
   }
   get bus() { return this.lines[0]?.mesh; }
 
@@ -73,7 +73,7 @@ export class Traffic {
     for (const back of [90, 110, 130, 75, 150, 60, 180, 210]) { const p = (s.s - back + v.r.len) % v.r.len, [x, z] = this.on(v.r, p); if (v.r.zones.some(q => p + v.hl + 3 > q.a && p - v.hl - 1 < q.b) || this.all.some(o => o !== v && Math.hypot(o.x - x, o.z - z) < 26)) continue; this.drop(v); v.got.clear(); v.s = p; v.next = v.stops.indexOf(s); v.hold = 0; v.v = 5; this.pose(v); return true; } return false;
   }
   posts() {
-    for (const L of this.lines) { const zip = L.kind === 'zip', c = zip ? '#1d4a2c' : '#b3142b', k = new Kit().cyl(0, 0, 0, .04, .04, 2.5, '#17181a').box(0, 2.25, 0, .06, .5, .5, c).box(0, 2.25, 0, .07, .16, .34, zip ? '#e9d83c' : '#ffffff'), m = new THREE.InstancedMesh(k.geometry(), kitMaterial(this.w), L.stops.length); L.stops.forEach((s, i) => { m.setMatrixAt(i, M.compose(P.set(s.px, this.w.height(s.px, s.pz), s.pz), Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), S)); this.w.solid.round(s.px, s.pz, .1); }); m.castShadow = true; m.frustumCulled = false; this.w.group.add(m); }
+    for (const L of this.lines) { const zip = L.kind === 'zip', c = zip ? '#1d4a2c' : '#b3142b', k = new Kit().cyl(0, 0, 0, .04, .04, 2.5, '#17181a').box(0, 2.25, 0, .06, .5, .5, c).box(0, 2.25, 0, .07, .16, .34, zip ? '#e9d83c' : '#ffffff'), m = new THREE.InstancedMesh(k.geometry(), kitMaterial(this.w), L.stops.length); L.stops.forEach((s, i) => { m.setMatrixAt(i, M.compose(P.set(s.px, this.w.height(s.px, s.pz), s.pz), Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw), S)); this.w.solid.round(s.px, s.pz, .1); }); m.castShadow = true; m.frustumCulled = false; m.userData.still = true; this.w.group.add(m); }
   }
   // ── one step ──
   pose(v) { const a = this.on(v.r, v.s + v.wh[0][0], v.A ||= []), b = this.on(v.r, v.s + v.wh[1][0], v.Bk ||= []), dx = a[0] - b[0], dz = a[1] - b[1], l = Math.hypot(dx, dz) || 1, w = v.wh[0][0] - v.wh[1][0], k = -v.wh[1][0] / w; v.ux = dx / l; v.uz = dz / l; v.x = b[0] + dx * k; v.z = b[1] + dz * k; v.ya = this.w.deckAt?.(a[0], a[1], v.ux, v.uz) ?? this.w.height(a[0], a[1]); v.yb = this.w.deckAt?.(b[0], b[1], v.ux, v.uz) ?? this.w.height(b[0], b[1]); v.y = v.yb + (v.ya - v.yb) * k; v.pitch = Math.atan2(v.ya - v.yb, w); }
@@ -106,9 +106,16 @@ export class Traffic {
       v.block = null; v.yield = v.man = false; let want = v.r.V[Math.min(v.r.K, Math.max(0, (v.r.closed ? ((v.s + v.hl) % v.r.len + v.r.len) % v.r.len : v.s + v.hl) / v.r.st | 0))]; if (v.line) want = Math.min(want, 10.5);
       const g = this.gate(v, dt); if (g < 1e8) want = Math.min(want, Math.sqrt(Math.max(0, 2 * B * g)));
       if (v.line) { const s = v.stops[v.next]; let left = ((s.s - v.s) % v.r.len + v.r.len) % v.r.len; if (left > v.r.len - 3) left = 0; if (v.hold > 0) { v.hold -= dt; want = 0; if (v.hold <= 0) v.next = (v.next + 1) % v.stops.length; } else { want = Math.min(want, Math.sqrt(2 * 1.2 * left) + .1); if (left < .4 && v.v < .6) { v.hold = 11; want = 0; v.v = 0; } } }
-      want = Math.min(want, this.look(v, peds)); v.polite = v.yield && v.v < .3 ? (v.polite || 0) + dt : v.polite > 8 && v.polite < 14 ? v.polite + dt : 0; const a = want < v.v ? Math.max(-(v.v - want > (v.man ? .6 : 2.5) ? v.man ? 8 : 6.5 : 3.2), (want - v.v) / Math.max(dt, .05)) : Math.min(v.line ? 1.3 : 2.2, (want - v.v) / Math.max(dt, .05)); v.v = Math.max(0, v.v + a * dt); if (want === 0 && v.v < .25) v.v = 0; v.brake = a < -.5 || v.v < .15 ? 1 : 0;
+      // somebody at a zebra crossing: stop before the stripes
+      if (this.cross) for (const [c, s] of v.r.cross ||= this.cross.along(v.r)) { if (!c.on) continue; let gap = s - v.s - v.hl - 1.3; if (v.r.closed) gap = ((gap + 4) % v.r.len + v.r.len) % v.r.len - 4; if (gap > -1.2 && gap < 60 && gap > v.v * v.v / 13 - 1) { want = Math.min(want, Math.sqrt(2 * 2.6 * Math.max(0, gap))); v.zebra = c; } }
+      want = Math.min(want, this.look(v, peds)); v.polite = v.yield && v.v < .3 ? (v.polite || 0) + dt : v.polite > 8 && v.polite < 14 ? v.polite + dt : 0; const a = want < v.v ? Math.max(-(v.v - want > (v.man ? .6 : 2.5) ? v.man ? 8 : 6.5 : 3.2), (want - v.v) / Math.max(dt, .05)) : Math.min(v.line ? 1.3 : 2.2, (want - v.v) / Math.max(dt, .05)); v.v = Math.max(0, v.v + a * dt); if (want === 0 && v.v < .25) v.v = 0; if (a < -.35 || v.v < .15) v.red = .3; else v.red = Math.max(0, (v.red || 0) - dt); v.brake = v.red > 0 ? 1 : 0; v.sig = this.signal(v);
       v.s += v.v * dt; if (v.r.closed && v.s > v.r.len) v.s -= v.r.len; v.roll = (v.roll + v.v * dt / v.wh[0][2]) % 6.28318; v.idle = v.v < .2 && !(v.hold > 0) ? v.idle + dt : 0; this.pose(v);
     }
+  }
+  // turn signals: 1 right, -1 left, from about 35 m before a corner until the car is round it; the shuttle also signals out of a stop
+  signal(v) {
+    const T = v.r.turns ||= v.r.zones.map(z => { const A = this.on(v.r, z.a - 2, []), B = this.on(v.r, z.a + .5, []), C = this.on(v.r, z.b - .5, []), D = this.on(v.r, z.b + 2, []), h = Math.atan2(B[1] - A[1], B[0] - A[0]), k = Math.atan2(D[1] - C[1], D[0] - C[0]), d = Math.atan2(Math.sin(k - h), Math.cos(k - h)); return Math.abs(d) > .55 ? Math.sign(d) : 0; });
+    let s = 0, m = 36; v.r.zones.forEach((z, i) => { if (!T[i]) return; const d = this.ahead(v, z); if (d < m && d > -(z.b - z.a) - v.hl) { m = d; s = T[i]; } }); if (!s && v.line) { const q = v.stops[v.next], left = ((q.s - v.s) % v.r.len + v.r.len) % v.r.len; if (v.hold > 0) s = v.hold < 2.5 ? -1 : 1; else if (left < 30) s = 1; } return s;
   }
   drop(c) { this.unwait(c); for (const [z] of c.got) z.j.holds = z.j.holds.filter(h => h.v !== c); }
   want() { const w = this.w, h = w.hour ?? 14; return Math.round(this.max * curve(RUSH, h) * (w.weekend ? .5 : 1)); }
@@ -117,16 +124,16 @@ export class Traffic {
       const T = this.ends.filter(j => { const q = this.xy[j]; return this.from.get(j)[e.b] && Math.hypot(q[0] - x, q[1] - z) > 260 && Math.hypot(q[0] - p.x, q[1] - p.z) > 180; }), g = T[Math.random() * T.length | 0]; if (g === undefined) continue; const seq = this.path(e.b, g, i, false); if (!seq || seq.length < 3) continue; const kind = kindOf(Math.random()), r = this.route([i, ...seq], false), [hl, hw] = this.f.half(kind); if (r.len < 120) continue;
       const c = { id: this.no++, kind, c: paintOf(kind), r, s: hl + .5, v: first ? 0 : 7, hl, hw, wh: this.f.head[kind].wheels, roll: 0, brake: 0, idle: 0, got: new Map() }; if (r.zones.some(q => q.a < 2 * hl + 12)) continue; this.pose(c); if (this.all.some(q => Math.hypot(q.x - c.x, q.z - c.z) < q.hl + hl + 9)) continue; this.cars.push(c); this.all.push(c); return c; }
   }
-  update(dt, player, foot, cam) {
+  update(dt, player, foot, cam) { this.eye = cam?.position;
     const W = this.w; W.peds ||= []; const peds = foot ? [...W.peds, W.me ||= { x: 0, z: 0 }] : W.peds; if (foot) { const m = W.me, k = 1 / Math.max(dt, .008); m.vx = Math.abs(player.x - m.x) > 3 ? 0 : (player.x - m.x) * k; m.vz = Math.abs(player.z - m.z) > 3 ? 0 : (player.z - m.z) * k; m.x = player.x; m.z = player.z; }
     this.all = [...this.lines, ...this.cars]; const N = this.want(); if (!this.fill) { this.fill = 1; for (let i = 0; i < N * 3 && this.cars.length < N; i++) this.spawn(player, true); } if (this.cars.length < N && Math.random() < dt * 4) this.spawn(player);
-    this.step(dt, peds); const over = this.cars.length > N + 2;
+    this.cross?.update(this.t, dt, peds); this.step(dt, peds); const over = this.cars.length > N + 2;
     this.cars = this.cars.filter(c => { const d = Math.hypot(c.x - player.x, c.z - player.z); if (c.s > c.r.len - c.hl - 1 || d > 560 || (c.idle > 90 && d > 120) || (over && d > 200 && Math.random() < dt)) { this.drop(c); return false; } return true; }); this.draw(player);
     const mv = W.movers; mv.length = 0; for (const c of this.all) mv.push({ x: c.x, z: c.z, ux: c.ux, uz: c.uz, l: c.hl, w: c.hw, v: c.v });
   }
   draw(p) {
-    const n = zero(), low = this.w.q.low; for (const c of this.cars) { const d = Math.hypot(c.x - p.x, c.z - p.z), l = d < (low ? 14 : 55) ? 0 : d < (low ? 60 : 190) ? 1 : 2, m = this.meshes[c.kind][l], k = n[c.kind][l]++; m.setMatrixAt(k, M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E.set(0, Math.atan2(-c.uz, c.ux), c.pitch, 'YXZ')), S)); m.setColorAt(k, C.set(c.c)); m.geometry.attributes.go.setXY(k, c.roll, c.brake); } done(this.meshes, n);
-    for (const v of this.lines) { v.mesh.position.set(v.x, v.y + .02, v.z); v.mesh.rotation.set(0, Math.atan2(-v.uz, v.ux), v.pitch, 'YXZ'); v.go.set(v.roll, v.brake); }
+    const n = zero(), low = this.w.q.low; for (const c of this.cars) { const d = Math.hypot(c.x - p.x, c.z - p.z), l = d < (low ? 14 : 55) ? 0 : d < (low ? 60 : 190) ? 1 : 2, m = this.meshes[c.kind][l], k = n[c.kind][l]++; m.setMatrixAt(k, M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E.set(0, Math.atan2(-c.uz, c.ux), c.pitch, 'YXZ')), S)); m.setColorAt(k, C.set(c.c)); m.geometry.attributes.go.setXY(k, c.roll, c.brake + (this.t * 1.5 % 1 < .55 && c.sig ? c.sig > 0 ? 4 : 2 : 0)); } done(this.meshes, n); this.lights.update(this.all, this.eye || p, this.t);
+    for (const v of this.lines) { v.mesh.position.set(v.x, v.y + .02, v.z); v.mesh.rotation.set(0, Math.atan2(-v.uz, v.ux), v.pitch, 'YXZ'); v.go.set(v.roll, v.brake + (this.t * 1.5 % 1 < .55 && v.sig ? v.sig > 0 ? 4 : 2 : 0)); }
   }
   // is a vehicle about to pass the stretch of road in front of someone at the kerb?
   coming(x, z, ux, uz, w = 9) { for (const v of this.all || []) { if (v.v < .9) continue; const dx = v.x - x, dz = v.z - z; if (dx * dx + dz * dz > 4900) continue; for (let t = 0; t < 4.6; t += .4) { const X = dx + v.ux * v.v * t, Z = dz + v.uz * v.v * t, a = X * ux + Z * uz, b = Math.abs(X * uz - Z * ux); if (a > -3 && a < w && b < v.hl + 1) return true; } } return false; }

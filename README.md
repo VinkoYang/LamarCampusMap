@@ -1,5 +1,7 @@
 # LamarCampusMap
 
+开发者:Wenhao Yang
+
 Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开,可"添加到主屏幕"像 app 一样用;不需要安装,iPhone 和 Android 都能用。
 
 线上地址(发布后):https://vinkoyang.github.io/LamarCampusMap/
@@ -25,10 +27,10 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 
 在浏览器里走 Lamar 校园,第三人称(看着自己的角色)和第一人称随时切换。做法参考 [Emory Virtual Campus](https://github.com/alanhuang116/emory-virtual-campus)(three.js、静态网页、激光雷达 + OSM + 航拍)。那个仓库没有许可证,所以只参考思路,代码和素材都没有用它的。
 
-- 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;J 校园手册(参观路线、任务、收集);H 操作说明;Esc 菜单。手机:左拇指走,右拇指看。
-- 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;十种天气、连续的四季、一键晚霞。界面中英文切换。10 个任务、20 只藏起来的红雀;Setzer 中庭和 Boomtown 四间屋子可以进去;走近一群人能听到交谈(浏览器自带语音,可关)。
+- 操作:WASD 走(连按两次 W 一直走),Shift 跑,C 慢走,空格跳;拖动或点一下画面转视角;V 切换第三 / 第一人称,滚轮拉远近;E 和附近的东西互动;Q 动作;M 大地图;T 时间、季节、天气;P 拍照模式(相机自由移动);F 飞行;N 楼名;G 结束路线或游戏;J 校园手册(参观路线、任务、收集);H 操作说明;Esc 菜单。手机:左拇指走,右拇指看;摇杆推到上方的锁再松手就一直跑,点左侧停。
+- 能做的事:选 22 个角色之一;和行人聊天、问路、问楼;坐长椅或草地;骑车(11 个车架);坐校车或 ZIP 公交(站牌处可以叫车);在 Quad 玩飞盘;官方 11 站参观路线(到站有介绍)和四条推荐路线,或从任意一处开始自由探索;走近楼会自动弹出楼牌;八种天气、连续的四季、一键晚霞。界面只用英文。9 个任务、20 只藏起来的红雀;Setzer、Cherry 和 Boomtown 四间屋子可以进去(门开着,从外面看得见里面;室内的小地图是平面图);走近一群人能听到交谈(浏览器自带语音,可关)。
 - 路线:和 2D 地图同一套路网,地上画红点,"Walk for me" 自动走。
-- 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|partly|high|overcast|fog|drizzle|rain|storm|snow|severe&season=spring|summer|autumn|winter`;`#xy=<东>,<北>,<朝向>` 从任意一点开始;`#scene=sunset|mist|storm|snow` 直接进一个场景。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
+- 深链接:`walk.html#at=<id>`、`#to=<id>&from=<id>&via=<id>,<id>`,可加 `&time=17.5&weather=clear|partly|high|overcast|fog|drizzle|rain|snow&season=spring|summer|autumn|winter`;`#xy=<东>,<北>,<朝向>` 从任意一点开始;`#scene=sunset|mist|rain|snow` 直接进一个场景。2D 地图的楼卡片和路线预览里有 "3D walk" 按钮。
 - 图片版:`walk.html?pictures`,12 处 360 度全景,不加载 3D。没有 WebGL 2 或 import map 的设备自动用它。全景在 `img/walk/pano-*.webp`,从 3D 校园里渲染,建筑外观大改后要重做。`?high` 强制高画质,`?low` 强制低画质。
 - 画质:触屏设备自动用轻量版;`?low` / `?high` 强制;`?debug` 在控制台给 `dbg`。
 
@@ -42,6 +44,20 @@ Lamar University 校园步行导航网页 app(PWA)。手机浏览器直接打开
 
 第三版新增的示意内容:出入杆、花坛、垃圾桶、电线杆的位置;飞机航线;各楼熄灯时间;任务剧情和人物对话;小镇屋内尺寸和摆设;Setzer 室内的层高、整个二楼、家具、指示牌、三家餐台谁在哪个位置(一楼的墙、房间、楼梯、门照校方 2024 年 11 月董事会会议用的一楼平面图,和外轮廓配准,中位误差 0.4 m);Reaud、食堂、Welcome Center、Setzer 照片没拍到的几面。半身像只是大致像。
 
+V0.16 新增的示意内容:Cherry 六座折叠楼梯的宽度、级数、栏杆和二楼接口(位置照平面图);教室门框;室内灯位;斑马线旁黄色标志的位置和闪光;候车亭(样子照 Wikimedia Commons 的 File:LUBusStopRolfeChristopher.jpg,CC BY-SA 3.0,只参考不使用;放在哪几站、海报内容、简化的红雀是示意);瑜伽和健身的地点;转向灯、刹车和夜间车流量;球场灯开到几点。`tools/mend_walks.py` 接上航拍里被树挡断的步行道(约 200 处小连接是推断),已经跑过,重跑前先还原 ground.webp 和 surface.webp。行人说的课名来自 Lamar 2022–2023 课程目录(不是最新一年),活动来自 lamar.edu 的活动页,网址写在 `js/walk/studies.js`;他们的评论是虚构的。
+
+V0.17 新增的示意内容:雪地车辙和旧脚印的位置(车道和步道来自地图,哪里压过、踩过是随机的);服务台、餐台、店主的对话;员工 polo 的样式(LU 标志照用户给的图);Setzer 西门廊外侧两根柱子的位置(为了让开门口移动过)。
+
+**两个应用:** `walk.html` 是给人看的虚拟校园,没有雷暴、龙卷风、警报和演练;恶劣天气和安全培训在 `safety/`(`safety/index.html`),互不引用代码,虚拟校园里也没有指向它的入口。旧链接 `weather=storm|severe|tornado` 在虚拟校园里当作下雨。
+
+版本:现在都是测试版,每次更新叫 V0.n,内容写在 `js/walk/versions.js`(菜单里的 What changed 页),提交打标签 `v0.n`。V0.15 就是 `v3-cp15`。
+
+几个 AI 同时改时的版本号:
+- `V0.n` 只在合进 main 时才定,取 `origin/main` 上最新号加 1。先 `git fetch`,再看 `git show origin/main:js/walk/versions.js`。
+- 分支里用自己的名字编号,如 `orbs-1`、`interiors-3`、`safety-2`。`versions.js` 第一行、`sw.js` 的 `VERSION`(`orbs-1-日期`)、git 标签都用它,不用 `V0.n`。
+- 合并时把分支的几条并成一条 `V0.n`,`sw.js` 的 `VERSION` 改成 `v0.n-日期`,标签打 `v0.n`。
+- main 上已有的条目和标签不改、不重用。
+
 重新生成(原始数据约 330 MB,不进仓库):
 
 ```
@@ -53,12 +69,12 @@ python tools/build_walk.py ../../04_data/osm_raw_2026-12-22.json naip.tif a94522
 python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif      (约 3 分钟:路面、停车场、标线、车)
 ```
 
-注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。
+注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。后加的 41 人用 `tools/add_people.py` 并入,在 `people.json` 里标 `extra`:访客都能选;其中 17 个像学生的也走在路上(`people.js` 的 `outdoors()`,手机每次随机取 22 种形象);改了人物要用 `tools/portraits.js` 重做头像图。健身、瑜伽、草坪活动(`scenes.js`)、见面握手击掌(`crowd.js`)等动作来自 CMU 动作捕捉库(免费使用),由 `tools/build_moves.py` 转成 `moves.bin`,走近时才下载。
 
 素材来源(都是 CC0):车模按美国常见车型自建,校车和 ZIP 公交也是自建;草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 
 
-文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(继承 `safety/js/weather.js`,改那个文件会同时影响这里)、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文、bridges 桥和高速、fields 球场、campus 标志牌灯光池塘、halls 校长楼食堂 Welcome Center、gladys 石油小镇、rooms 室内、planes 飞机、guide 介绍和 11 站、quests 任务内容、game 任务和手册、outfit 服装配饰、hear 旁听交谈)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 20 MB)。
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(基础在 skybase,2026-12-24 起和安全应用各用各的)、surface 脚下的铺装和平台高度、lighter 减少绘制量、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文、bridges 桥和高速、fields 球场、campus 标志牌灯光池塘、halls 校长楼食堂 Welcome Center、gladys 石油小镇、rooms 室内、interiors 室内登记、cherry 和 setzer 两栋室内、stairs 折叠楼梯、inside 从门外看室内、window 从室内看校园、plan 室内小地图、crossings 斑马线和标志、carlights 车灯、shelters 候车亭、active 瑜伽和健身、studies 课程和活动、versions 版本、planes 飞机、guide 介绍和 11 站、quests 任务内容、game 任务和手册、outfit 服装配饰、hear 旁听交谈)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 20 MB)。
 
 ## 文件
 
@@ -234,3 +250,5 @@ python tools/build_indoor.py ../../04_data/indoor/cherry-engineering.trace.json 
 - "Avoid stairs" 打开时只走电梯。楼梯按 12 m、电梯按 40 m(含等候)计。
 
 **下一栋楼:** 拍平面图 → 复制一份描图文件,填 `panel` → 用 `prep/register.py` 求 `reg` → `prep/ocr.py` 读房间号 → 描走廊 → `build_indoor.py --check` 看叠加图。
+
+**手机自测:** 点 Explore freely 进入,再点 Menu 里的 Speed test(或打开 `walk.html?test`),放 40 秒不动:它会转一圈、自动跑一段、再转两圈,最后列出帧率和每次停顿的时长、原因。

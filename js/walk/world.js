@@ -7,6 +7,7 @@ import { Solids } from './solid.js';
 import { padAt, openPad } from './covered.js';
 import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
+import { Surface } from './surface.js';
 
 const RAD = Math.PI / 180;
 // ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer; plaza at the south gate of the Montagne Center (concrete; the photo has a red object and its shadow there)
@@ -26,7 +27,7 @@ export class World {
     m.onBeforeCompile = s => { s.uniforms.uSnow = this.u.snow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .87, .92), uSnow * smoothstep(.45, .8, (vec4(normal, 0.) * viewMatrix).y));'); };
   }
-  setStreets(head, buf) { buildStreets(this, head, buf); }
+  setStreets(head, buf) { this.slabs = new Surface(this); buildStreets(this, head, buf); }
   toXZ([lng, lat]) { return [(lng - this.lng0) * this.mx, -(lat - this.lat0) * this.my]; }
   toLngLat(x, z) { return [this.lng0 + x / this.mx, this.lat0 - z / this.my]; }
 
@@ -131,7 +132,8 @@ ${LAWN_GLSL}
     }
     return null;
   }
-  stand(x, z) { return Math.max(this.height(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
+  ground(x, z) { const g = this.height(x, z); return this.slabs ? this.slabs.y(x, z, g) : g; }      // the terrain or the paving laid on it
+  stand(x, z) { return Math.max(this.ground(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
   // underside of the lowest roof above height y: covered walks, porches and canopies; null under the open sky
   lid(x, z, y) {
     let h = null; for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && r.top - .4 > y && (h === null || r.top - .4 < h)) h = r.top - .4; }
@@ -153,6 +155,12 @@ ${LAWN_GLSL}
   grassAt(x, z) { if (!this.lawn) return false; const n = this.lawnN, i = (x + this.half) | 0, j = n - 1 - ((z + this.half) | 0); return i >= 0 && j >= 0 && i < n && j < n && this.lawn[j * n + i] > 170; }     // the bitmap is stored bottom row first
   onField(x, z, r = 0) { return (this.grounds || []).some(([cx, cy, c, s, l, w]) => { const a = x - cx, b = -z - cy; return Math.abs(a * c + b * s) < l + r && Math.abs(b * c - a * s) < w + r; }); }
   lawnAt(x, z, r = .5) { return !this.onField(x, z, 1) && this.grassAt(x, z) && this.grassAt(x + r, z) && this.grassAt(x - r, z) && this.grassAt(x, z + r) && this.grassAt(x, z - r); }     // room for a post beside a path, not on it
+  // ── footways: nothing may stand on them ──
+  setWalks(L) { const C = this.walkCells = new Map(); for (const s of L) { const n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 4)), seen = new Set(); for (let i = 0; i <= n; i++) { const a = Math.floor((s[0] + (s[2] - s[0]) * i / n) / 8), b = Math.floor((s[1] + (s[3] - s[1]) * i / n) / 8); for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) { const k = (a + u) * 4096 + b + v; if (!seen.has(k)) { seen.add(k); (C.get(k) || C.set(k, []).get(k)).push(s); } } } } }
+  walkDist(x, z) { let m = 99; for (const [ax, az, bx, bz] of this.walkCells?.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)) || []) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - ax - t * dx, z - az - t * dz)); } return m; }
+  onWalk(x, z, r = 0) { const d = this.walkDist(x, z); return d < 1.35 + r || (d < 3.4 && !this.grassAt(x, z)); }
+  // the closest patch of lawn beside the paving, or null
+  aside(x, z, r = .6, max = 5) { for (let d = .4; d <= max; d += .4) for (let k = 0; k < 16; k++) { const a = k * .3927 + d, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.lawnAt(X, Z, r) && !this.onWalk(X, Z, r - .3) && !this.at(X, Z, r) && !this.roadAt(X, Z)) return [X, Z]; } return null; }
   edge(b, x, z) { return ringDist(b.ring, x, -z); }
   // y = height of the feet; me = the vehicle that is asking, if any
   blocked(x, z, y, pad = .26) { const b = this.at(x, z, .45); return Math.abs(x) > this.half - 60 || Math.abs(z) > this.half - 60 || (b && !b.open && !openPad(this, x, -z)) || !!carAt(this, x, z, .3) || !!this.solid.hit(x, z, pad, y) || this.mover(x, z, pad); }

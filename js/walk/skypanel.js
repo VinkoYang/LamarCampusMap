@@ -11,19 +11,19 @@ const ICON = {
   partly: '<path d="M8.2 8.6a3.7 3.7 0 0 1 6.6-1.4M10.8 2.6v1.6M4.9 5l1.2 1.2M16.9 4.9l-1.1 1.2M3 10.6h1.7"/><path d="M8.6 19.5h8a3.2 3.2 0 0 0 .4-6.4 4.5 4.5 0 0 0-8.7-.8 3.6 3.6 0 0 0 .3 7.2Z"/>',
   high: '<path d="M3 8.5c3-2.4 5.4 1.4 8.8-.6 2.4-1.5 4.6-1.7 7.2-.4M5 13c2.6-1.7 4.8 1 7.6-.5 2.3-1.3 4.7-1.2 7.9.2M3.5 17.5c3.2-1.7 5.7.7 8.5-.5 1.9-.8 3.7-.8 5.5 0"/>',
   overcast: `<path d="${cloud}"/>`, fog: `<path d="M7.5 12h9a3.3 3.3 0 0 0 .4-6.6 4.9 4.9 0 0 0-9.4-.8A3.8 3.8 0 0 0 7.5 12ZM4 15.5h13M7 18.5h13M5 21.5h9"/>`,
-  drizzle: `<path d="${up}"/><path d="M9 18v1.2M14 18v1.2"/>`, rain: `<path d="${up}"/><path d="M8.5 17.5l-1.2 3.5M12.5 17.5l-1.2 3.5M16.5 17.5l-1.2 3.5"/>`, storm: `<path d="${up}"/><path d="M12.8 11.5l-2.6 4.7h3.4l-2.2 5"/>`,
-  snow: `<path d="${up}"/><path d="M8.5 18v.01M12 20.5v.01M15.5 18v.01M8.5 21.8v.01M15.5 21.8v.01M12 17.2v.01" stroke-width="2.2"/>`, severe: '<path d="M4 4.5h16M5.5 8h12M8 11.5h8M10 15h4.5M11.5 18.3h2M12.6 21.5h.4"/>' };
-export const WEATHER = [['clear', 'Clear'], ['partly', 'Partly cloudy'], ['high', 'High cloud'], ['overcast', 'Overcast'], ['fog', 'Fog'], ['drizzle', 'Light rain'], ['rain', 'Rain'], ['storm', 'Thunderstorm'], ['snow', 'Snow'], ['severe', 'Tornado drill']];
+  drizzle: `<path d="${up}"/><path d="M9 18v1.2M14 18v1.2"/>`, rain: `<path d="${up}"/><path d="M8.5 17.5l-1.2 3.5M12.5 17.5l-1.2 3.5M16.5 17.5l-1.2 3.5"/>`,
+  snow: `<path d="${up}"/><path d="M8.5 18v.01M12 20.5v.01M15.5 18v.01M8.5 21.8v.01M15.5 21.8v.01M12 17.2v.01" stroke-width="2.2"/>` };
+export const WEATHER = [['clear', 'Clear'], ['partly', 'Partly cloudy'], ['high', 'High cloud'], ['overcast', 'Overcast'], ['fog', 'Fog'], ['drizzle', 'Light rain'], ['rain', 'Rain'], ['snow', 'Snow']];
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 export const clock = h => { const m = Math.round(h * 60) % 1440, H = m / 60 | 0; return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
 
 export class SkyPanel {
   constructor(el, sky, world, on) {      // on: hour(h), weather(name), season(value), scene(name), flow(k), now()
     this.el = el; this.sky = sky; this.w = world; this.on = on; this.flow = 0;
-    el.innerHTML = `<div class="head"><div><output id="clock"></output><span id="phase"></span></div><button id="now" data-t>Now in Beaumont</button></div>
+    el.innerHTML = `<div class="head"><div><output id="clock"></output><span id="phase"></span></div><button id="now" data-t>Now in Beaumont</button><button class="x" data-ta="Close" aria-label="Close">×</button></div>
       <canvas id="hour" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="24" data-ta="Time of day" aria-label="Time of day"></canvas>
       <div class="seg" role="group" data-f><button data-flow="0" data-t>Stand still</button><button data-flow="1" data-t>Real time</button><button data-flow="60" data-t>1 min = 1 hour</button></div>
-      <div class="scenes"><button data-scene="sunset"><i class="s1"></i><b data-t>Sunset</b></button><button data-scene="mist"><i class="s2"></i><b data-t>Morning fog</b></button><button data-scene="storm"><i class="s3"></i><b data-t>Storm</b></button><button data-scene="snow"><i class="s4"></i><b data-t>Snowy evening</b></button></div>
+      <div class="scenes"><button data-scene="sunset"><i class="s1"></i><b data-t>Sunset</b></button><button data-scene="mist"><i class="s2"></i><b data-t>Morning fog</b></button><button data-scene="rain"><i class="s3"></i><b data-t>Rainy afternoon</b></button><button data-scene="snow"><i class="s4"></i><b data-t>Snowy evening</b></button></div>
       <h3 data-t>Weather</h3><div class="wx">${WEATHER.map(([k, n]) => `<button data-w="${k}">${svg(k)}<span data-t>${n}</span><i></i></button>`).join('')}</div>
       <h3 data-t>Season</h3><div class="year"><input id="year" type="range" min="0" max="3.95" step=".05" data-ta="Season" aria-label="Season"><div>${['Spring', 'Summer', 'Autumn', 'Winter'].map((n, i) => `<button data-s="${i}" data-t>${n}</button>`).join('')}</div></div>`;
     const q = s => el.querySelector(s); this.c = q('#hour'); this.clock = q('#clock'); this.phase = q('#phase'); this.year = q('#year'); this.wb = [...el.querySelectorAll('[data-w]')]; this.sb = [...el.querySelectorAll('[data-s]')]; this.fb = [...el.querySelectorAll('[data-flow]')];

@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
 import * as THREE from 'three';
 import { stair, climb } from './feet.js';
-import { study, dress, hold, carry, umbrella } from './outfit.js';
+import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
 let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null;
@@ -10,9 +10,13 @@ export async function loadPeople(url, world) {
   base = url; meta = await (await fetch(url + 'people.json')).json(); const buf = await (await fetch(url + 'anim.bin')).arrayBuffer();
   parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
-  mats = world; return meta.people.map(p => p.id);
+  mats = world; return roster();
 }
-export const roster = () => meta.people.map(p => p.id);
+export const roster = () => meta.people.filter(p => !p.extra).map(p => p.id), everyone = () => meta.people.map(p => p.id);      // the first ones, always there; and all a visitor can be
+// people outdoors: the first ones and the others who look like students. A phone keeps to n looks, different ones on each visit, because every look takes memory
+const STUDENTS = ['Female_Adult_02', 'Female_Adult_09', 'Female_Adult_10', 'Female_Adult_11', 'Female_Adult_15', 'Female_Party_01', 'Male_Adult_07', 'Male_Adult_11', 'Male_Adult_13', 'Male_Adult_15', 'Male_Adult_18', 'Male_Adult_20', 'Delivery_Male_01', 'Sports_Female_02', 'Sports_Male_02', 'Sports_Male_03', 'Sports_Male_04'];
+export const outdoors = (n = 99) => { const L = [...roster(), ...STUDENTS.filter(i => meta.people.some(p => p.id === i))]; if (L.length > n) for (let i = L.length - 1; i > 0; i--) { const k = Math.random() * (i + 1) | 0; [L[i], L[k]] = [L[k], L[i]]; } return L.slice(0, n); };
+export const ahead = id => asset(id).then(() => {}, () => {});
 function asset(id) {
   if (!assets.has(id)) assets.set(id, (async () => {
     const m = meta.people.find(p => p.id === id), L = new THREE.TextureLoader(), tex = (k, srgb) => L.loadAsync(`${base}${id}_${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
@@ -27,8 +31,8 @@ function asset(id) {
     const bq = [], bp = [], off = [], inv = [];
     for (let i = 0; i < NJ; i++) { const a = m.bind.slice(7 * i, 7 * i + 7); bp.push(V().set(a[0], a[1], a[2])); bq.push(QN().set(a[3], a[4], a[5], a[6])); inv.push(new THREE.Matrix4().compose(bp[i], bq[i], V().set(1, 1, 1)).invert());
       const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
-    const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id[0] === 'F' ? 'f' : 'm' };
-    study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
+    const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id.includes('Female') ? 'f' : 'm' };
+    await feed([body, head, op]); study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
   })());
   return assets.get(id);
 }
@@ -36,6 +40,7 @@ function asset(id) {
 const Qa = QN(), Qb = QN(), Qc = QN(), A = V(), B = V(), AX = V();
 const HOLD = [.26, 1.05, .33];
 const CLIP = { idle: 'idle_breathe_01', walk: 'walk_neutral', run: 'run_neutral', talk: 'gestic_talk_neutral_01', text: 'cell_phone_textmessage', look: 'idle_look_around_01', dance: 'dancing_cool', groove: 'dancing_neutral', music: 'headphones_idle', present: 'gestic_presentation_left_01', laugh: 'gestic_laugh_low', call: 'cell_phone_talk_01', drink: 'drink_idle', sip: 'drink_drinking', think: 'gestic_thoughtful_01', listen: 'gestic_listen_neutral_01', excited: 'gestic_talk_excited_01', relaxed: 'gestic_talk_relaxed_01', stretch: 'idle_stretch_arms_01' };
+export const joints = () => J;
 export class Person {
   static async make(id, scene) { return new Person(await asset(id), scene); }
   constructor(a, scene) {
@@ -82,7 +87,7 @@ export class Person {
   gaze(dt) { const a = Math.atan2(this.lookAt.x - this.pos.x, this.lookAt.z - this.pos.z) - this.yaw, d = Math.atan2(Math.sin(a), Math.cos(a)); this.gz = (this.gz || 0) + (Math.max(-1.1, Math.min(1.1, d)) * (Math.abs(d) < 2 ? 1 : 0) - (this.gz || 0)) * Math.min(1, dt * 5); }
   legs(f) { for (const [s, m] of [['L ', 1], ['R ', -1]]) f(s, m); }
   body(pose, k) {
-    const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
+    if (pose.call) { this.fk(); pose(this, k); return; } const T = this.t; if (pose === 'sitread') { this.body('sit', k); this.body('read', k); return; } if (pose === 'lawnread') { this.body('lawn', k); this.body('read', k); return; }
     if (pose === 'sit' && this.sitK !== undefined && k < .999) { this.settle(k); return; }
     if (pose === 'sit') { this.hip.y += (.47 + .09 - this.hip.y) * k; this.fk(); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .13 * m, -.10, 1, k); this.aim(s + 'Calf', s + 'Foot', .02 * m, -1, .06, k); this.aim(s + 'Foot', s + 'Toe0', .12 * m, -.35, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .22 * m, -1, .28, k); this.aim(s + 'Forearm', s + 'Hand', -.10 * m, -.42, 1, k); }); }
     if (pose === 'lawn') { this.hip.y += (.13 - this.hip.y) * k; this.fk(); this.twist('Spine', 1, 0, 0, -.12 * k + (this.sitK === undefined ? 0 : .55 * Math.sin(Math.PI * k))); this.legs((s, m) => { this.aim(s + 'Thigh', s + 'Calf', .75 * m, .28, .8, k); this.aim(s + 'Calf', s + 'Foot', -.95 * m, -.42, .22, k); this.aim(s + 'Foot', s + 'Toe0', -.4 * m, -.1, 1, k); this.aim(s + 'UpperArm', s + 'Forearm', .3 * m, -1, .35, k); this.aim(s + 'Forearm', s + 'Hand', -.05 * m, -.35, 1, k); }); }

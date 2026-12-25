@@ -507,7 +507,7 @@ function homeSheet() {
       <button class="btn" data-act="locate">Near me</button>
       <a class="btn" href="walk.html">Campus in 3D</a>
     </div>
-    <p class="fine more">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
+    <p class="fine more">Developed by Wenhao Yang. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
       Walking paths last updated ${esc((S.graph?.osmTimestamp || '').slice(0, 10))}.</p>`);
 }
 

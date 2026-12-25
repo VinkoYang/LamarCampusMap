@@ -14,7 +14,7 @@ export function buildStreets(world, head, buf) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(new THREE.BufferAttribute(arr(i, Uint32Array), 1));
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.group.add(m); return m;
   };
-  flat('av', 'ai', .015, paving(world, true)); flat('cv', 'ci', .05, paving(world, false));
+  for (const m of [flat('av', 'ai', .015, paving(world, true)), flat('cv', 'ci', .05, paving(world, false))]) world.slabs.add(m);
 
   // kerbs: a low light strip on the edge of the asphalt
   const kn = arr('kn', Uint16Array), kv = arr('kv', Int16Array), P = [], N = [], I = []; let o = 0;
@@ -56,12 +56,12 @@ export function buildStreets(world, head, buf) {
   const homes = head.lots.filter((_, i) => HOME.includes(head.names[i])), inLot = (r, x, y) => { let q = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) q = !q; return q; };
   const cp = arr('cp', Int16Array), cc = arr('cc', Uint8Array), m = cp.length / 3, cars = world.cars = []; const lum = Array.from({ length: m }, (_, k) => cc[3 * k] + cc[3 * k + 1] + cc[3 * k + 2]).sort((a, b) => a - b), cut = [lum[m * .36 | 0] / 3, lum[m * .66 | 0] / 3];
   for (let k = 0; k < m; k++) {
-    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.height(x, z)) continue;
+    const x = cp[3 * k] / U, z = -cp[3 * k + 1] / U, r = (k * .618034) % 1, type = kindOf((k * .7548777) % 1); if (world.at(x, z) || world.stand(x, z) > world.ground(x, z)) continue;
     const v = [cc[3 * k], cc[3 * k + 1], cc[3 * k + 2]], L = (v[0] + v[1] + v[2]) / 3, G = TONES[L > cut[1] ? 'light' : L > cut[0] ? 'mid' : 'dark'], fixed = type === 'police' || type === 'taxi';
     cars.push({ u: (k * .5698403) % 1, home: homes.some(l => inLot(l, x, -z)), x, z, y: world.height(x, z), a: cp[3 * k + 2] / 1e4 + (fixed ? 0 : (r - .5) * .05), type, c: new THREE.Color(fixed ? paintOf(type) : type === 'workvan' ? '#f2f2ee' : G[(k * .3819 % 1) * G.length | 0]).toArray() });
   }
-  world.carMeshes = world.fleet.set(world.q.low ? 260 : 1200, false, !world.q.low);
-  kerb.onBeforeRender = (r, s, cam) => { world.eye = cam; };
+  world.carMeshes = world.fleet.set(world.q.low ? 420 : 1200, false, !world.q.low);
+  for (const L of Object.values(world.carMeshes)) for (const m of L) m.onBeforeRender = (r, s, cam) => { world.eye = cam; };      // where you look, for parkCars
   world.carHash = new Map(); for (const q of cars) { const k = Math.floor(q.x / 6) * 4096 + Math.floor(q.z / 6); (world.carHash.get(k) || world.carHash.set(k, []).get(k)).push(q); }
 }
 
@@ -80,12 +80,15 @@ export function parkCars(world, x, z, now) {
   }
   return any;
 }
+
+// far off on a phone, cars of much the same build share one shape, stretched to their own length: fewer things to hand to the graphics chip
+const ALIKE = { threerow: 'crossover', bigsuv: 'crossover', evcross: 'crossover', fourbyfour: 'crossover', minivan: 'crossover', midpickup: 'fullpickup', compact: 'midsedan', evsedan: 'midsedan', muscle: 'midsedan' };
 export function placeCars(world, x, z) {
-  if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 45 : 120, n = zero(), cap = low ? 260 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
+  if (!world.cars) return; const low = world.q.low, R = low ? 170 : 620, R0 = low ? 14 : 34, R1 = low ? 34 : 120, n = zero(), cap = low ? 420 : 1200, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color(), E = new THREE.Euler();
   for (const c of world.cars) {
-    const far = Math.hypot(c.x - x, c.z - z); if (far > R || c.gone) continue; const l = far < R0 ? 0 : far < R1 ? 1 : 2, m = world.carMeshes[c.type][l], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a); if (n[c.type][l] >= cap) continue;
+    const far = Math.hypot(c.x - x, c.z - z); if (far > R || c.gone) continue; const l = far < R0 ? 0 : far < R1 ? 1 : 2, kind = low && l === 2 && ALIKE[c.type] || c.type, m = world.carMeshes[kind][l], d = 1.2, ca = Math.cos(c.a), sa = Math.sin(c.a); if (n[kind][l] >= cap) continue;
     const pitch = Math.atan2(world.height(c.x + ca * d, c.z - sa * d) - world.height(c.x - ca * d, c.z + sa * d), 2 * d);
-    E.set(0, c.a, pitch, 'YXZ'); m.setMatrixAt(n[c.type][l], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[c.type][l]++, C.setRGB(...c.c));
+    E.set(0, c.a, pitch, 'YXZ'); if (kind === c.type) S.set(1, 1, 1); else { const a = world.fleet.half(c.type), b = world.fleet.half(kind); S.set(a[0] / b[0], 1, a[1] / b[1]); } m.setMatrixAt(n[kind][l], M.compose(P.set(c.x, c.y + .02, c.z), Q.setFromEuler(E), S)); m.setColorAt(n[kind][l]++, C.setRGB(...c.c));
   }
   done(world.carMeshes, n);
 }
@@ -117,7 +120,7 @@ function paving(world, asphalt) {
           float cs = .26 + .13 * float(l); vec2 c = q / cs + float(l) * 7.3, id = floor(c); float ph = uTime * (1.3 - .25 * float(l)) + h2(id + 3.1 * float(l)) * 11., tt = fract(ph);
           float on = step(h2(id + floor(ph) * 1.7), uRain * 1.1); vec2 o = vec2(h2(id + floor(ph) * 2.3), h2(id - floor(ph) * 1.3)) * .5 + .25;
           float r = length(fract(c) - o) * cs, x = r - tt * cs * .55; gRip += on * exp(-x * x * 9000.) * (1. - tt) * (1. - tt) * fine; }
-        float sn = uSnow * smoothstep(${asphalt ? '.40, .62' : '.18, .5'}, vn(q * .5) * .6 + vn(q * 3.) * .4 + .1); col = mix(col, vec3(.80, .83, .88), sn * ${asphalt ? '.75' : '.92'});
+        float sn = uSnow * smoothstep(${asphalt ? '.22, .52' : '.18, .5'}, ${asphalt ? 'vn(q * .16) * .35 + vn(q * 1.7) * .4 + vn(q * 6.) * .25 + .1' : 'vn(q * .5) * .6 + vn(q * 3.) * .4 + .1'}); col = mix(col, vec3(.80, .83, .88), sn * ${asphalt ? '.86' : '.92'});
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.95, .42, uWet), .06, gPud);')
       // wet tar has a weak sheen; standing water shows the sky by the angle you look at it, never brighter than the sky

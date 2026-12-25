@@ -57,7 +57,7 @@ export function padAt(world, x, y) {      // height of a landing or its steps, o
 export function stairAt(world, x, y, m = 0) {
   for (const p of world.pads || []) { if (x < p.box[0] - m || x > p.box[2] + m || y < p.box[1] - m || y > p.box[3] + m) continue; const dx = x - p.ax, dy = y - p.ay, u = dx * p.ux + dy * p.uy, n = dx * p.uy - dy * p.ux - p.n1; if (n > -m && n < p.run * p.k + m && u >= p.u0 + (p.tap || 0) * Math.max(0, n) && u <= p.u1 + (p.flare || 0) * Math.max(0, n)) return { p, n }; } return null;
 }
-export function treadAt(world, x, y) { const s = stairAt(world, x, y); let h = Math.max(world.height(x, -y), padAt(world, x, y)); if (s && s.n > 0 && s.n < s.p.run * s.p.k) h = Math.max(world.height(x, -y), s.p.z - s.p.rise * (Math.floor(s.n / s.p.run) + (s.p.bare ? 0 : 1))); return h; }
+export function treadAt(world, x, y) { const s = stairAt(world, x, y); const g = world.ground(x, -y); let h = Math.max(g, padAt(world, x, y)); if (s && s.n > 0 && s.n < s.p.run * s.p.k) h = Math.max(g, s.p.z - s.p.rise * (Math.floor(s.n / s.p.run) + (s.p.bare ? 0 : 1))); return h; }
 export const openPad = (world, x, y) => (world.pads || []).some(p => (p.poly && inRing(p.poly, x, y)) || (p.open && inRing(p.open, x, y)));
 
 export function entrances(K, world, by) {

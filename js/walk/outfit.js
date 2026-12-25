@@ -23,13 +23,15 @@ export function study(a, img, joints) {
   // head, chest and back sizes for things that are worn
   const h = joints.indexOf('Head'), b = new THREE.Box3(), v = new THREE.Vector3(), hg = g.groups.find(q => q.materialIndex === 1); for (let i = hg.start; i < hg.start + hg.count; i++) { v.fromBufferAttribute(P, I[i]); if (v.y > a.head.y + .02) b.expandByPoint(v); } a.skull = b; let back = 0, front = 0; for (let i = 0; i < n; i++) if (body[i] && Math.abs(P.getX(i)) < .13 && Math.abs(P.getY(i) - (hip + .36)) < .12) { back = Math.min(back, P.getZ(i)); front = Math.max(front, P.getZ(i)); } a.back = back; a.front = front; a.bald = !(g.groups.find(q => q.materialIndex === 2)?.count > 900);
 }
-function dyed(a, top, legs) {
-  const m = a.mat[0].clone(), t = new THREE.Color(top || '#fff'), l = new THREE.Color(legs || '#fff'), u = { uT: { value: new THREE.Vector4(t.r, t.g, t.b, top ? 1 : 0) }, uL: { value: new THREE.Vector4(l.r, l.g, l.b, legs ? 1 : 0) }, uS: { value: new THREE.Vector3(...a.skin) }, uM: { value: new THREE.Vector2(...a.lum) } };
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 dye; varying vec2 vDye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = dye;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDye; uniform vec4 uT, uL; uniform vec3 uS; uniform vec2 uM;').replace('#include <map_fragment>', `#include <map_fragment>
+let badge; const mark = () => badge ||= Object.assign(new THREE.TextureLoader().load('img/walk/lu.webp'), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+// polo: one plain cloth in place of the pattern, with the LU mark on the wearer's left
+function dyed(a, top, legs, polo) {
+  const m = a.mat[0].clone(), t = new THREE.Color(top || '#fff'), l = new THREE.Color(legs || '#fff'), u = { uT: { value: new THREE.Vector4(t.r, t.g, t.b, top ? 1 : 0) }, uL: { value: new THREE.Vector4(l.r, l.g, l.b, legs ? 1 : 0) }, uS: { value: new THREE.Vector3(...a.skin) }, uM: { value: new THREE.Vector2(...a.lum) } }; if (polo) { u.uLU = { value: mark() }; u.uAt = { value: new THREE.Vector3(polo.x, polo.y, polo.s) }; }
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 dye; varying vec2 vDye; varying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = dye; vB = vec3(position.xy, normal.z);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vDye; varying vec3 vB; uniform vec4 uT, uL; ${polo ? 'uniform sampler2D uLU; uniform vec3 uAt;' : ''} uniform vec3 uS; uniform vec2 uM;`).replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 c = diffuseColor.rgb; float s = c.r + c.g + c.b + 1e-4, k = uS.r + uS.g + uS.b, y = dot(c, vec3(.2126, .7152, .0722)); float far = distance(c.rg / s, uS.rg / k), skin = (1. - smoothstep(.035, .075, far)) * smoothstep(.25, .5, s / k);
-        float a = step(.5, vDye.x) * uT.a, b = step(.5, vDye.y) * uL.a; vec3 t = uT.rgb * clamp(y / uM.x, .12, 1.9), l = uL.rgb * clamp(y / uM.y, .12, 1.9); c = mix(c, t, a * (1. - skin)); c = mix(c, l, b * (1. - skin)); diffuseColor.rgb = c; }`); };
-  m.customProgramCacheKey = () => 'dye'; return m;
+        float a = step(.5, vDye.x) * uT.a, b = step(.5, vDye.y) * uL.a; ${polo ? 'vec3 t = uT.rgb * clamp(.72 + .28 * dot(texture2D(map, vMapUv, 4.).rgb, vec3(.2126, .7152, .0722)) / uM.x, .6, 1.25) * clamp(.96 + .04 * y / uM.x, .92, 1.03); { vec2 e = (vB.xy - uAt.xy) / uAt.z + .5; vec4 k = texture2D(uLU, e); if (vB.z > .2 && e.x > 0. && e.x < 1. && e.y > 0. && e.y < 1.) t = mix(t, k.rgb, k.a); }' : 'vec3 t = uT.rgb * clamp(y / uM.x, .12, 1.9);'} vec3 l = uL.rgb * clamp(y / uM.y, .12, 1.9); c = mix(c, t, a * (1. - skin)); c = mix(c, l, b * (1. - skin)); diffuseColor.rgb = c; }`); };
+  m.customProgramCacheKey = () => polo ? 'polo' : 'dye'; return m;
 }
 // ── things ──
 let mat, glass; const G = {}, M4 = () => new THREE.Matrix4(), geo = (k, f) => G[k] ||= f().geometry();
@@ -37,6 +39,7 @@ const things = {
   book: c => geo('book' + c, () => new Kit().box(-.085, 0, 0, .17, .24, .012, c, 0).box(.085, 0, 0, .17, .24, .012, c, 0).box(-.08, 0, .010, .155, .225, .012, '#f3efe4', .05).box(.08, 0, .010, .155, .225, .012, '#f3efe4', .05)),
   phone: () => geo('phone', () => new Kit().box(0, 0, 0, .072, .148, .009, '#15181b', 0).box(0, 0, .006, .064, .136, .002, '#9fc4e8', .55)),
   cup: () => geo('cup', () => new Kit().cyl(0, -.06, 0, .030, .040, .12, '#f4f1ea', .05, 12).cyl(0, .055, 0, .043, .040, .016, '#3a2a22', 0, 12).cyl(0, -.025, 0, .036, .040, .05, '#a5131f', 0, 12)),
+  sandwich: () => geo('sandwich', () => new Kit().box(0, .02, 0, .105, .018, .085, '#d9a866', .05).box(0, .034, 0, .110, .010, .090, '#5f8f3c', .05).box(0, .046, 0, .100, .010, .080, '#b5483a', .05).box(0, .060, 0, .105, .020, .085, '#d9a866', .05)),
   mic: () => geo('mic', () => new Kit().cyl(0, -.10, 0, .014, .018, .15, '#17191c', 0, 8).ball(0, .07, 0, .029, '#8b8f94', 0)),
 };
 // an open umbrella, 1 m across: eight panels between ribs, a shaft and a crook handle. The origin is where the hand holds it
@@ -70,12 +73,14 @@ function straps(a, col) {
   } return q;
 }
 // give this person a look; the same number always gives the same look. who: extra wishes such as { pack: 0, cap: '#…', music: 1 }
+// bare legs, socks and long robes keep their own colours
+const BARE = /^(Female_Adult_02|Female_Party|Business_Female_03|Medical_Female_01|Sports_Male_0[23])/, ROBE = /^(Female_Adult_10|Male_Adult_(15|19|21)|Medical|Chef|Construction|Gardener)/;
 export function dress(p, seed, W, joints, who = {}) {
-  mat ||= kitMaterial(W); const a = p.a, r = rng(seed + 11), any = L => L[r() * L.length | 0]; for (let i = 0; i < 4; i++) r(); const top = who.top || (r() < .16 ? null : any(TOPS)), legs = who.legs || (r() < .22 ? null : any(LEGS)); if (top || legs) { const d = dyed(a, top, legs); p.mesh.material = [d, a.mat[1], a.mat[2]]; p.own = d; }
+  mat ||= kitMaterial(W); const a = p.a, r = rng(seed + 11), any = L => L[r() * L.length | 0]; for (let i = 0; i < 4; i++) r(); let top = who.top || (r() < .16 ? null : any(TOPS)), legs = who.legs || (r() < .22 ? null : any(LEGS)); if (ROBE.test(a.id)) top = legs = null; if (BARE.test(a.id)) legs = null; if (top || legs) { const n = who.polo && new THREE.Vector3().setFromMatrixPosition(a.inv[joints.indexOf('Neck')].clone().invert()), d = dyed(a, top, legs, n && { x: .088, y: n.y - .145, s: .085 }); p.mesh.material = [d, a.mat[1], a.mat[2]]; p.own = d; }
   const k = .955 + r() * .085; p.root.scale.setScalar(k); p.size = k; const H = joints.indexOf('Head'), S = joints.indexOf('Spine2'), B = a.skull, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), T = (x, y, z, sx = 1, sy = 1, sz = 1) => M4().makeScale(sx, sy, sz).setPosition(x, y, z);
-  const u = r(), cap = who.cap ?? (a.bald && u < .34 ? any(['#a5131f', '#1f2328', '#e8e4da', '#23395d']) : null);
+  const u = r(), covered = /^(Female_Adult_10|Male_Adult_(15|18|19|21)|Delivery|Chef|Construction|Medical_Male_04)/.test(a.id), cap = covered ? null : who.cap ?? (a.bald && u < .34 ? any(['#a5131f', '#1f2328', '#e8e4da', '#23395d']) : null);
   if (cap) wear(p, H, 'cap', geo('cap' + a.id + cap, () => fitCap(a, cap)), local(a, H, M4()));
-  else if (a.id !== 'Female_Adult_06' && (who.music || r() < .16)) { const [c, t] = PHONES[p.id.length + seed & 3]; wear(p, H, 'phones', geo('phones' + a.id + c, () => fitPhones(a, c, t)), local(a, H, M4())); }
+  else if (!covered && a.id !== 'Female_Adult_06' && (who.music || r() < .16)) { const [c, t] = PHONES[p.id.length + seed & 3]; wear(p, H, 'phones', geo('phones' + a.id + c, () => fitPhones(a, c, t)), local(a, H, M4())); }
   if (who.specs || (!who.nospecs && r() < .26)) {
     const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] ||= (({ frame, lens }) => ({ frame: frame.geometry(), lens }))(specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); wear(p, H, 'lens', g.lens, at, false).material = glass ||= lensMat(); }
   if (who.pack ?? r() < .42) { const col = any(PACKS); wear(p, S, 'pack', geo('pack' + col, () => { const q = new Kit(); q.add(new THREE.CapsuleGeometry(.13, .16, 4, 12), M4().makeScale(1.12, 1.22, .62), col, 0).box(0, -.075, -.085, .20, .17, .05, col, 0).box(0, -.005, -.112, .14, .008, .006, '#c9c9c4', 0); return q; }), local(a, S, T(0, a.hip + .30, a.back - .062)));
