@@ -11,5 +11,6 @@ import science from './interiors/science-technology-building.js';
 import library from './interiors/mary-john-gray-library.js';
 import plummer from './interiors/plummer.js';
 import montagne from './interiors/montagne-center.js';
+import phelan from './interiors/dade-phelan-building.js';
 
-export const MORE = [science, library, plummer, montagne];
+export const MORE = [science, library, plummer, montagne, phelan];
