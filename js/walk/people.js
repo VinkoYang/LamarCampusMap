@@ -12,7 +12,10 @@ export async function loadPeople(url, world) {
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
   mats = world; return roster();
 }
-export const roster = () => meta.people.filter(p => !p.extra).map(p => p.id), everyone = () => meta.people.map(p => p.id);      // the crowd; and all a visitor can be
+export const roster = () => meta.people.filter(p => !p.extra).map(p => p.id), everyone = () => meta.people.map(p => p.id);      // the first ones, always there; and all a visitor can be
+// people outdoors: the first ones and the others who look like students. A phone keeps to n looks, different ones on each visit, because every look takes memory
+const STUDENTS = ['Female_Adult_02', 'Female_Adult_09', 'Female_Adult_10', 'Female_Adult_11', 'Female_Adult_15', 'Female_Party_01', 'Male_Adult_07', 'Male_Adult_11', 'Male_Adult_13', 'Male_Adult_15', 'Male_Adult_18', 'Male_Adult_20', 'Delivery_Male_01', 'Sports_Female_02', 'Sports_Male_02', 'Sports_Male_03', 'Sports_Male_04'];
+export const outdoors = (n = 99) => { const L = [...roster(), ...STUDENTS.filter(i => meta.people.some(p => p.id === i))]; if (L.length > n) for (let i = L.length - 1; i > 0; i--) { const k = Math.random() * (i + 1) | 0; [L[i], L[k]] = [L[k], L[i]]; } return L.slice(0, n); };
 export const ahead = id => asset(id).then(() => {}, () => {});
 function asset(id) {
   if (!assets.has(id)) assets.set(id, (async () => {
