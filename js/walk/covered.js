@@ -1,7 +1,7 @@
 // Covered walks and shelters measured from the lidar (tools/build_covered.py), and raised entrances with steps.
 // Step heights at the library, Reaud and Science & Technology come from the lidar ground points. At Setzer the survey is
 // older than the renovation, so the four steps there are counted from photographs. Rails and low walls are by eye.
-import { inRing } from './world.js'; import { plummerOutside } from './interiors/plummer-outside.js';
+import { inRing } from './world.js'; import { plummerOutside } from './interiors/plummer-outside.js'; import { montagneStairs } from './interiors/montagne-outside.js';
 
 const TINT = { 'Lucas to Plummer and Communication': ['#f0eee8', '#f0eee8'], 'East of Setzer': ['#c4c8bd', '#d3d5cd'], 'Arts': ['#bcbab0', '#a8a89f'], 'Library to Wimberly': ['#cfc8b8', '#a5a7a5'], 'Lucas wings': ['#ddd6c6', '#cfc8b8'], 0: ['#b3b1a7', '#8f9290'] };
 export function buildCovered(K, world, data) {
@@ -67,8 +67,5 @@ export function entrances(K, world, by) {
   { const A = [-30.2, 339.5], B = [-19.1, 361.2], l = Math.hypot(B[0] - A[0], B[1] - A[1]); E({ A, B, n0: 0, n1: 3.1, U0: .4, U1: l - .4, u0: l / 2 - 5.6, u1: l / 2 + 5.6, z: K.ground(-22, 349) + .62, k: 4, rails: [l / 2 - 5.3, l / 2, l / 2 + 5.3], walls: .4, in: .5, ramp: 0 }); }     // Setzer
   E({ A: [-41, -214.4], B: [-12, -214.4], n0: 0, n1: 10.8, u0: 0, u1: 29, z: 5.72, k: 2, rails: [6, 14, 22], walls: 0 }); E({ A: [-41, -205], B: [-41, -225.2], n0: -1.4, n1: .3, u0: 0, u1: 20.2, z: 5.72, k: 2, rails: [12], walls: 0 });      // Science & Technology
   { const g = by['wayne-a-reaud-building'].g; E({ A: [87.3, -487], B: [105.5, -487], n0: -.4, n1: 9.6, u0: 5.6, u1: 12.6, z: g + .08, k: 2, walls: .5, side: false, color: '#c9bfae' }); }
-  { const b = by['montagne-center'], P4 = [0, 1, 2, 3].map(i => [b.ring[2 * i], b.ring[2 * i + 1]]), far = f => P4.reduce((a, c) => f(c) > f(a) ? c : a), So = far(c => -c[1]), We = far(c => -c[0]), F = K.face(We, So), u0 = F.len - 16.3, u1 = F.len - .7;      // Montagne Center, same numbers as in looks.js
-    // the slope reaches into the side walls; where it stopped short of the treads, their risers counted as walls
-    E({ A: We, B: So, n0: -8, n1: 0, u0: u0 - .4, u1: u1 + .6, flare: .16, U0: u0, U1: F.len + 1.3, z: b.g + 4.1, k: 24, run: .32, rise: .17, tap: .98, bare: 1, walls: 0, rails: [u0 + 9.2, u0 + 12.6], poly: F.box(u0, u1 + .5, -7.6, 0), open: F.box(u0 + .3, u1 - .1, -1, .7) });
-    for (const [a, c] of [[u0 - .1, u0 + 7.9], [F.len - .25, F.len + 1.05]]) { const q = F.at(a, 0), w = F.at(c, 8.1); world.solid.line(q[0], -q[1], w[0], -w[1], .3); } for (const u of [u0 + 3.2, (u0 + u1) / 2, u1 - 3.2]) { const q = F.at(u, -1.3); world.solid.round(q[0], -q[1], .55); } }
+  montagneStairs(K, world, by['montagne-center'], E);
 }

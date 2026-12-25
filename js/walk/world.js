@@ -9,7 +9,7 @@ import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
 
 const RAD = Math.PI / 180;
-// ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer; plaza at Gate 1 of the Montagne Center (concrete; the photo has a red object and its shadow there)
+// ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. West porch of Setzer; plaza at the south gate of the Montagne Center (concrete; the photo has a red object and its shadow there)
 const PAVED = [[-134.6, 393.9, -.449, -.8935, 11.4, 6.9], [340.65, 329.5, 1, 0, 10.85, 20]];
 export class World {
   constructor(data, tiers) {

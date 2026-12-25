@@ -31,7 +31,7 @@ export const LOOKS = {
   'nancy-and-ken-evans-welcome-center': { custom: 1, wall: '#9f5842', trim: stone, cap: stone, type: T.TALL, bay: 4, storey: 4.6, win: .7 },
   'dauphin-athletic-complex': { ...mid, type: T.RIBBON, win: .45, storey: 4 },
 };
-import { halls, RINGS } from './halls.js';  import { ring, court } from './interiors/plummer-outside.js'; RINGS.plummer = ring();
+import { halls, RINGS } from './halls.js';  import { ring, court } from './interiors/plummer-outside.js'; RINGS.plummer = ring(); import { montagneOutside } from './interiors/montagne-outside.js';
 // the lidar is older than the library's renovation: this is the outline of its new ground floor
 RINGS['mary-john-gray-library'] = [-83.9, 174.7, -52.1, 174.7, -52.1, 179.6, -47.6, 179.6, -47.6, 184.8, -40.2, 184.8, -40.2, 189.5, -37.65, 189.5, -37.65, 213.65, -40.2, 213.65, -40.2, 218.3, -47.6, 218.3, -47.6, 223.6, -52.2, 223.6, -52.2, 228.3, -84.2, 228.3, -84.2, 223.6, -88.8, 223.6, -88.8, 218.3, -96.5, 218.3, -96.5, 213.2, -92.9, 213.2, -92.9, 205.7, -95.1, 205.7, -95.1, 197.4, -92.9, 197.4, -92.9, 189.8, -96.5, 189.8, -96.5, 184.8, -88.8, 184.8, -88.8, 179.6, -83.9, 179.6];
 const HOUSE = ['#d9d4c8', '#c9c2b2', '#b9b4a8', '#e2ded4', '#a9a79c', '#a8694c'];
@@ -92,23 +92,7 @@ export function landmarks(K, by) {
     prism(V.box(0, v, -3, 11), q + 10.2, q + 10.8, { wall: '#44484b', type: 3, smooth: 1, cap: '#8b8f91' }, 1);
     for (let u = .6; u < v; u += 1.6) prism(V.box(u, u + .25, -2.6, 10.6), q + 9.85, q + 10.2, { wall: '#5a554f', type: 3, smooth: 1, cap: '#5a554f' }, 1);
   }
-  { // ── Montagne Center: white panel box, red band, and at the south corner a recess with the big stairs down to the plaza on the south-west ──
-    // the place, width and height of the stairs come from the aerial photo and the lidar; columns, band and glass follow photographs
-    const b = by['montagne-center'], g = b.g, r = b.ring, P4 = [0, 1, 2, 3].map(i => [r[2 * i], r[2 * i + 1]]), far = f => P4.reduce((a, c) => f(c) > f(a) ? c : a), N = far(c => c[1]), E = far(c => c[0]), So = far(c => -c[1]), We = far(c => -c[0]), H = b.h, w = { wall: W, type: 4, bay: 2.9, storey: 1.5, smooth: 1, cap: '#f3f2ee' };
-    const F = face(We, So), len = F.len, u0 = len - 16.3, u1 = len - .7, D = 8, z = g + 4.1, body = [...N, ...We, ...F.at(u0, 0), ...F.at(u0, -D), ...F.at(u1, -D), ...F.at(u1, 0), ...So, ...E], stone = { wall: '#dcdad3', type: 3, smooth: 1, cap: '#d9d7d0' };
-    prism(body, g - .5, g + 3.4, { ...w, trim: '#c8c8c4', type: 5, bay: 3, storey: 3.4, win: .5 }); prism(body, g + 3.4, g + 4.4, { wall: '#b3142b', type: 3, smooth: 1, cap: '#b3142b' }); prism(body, g + 4.4, g + 12, w); prism([...N, ...We, ...So, ...E], g + 12, g + H, w, 1);
-    prism(F.box(u0, u1, -D, 0), g - .5, z, stone); for (const u of [u0 + 3.2, (u0 + u1) / 2, u1 - 3.2]) col(...F.at(u, -1.3), .55, z - .1, g + 12, W);
-    const R = face(F.at(u0, -D), F.at(u1, -D)); prism(R.box(.6, R.len - .6, 0, .3), z, g + 7.6, { wall: '#30363a', trim: '#8a8f91', type: 2, bay: 1.7, storey: 3.5, win: .5, cap: DK }); prism(R.box(.2, R.len - .2, 0, .5), g + 7.6, g + 9.4, { wall: '#b3142b', type: 3, smooth: 1, cap: '#b3142b' }); sign('MONTAGNE CENTER', R.at(1, .55), R.at(9.2, .55), g + 8, .95, '#ffffff'); sign('GATE 1', R.at(10.9, .55), R.at(14.4, .55), g + 8, .95, '#ffffff');
-    // the flight gets narrower on its way down, between two white walls
-    for (let i = 0; i < 24; i++) { const n = i * .32, m = n + .32, L = n => u0 + .98 * n, Q = n => u1 + .4 + .16 * n; prism([...F.at(L(n), n), ...F.at(Q(n), n), ...F.at(Q(m), m), ...F.at(L(m), m)], g - 1, z - .17 * (i + 1) + .17, { ...stone, cap: i % 2 ? '#d2d0c8' : '#dedcd5' }); }
-    for (const [a, c] of [[u0 - .1, u0 + 7.9], [len - .25, len + 1.05]]) prism([...F.at(a - .3, 0), ...F.at(a + .3, 0), ...F.at(c + .3, 8.1), ...F.at(c - .3, 8.1)], g - 1, g + 5.2, { wall: W, type: 3, smooth: 1, cap: W });
-    // on the stadium side the suites hang out over the bank: the Morgan Suites, with the Red Room above them. Outline and roof heights are lidar;
-    // the floor levels, mullions and columns are by eye
-    const V = face(So, E), glass = { wall: '#23343f', trim: '#dfe3e4', type: 2, bay: 2.3, storey: 4.1, win: .5, cap: '#e9e8e4' }, pan = { wall: W, type: 3, smooth: 1, cap: '#f3f2ee' }, s0 = 30.5, s1 = 62.6;
-    prism(V.box(s0 + .3, s1 - .3, -.2, 7.8), g + 8.4, g + 16.6, glass, 1); prism(V.box(36.7, 55.8, 7.7, 9.5), g + 8.4, g + 12.1, { ...glass, storey: 3.7 }, 1); prism(V.box(36.4, 56.1, 7.6, 9.8), g + 12.1, g + 12.55, pan, 1);
-    prism(V.box(s0, s1, -.2, 8.2), g + 7.8, g + 8.4, { ...pan, wall: '#b3142b', cap: '#b3142b' }, 1); prism(V.box(36.4, 56.1, 8.1, 9.8), g + 7.8, g + 8.4, { ...pan, wall: '#b3142b', cap: '#d9d7d0' }, 1); prism(V.box(s0, s1, -.2, 8.2), g + 16.6, g + 17.35, pan, 1); prism(V.box(s0 + .1, s1 - .1, 7.7, 7.95), g + 12.35, g + 12.95, pan, 1);
-    for (const u of [s0, s1 - .5]) prism(V.box(u, u + .5, -.2, 8.2), g + 8.4, g + 16.6, pan, 1); for (let u = s0 + 1.2; u < s1; u += 5.94) col(...V.at(u, 7), .32, g - 5, g + 7.8, W, 12);
-  }
+  montagneOutside(K, by['montagne-center']);
   { // ── Science & Technology: brick bar, louvred west side, glass corner under a steel pergola ──
     const b = by['science-technology-building'], g = b.g, br = { wall: '#9f5842', trim: '#c9cbc8', type: 10, bay: 6.4, storey: 9.6, win: .7, cap: '#9ea2a4' };
     // roof outlines and heights from the lidar: the upper floor reaches out over the walk on the west and carries the louvres. What is glass on the
