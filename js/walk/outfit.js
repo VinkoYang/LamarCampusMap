@@ -39,7 +39,9 @@ const things = {
   book: c => geo('book' + c, () => new Kit().box(-.085, 0, 0, .17, .24, .012, c, 0).box(.085, 0, 0, .17, .24, .012, c, 0).box(-.08, 0, .010, .155, .225, .012, '#f3efe4', .05).box(.08, 0, .010, .155, .225, .012, '#f3efe4', .05)),
   phone: () => geo('phone', () => new Kit().box(0, 0, 0, .072, .148, .009, '#15181b', 0).box(0, 0, .006, .064, .136, .002, '#9fc4e8', .55)),
   cup: () => geo('cup', () => new Kit().cyl(0, -.06, 0, .030, .040, .12, '#f4f1ea', .05, 12).cyl(0, .055, 0, .043, .040, .016, '#3a2a22', 0, 12).cyl(0, -.025, 0, .036, .040, .05, '#a5131f', 0, 12)),
-  sandwich: () => geo('sandwich', () => new Kit().box(0, .02, 0, .105, .018, .085, '#d9a866', .05).box(0, .034, 0, .110, .010, .090, '#5f8f3c', .05).box(0, .046, 0, .100, .010, .080, '#b5483a', .05).box(0, .060, 0, .105, .020, .085, '#d9a866', .05)),
+  // half a sub, 15 cm: two rounded pieces of bread, ham, cheese, tomato and lettuce that sticks out
+  sandwich: () => geo('sandwich', () => { const q = new Kit(), loaf = (y, h, c) => q.add(new THREE.CapsuleGeometry(.033, .088, 6, 16), M4().makeRotationZ(Math.PI / 2).premultiply(M4().makeScale(1, h, 1.05)).setPosition(0, y, 0), c, .05); loaf(-.018, .55, '#e3bd84'); loaf(.021, .85, '#c98a45');
+    for (let i = 0; i < 11; i++) for (const z of [-1, 1]) q.ball(-.062 + i * .0124, .001 + (i % 3) * .0022, z * (.031 + (i % 2) * .004), .010, i % 2 ? '#6fa23c' : '#8bbb52', .05, .45, .9); q.box(0, .0055, 0, .126, .004, .066, '#f0b93a', .05).box(0, -.002, 0, .130, .006, .064, '#d98b86', .05); for (const x of [-.042, 0, .042]) q.cyl(x, .0075, 0, .029, .029, .005, '#c8372d', .05, 14); return q; }),
   mic: () => geo('mic', () => new Kit().cyl(0, -.10, 0, .014, .018, .15, '#17191c', 0, 8).ball(0, .07, 0, .029, '#8b8f94', 0)),
 };
 // an open umbrella, 1 m across: eight panels between ribs, a shaft and a crook handle. The origin is where the hand holds it
@@ -95,6 +97,7 @@ export function carry(p, J) {      // after the pose of this frame is known
   if (p.has === 'book') { const LF = p.p[J['L Finger2']]; O.copy(F).add(LF).multiplyScalar(.5); O.y += .03; Z.copy(H).sub(O); Z.x = 0; Z.normalize(); X.copy(LF).sub(F).normalize(); X.addScaledVector(Z, -X.dot(Z)).normalize(); Y.crossVectors(Z, X); }
   else if (p.has === 'phone' && p.call) { O.copy(F).lerp(T, .4); X.set(1, 0, 0); Y.copy(F).sub(R).normalize(); Z.set(-1, 0, 0); Z.addScaledVector(Y, -Z.dot(Y)).normalize(); X.crossVectors(Y, Z); Z.negate(); X.negate(); }
   else if (p.has === 'phone') { O.copy(F).lerp(T, .5); Y.copy(F).sub(R).normalize(); Y.y += .5; Y.normalize(); Z.copy(H).sub(O).normalize(); O.addScaledVector(Z, .018); X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X); }
+  else if (p.has === 'sandwich' && p.food) { O.copy(p.food); X.copy(L).sub(R).normalize(); Y.set(0, .93, -.36); Y.addScaledVector(X, -X.dot(Y)).normalize(); Z.crossVectors(X, Y); }
   else { O.copy(F).lerp(T, .5); O.lerp(R, .1); Y.set(0, 1, 0); if (p.has === 'mic') { Y.copy(H).sub(O).normalize(); Y.y += .4; Y.normalize(); } Z.set(0, 0, 1); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); }
   o.matrix.makeBasis(X, Y, Z).setPosition(O); o.matrixWorldNeedsUpdate = true;
 }

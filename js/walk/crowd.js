@@ -2,7 +2,7 @@
 import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 import { curve } from './traffic.js';
-import { stairAt } from './covered.js'; import { captured, play, fist } from './moves.js'; import { joints } from './people.js';
+import { stairAt } from './covered.js'; import { captured, play, shake, shakeT, eating } from './moves.js'; import { joints } from './people.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 // share of the full crowd by hour: made up, there is no count of people behind it
@@ -59,7 +59,7 @@ export class Crowd {
     for (const c of L) { c.p.root.visible = on; if (!on) continue; c.s += c.v * dt; const at = s => { const S = 46.6, r = 32.6 + c.lane, A = 2 * S, B = Math.PI * r; s %= 2 * (A + B); const [u, v] = s < A ? [s - S, r] : s < A + B ? [S + r * Math.sin((s - A) / r), r * Math.cos((s - A) / r)] : s < 2 * A + B ? [S - (s - A - B), -r] : [-S - r * Math.sin((s - 2 * A - B) / r), -r * Math.cos((s - 2 * A - B) / r)]; return [-389 + v, -303.6 - u]; }, [x, z] = at(c.s), [X, Z] = at(c.s + .3); c.p.pos.set(x, this.w.stand(x, z), z); c.p.yaw = Math.atan2(X - x, Z - z); c.p.speed = c.v; c.p.update(dt); }
   }
   // what somebody standing alone is up to
-  solo(c, fair) { const p = c.p, ph = p.worn?.some(w => w.phones); let k = any(['text', 'text', 'read', 'read', 'call', 'drink', 'music', 'music', 'think', 'stretch', 'look', ...(this.M ? ['eat', 'eat', 'yawn', 'warmup'] : [])]); if (k === 'call' && ph) k = 'music'; if (k === 'music' && !ph) k = 'text'; p.idle = k === 'read' || this.M?.[k] ? 'idle' : k; if (this.M?.[k]) { p.clock = 0; p.pose = p.last = play(this.M[k === 'yawn' ? 'yawn' : k], k === 'eat' ? { then: (p, q) => fist(p, joints(), 'R ', q * .7) } : {}); } if (k === 'read') { p.pose = p.last = 'read'; p.poseK = 1; } p.call = k === 'call'; p.hold({ text: 'phone', call: 'phone', read: 'book', drink: 'cup', eat: 'sandwich' }[k] || null); }
+  solo(c, fair) { const p = c.p, ph = p.worn?.some(w => w.phones); let k = any(['text', 'text', 'read', 'read', 'call', 'drink', 'music', 'music', 'think', 'stretch', 'look', ...(this.M ? ['eat', 'eat', 'yawn', 'warmup'] : [])]); if (k === 'call' && ph) k = 'music'; if (k === 'music' && !ph) k = 'text'; p.idle = k === 'read' || this.M?.[k] ? 'idle' : k; if (this.M?.[k]) { p.clock = 0; p.pose = p.last = k === 'eat' ? eating(this.M, joints()) : play(this.M[k]); } if (k === 'read') { p.pose = p.last = 'read'; p.poseK = 1; } p.call = k === 'call'; p.hold({ text: 'phone', call: 'phone', read: 'book', drink: 'cup', eat: 'sandwich' }[k] || null); }
   wake(c, u, role) { const p = c.p; p.hold(null); p.call = false; Object.assign(c, { say: null, unit: u, off: false, role, talk: false, o: undefined, lag: 0, face: undefined }); p.pose = null; p.poseK = 0; p.speed = 0; p.idle = 'idle'; p.lookAt = null; p.act = null; p.root.visible = true; p.umb = !!this.wet && !!c.brolly && !this.w.dry?.(p.pos.x, p.pos.z, p.pos.y + 2); p.umbK = p.umb ? 1 : 0; if (p.roof) p.roof.visible = false; }
   end(u) { if (u.dog) { u.M[0].p.leash = false; u.dog.free(); u.dog = null; } for (const c of u.M) if (c.unit === u) { c.unit = null; c.off = true; c.p.root.visible = false; } if (u.bench) u.bench.used = null; this.U.splice(this.U.indexOf(u), 1); }
   circle(u, x, z, far) {                    // open ground beside the path, off the road, for people to stand in a ring
@@ -69,9 +69,11 @@ export class Crowd {
   back(u, d, o) {                      // the point d metres behind the front of the group along the way it came
     let s = u.s - d, a = u.a, b = u.b, i = u.trail.length; while (s < 0 && i > 0) { b = a; a = u.trail[--i]; s += Math.hypot(this.nodes[b][0] - this.nodes[a][0], this.nodes[b][1] - this.nodes[a][1]); } const [ax, az] = this.nodes[a], [bx, bz] = this.nodes[b], l = Math.hypot(bx - ax, bz - az) || .01; o.ux = (bx - ax) / l; o.uz = (bz - az) / l; o.x = ax + o.ux * s; o.z = az + o.uz * s; return o;
   }
+  // the first direction with nothing in the way: nobody stands with their nose to a wall
+  open(x, z, a) { for (const o of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4, 3.1]) { const S = Math.sin(a + o), C = Math.cos(a + o); if ([1, 2.2, 3.6, 5].every(d => !this.w.at(x + S * d, z + C * d))) return a + o; } return a; }
   aimAll(u, near) {
     const n = u.M.length; if (u.role === 'walk') { const q = this.tmp ||= {}; u.M.forEach((c, i) => { const S = SLOT[n][i]; this.back(u, S[1] * u.f + (1 - u.f) * i * .95, q); const want = u.base + (u.av || 0) + S[0] * u.f; let o = want; if (near && !u.fresh) { o = this.w.dodge(q.x, q.z, q.ux, q.uz, want, 1.2, .24); } c.o = c.o === undefined ? o : c.o + Math.max(-.12, Math.min(.12, o - c.o)); c.tx = q.x - q.uz * c.o; c.tz = q.z + q.ux * c.o; c.face = Math.atan2(q.ux, q.uz); }); }
-    else if (u.cx !== undefined) u.M.forEach((c, i) => { const a = this.arc(u, i) + u.c0; c.tx = u.cx + Math.cos(a) * u.cr; c.tz = u.cz + Math.sin(a) * u.cr; c.face = n > 1 ? Math.atan2(u.cx - c.tx, u.cz - c.tz) : c.face ?? a; });
+    else if (u.cx !== undefined) u.M.forEach((c, i) => { const a = this.arc(u, i) + u.c0; c.tx = u.cx + Math.cos(a) * u.cr; c.tz = u.cz + Math.sin(a) * u.cr; c.face = n > 1 ? Math.atan2(u.cx - c.tx, u.cz - c.tz) : u.look ??= this.open(c.tx, c.tz, a); });
   }
   // ── one frame ──
   update(t, dt, P, tick, near, cam) {
@@ -108,7 +110,7 @@ export class Crowd {
         if (u.T < 0 && u.M.length > 1 && (u.kind = 'talk') && this.circle(u, ax, az)) { u.role = 'chat'; u.meet = undefined; u.T = rnd(25, 80); u.M.forEach(c => { c.role = 'chat'; c.o = undefined; }); break; } }
       if (u.role === 'walk' && u.M.length > 1 && d < 80 && (u.tk -= D) < 0) { u.tk = .4; const g = this.back(u, 0, {}), w = u.M.length > 2 ? 1.35 : .95, L = [-1, 1].map(s => [g.x - g.uz * (u.base + s * w), g.z + g.ux * (u.base + s * w)]), hard = L.filter(p => W.blocked(p[0], p[1])).length, soft = L.filter(p => W.grassAt(p[0], p[1])).length; u.want = hard ? 0 : soft > 1 && u.M.length > 2 ? .62 : 1; }
       u.f += ((u.want ?? 1) - u.f) * Math.min(1, D * 1.2);
-    } else if (u.role === 'chat' && !talk) { u.kerb = 0; if (u.T < 0 && this.court(u.a)) { if (u.M.some(c => this.seen(c.p.pos.x, c.p.pos.z, P, cam))) u.T = 10; else return this.end(u); } else if (u.T < 0) { u.role = 'walk'; u.cx = undefined; u.T = rnd(50, 150); u.trail = []; let m = 1e9; for (const n of [u.a, u.b]) { const e = Math.hypot(this.nodes[n][0] - lead.x, this.nodes[n][1] - lead.z); if (e < m) { m = e; u.n0 = n; } } u.a = u.n0; u.b = any(this.adj[u.a]); u.s = 0; u.kind = 'talk'; u.M.forEach(c => { c.role = 'walk'; c.p.idle = 'idle'; c.p.pose = null; c.p.call = false; c.p.hold(null); }); } }
+    } else if (u.role === 'chat' && !talk) { u.kerb = 0; if (u.T < 0 && this.court(u.a)) { if (u.M.some(c => this.seen(c.p.pos.x, c.p.pos.z, P, cam))) u.T = 10; else return this.end(u); } else if (u.T < 0) { u.role = 'walk'; u.cx = u.look = undefined; u.T = rnd(50, 150); u.trail = []; let m = 1e9; for (const n of [u.a, u.b]) { const e = Math.hypot(this.nodes[n][0] - lead.x, this.nodes[n][1] - lead.z); if (e < m) { m = e; u.n0 = n; } } u.a = u.n0; u.b = any(this.adj[u.a]); u.s = 0; u.kind = 'talk'; u.M.forEach(c => { c.role = 'walk'; c.p.idle = 'idle'; c.p.pose = null; c.p.call = false; c.p.hold(null); }); } }
     this.aimAll(u, d < 60); u.say = (u.say ?? 0) - D; if (u.M.length > 1 && u.say < 0 && !u.heard) { u.say = rnd(2.4, 6.5); u.who = u.kind === 'show' ? 0 : Math.random() * u.M.length | 0; u.quiet = u.kind !== 'show' && Math.random() < .18; } if (u.who !== u.was) { u.was = u.who; u.tone = any(['talk', 'talk', 'excited', 'relaxed', 'relaxed', 'laugh', ...(this.M ? ['explain', 'explain'] : [])]); } if (u.role === 'chat' && u.kind === 'talk' && u.M.length === 2 && !talk) this.greet(u, D); const sp = u.M[u.who || 0];
     for (const c of u.M) {
       const p = c.p, e = Math.hypot(p.pos.x - P.x, p.pos.z - P.z);
@@ -129,8 +131,8 @@ export class Crowd {
   greet(u, D) {
     if (u.meet === undefined) { if (!this.M || u.M.some(c => c.p.speed > .1 || c.p.thing || c.p.umb)) return; u.meet = Math.random() < .6 ? { k: Math.random() < .6 ? 'shake' : 'highfive', t: 0, cr: u.cr } : null; if (u.meet) u.cr = this.M[u.meet.k].gap / 2; return; }
     const m = u.meet; if (!m) return; m.t += D; const [a, b] = u.M, c = this.M[m.k];
-    if (!m.on) { const d = Math.hypot(a.p.pos.x - b.p.pos.x, a.p.pos.z - b.p.pos.z); if (Math.abs(d - c.gap) < .05 && u.M.every(c => c.p.speed < .15 && Math.abs(ang(c.face - c.p.yaw)) < .08)) { m.on = true; m.t = 0; u.M.forEach((q, i) => { q.say = null; q.p.act = null; q.p.clock = 0; q.p.pose = q.p.last = play(this.M[m.k + (i ? '2' : '')], { rate: m.k === 'shake' ? .8 : 1 }); }); } else if (m.t > 5) { u.cr = m.cr; u.meet = null; } }
-    else if (m.t > c.T / (m.k === 'shake' ? .8 : 1)) { u.M.forEach(q => { q.p.pose = null; }); u.cr = m.cr; u.meet = null; }
+    if (!m.on) { const d = Math.hypot(a.p.pos.x - b.p.pos.x, a.p.pos.z - b.p.pos.z); if (Math.abs(d - c.gap) < .05 && u.M.every(c => c.p.speed < .15 && Math.abs(ang(c.face - c.p.yaw)) < .08)) { m.on = true; m.t = 0; const S = m.k === 'shake' ? shake(this.M, joints(), a.p, b.p) : null; u.M.forEach((q, i) => { q.say = null; q.p.act = null; q.p.clock = 0; q.p.pose = q.p.last = S ? S[i] : play(this.M[m.k + (i ? '2' : '')]); }); } else if (m.t > 5) { u.cr = m.cr; u.meet = null; } }
+    else if (m.t > (m.k === 'shake' ? shakeT(this.M) : c.T)) { u.M.forEach(q => { q.p.pose = null; }); u.cr = m.cr; u.meet = null; }
   }
   // a glance at whoever comes close: more likely, and from further off, when they are running or riding
   notice(c, u, P, e, D) {

@@ -1,4 +1,5 @@
 // People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
+import { gestured } from './moves.js';
 import * as THREE from 'three';
 import { stair, climb } from './feet.js';
 import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
@@ -53,7 +54,7 @@ export class Person {
   dispose() { this.root.removeFromParent(); this.skel.dispose(); this.own?.dispose(); }
   dress(seed, who) { return dress(this, seed, mats, meta.joints, who); }
   hold(k) { hold(this, k, mats); }
-  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.6, cheer: 2.8, clap: 3, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7, dance: 12 }[act] || 2; }
+  do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.7, cheer: 3, clap: 3.2, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7, dance: 12 }[act] || 2; }
   sample(name, phase, w) {
     const c = clips[name]; let f = ((phase % 1) + 1) % 1 * (c.frames - 1); const i = f | 0, k = (i + 1) % c.frames; f -= i; const Q = c.Q, a = i * NJ * 4, b = k * NJ * 4, first = this.acc === 0; this.acc += w; const m = w / this.acc;
     for (let j = 0; j < NJ; j++) {
@@ -137,6 +138,7 @@ export class Person {
   // where a disc held in the right hand sits: its rim in the palm, flat, or on edge beside a hanging arm
   discAt(o) { const h = this.p[J['R Hand']], d = V().copy(h).sub(this.p[J['R Forearm']]).normalize(), up = V().set(0, 1, 0).addScaledVector(d, -d.y), flat = up.length(), n = up.lengthSq() > .02 ? up.normalize() : V().set(1, 0, 0); if (flat < .55) n.lerp(V().set(1, 0, 0), 1 - flat / .55).addScaledVector(d, -n.dot(d)).normalize(); const m = this.root.matrixWorld; o.position.copy(h).addScaledVector(d, .19).applyMatrix4(m); o.quaternion.setFromUnitVectors(A.set(0, 1, 0), n.transformDirection(m)); }
   gesture(g, u, k) {
+    if ((g === 'clap' || g === 'cheer' || g === 'wave') && gestured(this, J, g, u, k)) return;      // from motion capture; until that is loaded, the simple ones below
     const R = 'R ', L = 'L ', arm = (s, x, y, z, x2, y2, z2) => { this.aim(s + 'UpperArm', s + 'Forearm', x, y, z, k); this.aim(s + 'Forearm', s + 'Hand', x2, y2, z2, k); };
     const open = s => { const h = s + 'Hand'; for (const f of ['1', '2', '3', '4']) { const d = V().copy(this.p[J[h]]).sub(this.p[J[s + 'Forearm']]).normalize(); this.aim(s + 'Finger' + f, s + 'Finger' + f + '1', d.x, d.y, d.z, k); this.aim(s + 'Finger' + f + '1', s + 'Finger' + f + '2', d.x, d.y, d.z, k); } };
     if (g === 'wave') { const w = Math.sin(u * 11) * .42; arm(R, -.85, .28, .35, -.12 + w, 1, .22); open(R); }
