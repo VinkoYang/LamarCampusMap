@@ -10,9 +10,9 @@ export async function loadPeople(url, world) {
   base = url; meta = await (await fetch(url + 'people.json')).json(); const buf = await (await fetch(url + 'anim.bin')).arrayBuffer();
   parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };
-  mats = world; return meta.people.map(p => p.id);
+  mats = world; return roster();
 }
-export const roster = () => meta.people.map(p => p.id);
+export const roster = () => meta.people.filter(p => !p.extra).map(p => p.id), everyone = () => meta.people.map(p => p.id);      // the crowd; and all a visitor can be
 export const ahead = id => asset(id).then(() => {}, () => {});
 function asset(id) {
   if (!assets.has(id)) assets.set(id, (async () => {
@@ -28,7 +28,7 @@ function asset(id) {
     const bq = [], bp = [], off = [], inv = [];
     for (let i = 0; i < NJ; i++) { const a = m.bind.slice(7 * i, 7 * i + 7); bp.push(V().set(a[0], a[1], a[2])); bq.push(QN().set(a[3], a[4], a[5], a[6])); inv.push(new THREE.Matrix4().compose(bp[i], bq[i], V().set(1, 1, 1)).invert());
       const p = parents[i]; off.push(p < 0 ? bp[i].clone() : bp[i].clone().sub(bp[p]).applyQuaternion(bq[p].clone().invert())); }
-    const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id[0] === 'F' ? 'f' : 'm' };
+    const a = { id, m, g, hip: bp[J.Pelvis].y, head: bp[J.Head], eye: null, mat: [mk(body), mk(head, { roughness: .68 }), mk(op, { alphaTest: .35, side: THREE.DoubleSide, transparent: false })], off, inv, sex: id.includes('Female') ? 'f' : 'm' };
     await feed([body, head, op]); study(a, body.image, meta.joints); const S = a.skull, h = S.max.y - S.min.y; a.eye = V().set((S.min.x + S.max.x) / 2, S.min.y + h * .455, S.max.z); { const q = g.groups.find(q => q.materialIndex === 1), I = g.index.array; let z = -9; for (let i = q.start; i < q.start + q.count; i++) { const x = P[3 * I[i]], y = P[3 * I[i] + 1]; if (Math.abs(Math.abs(x - a.eye.x) - .033) < .014 && Math.abs(y - a.eye.y) < .02) z = Math.max(z, P[3 * I[i] + 2]); } if (z > -9) a.eye.z = z + .012; } return a;
   })());
   return assets.get(id);

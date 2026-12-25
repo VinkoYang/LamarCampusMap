@@ -11,7 +11,7 @@ import { Lesson } from './lesson.js';
 import { Outside } from './window.js';
 import { Life } from './life.js';
 import { dist, pointAlong, formatDist, walkMinutes } from '../geo.js';
-import { loadPeople, roster, Person, joints, ahead } from './people.js';
+import { loadPeople, roster, everyone, Person, joints, ahead } from './people.js';
 import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
 import { ridden } from './bikes.js';
@@ -90,7 +90,7 @@ async function boot() {
   life = new Life(W, campus.beds); W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
-  await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, roster().indexOf(keep('who') || 'Male_Adult_06'))));
+  await step(loadPeople('data/walk/people/', W)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
   crowd = new Crowd(W, scene, roster(), nodesXZ, graph.edges, props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints);
   outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
@@ -118,7 +118,7 @@ function rackSpot(p) {                // beside the first door, clear of walls a
 }
 let people, pickNo = 0;
 async function choose(i) {
-  const L = roster(), no = ++pickNo; people ||= new WhosWho(document.querySelector('.pick-who'), L, choose); people.set(i); const p = await Person.make(L[i], rooms?.now?.scene || scene); if (no !== pickNo) return p.dispose(); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); if (body.classList.contains('gate')) me.do('wave');
+  const L = everyone(), no = ++pickNo; people ||= new WhosWho(document.querySelector('.pick-who'), L, choose); people.set(i); const p = await Person.make(L[i], rooms?.now?.scene || scene); if (no !== pickNo) return p.dispose(); if (me) { p.yaw = me.yaw; me.dispose(); } me = p; me.i = i; keep('who', L[i]); me.pos.copy(st.p); me.pos.y = W.floor(st.p.x, st.p.z, st.p.y); if (body.classList.contains('gate')) me.do('wave');
 }
 function gate() {
   const top = STARTS.map(s => places.get(s[0])).filter(Boolean), rest = [...places.values()].filter(p => !top.includes(p)).sort((a, b) => a.name.localeCompare(b.name)); starts ||= new StartList($('from'), $('from-list'), { top, rest, esc, norm, pick: id => { startAt = id; goTo(id); } }); starts.set(places.get(startAt));

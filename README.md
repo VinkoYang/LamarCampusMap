@@ -69,7 +69,7 @@ python tools/build_walk.py ../../04_data/osm_raw_2026-12-22.json naip.tif a94522
 python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif      (约 3 分钟:路面、停车场、标线、车)
 ```
 
-注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。
+注意:仓库里的 ground.webp 和 surface.webp 已经是 build_streets 处理过的,重跑前要先用 build_walk 重新生成这两张。人物由 `tools/build_people.py` 和 `tools/build_people_textures.py` 从 Microsoft Rocketbox 转换(MIT,许可证在 `data/walk/people/LICENSE.txt`)。后加的 41 人用 `tools/add_people.py` 并入,在 `people.json` 里标 `extra`:只给访客选,人群不用;改了人物要用 `tools/portraits.js` 重做头像图。健身和瑜伽动作来自 CMU 动作捕捉库(免费使用),由 `tools/build_moves.py` 转成 `moves.bin`,走近时才下载。
 
 素材来源(都是 CC0):车模按美国常见车型自建,校车和 ZIP 公交也是自建;草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 
