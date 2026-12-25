@@ -2,6 +2,7 @@
 // V0.n is given out only when work goes to main: the number after the one on origin/main. A branch names its own versions after itself (orbs-1, interiors-3),
 // here, in sw.js and in tags; on merging they become one V0.n entry. See README.
 export const VERSIONS = [
+  ['interiors-6', '2026-12-25', ['Gray Library: the open stair between levels 2 and 3 can be walked all the way']],
   ['interiors-5', '2026-12-25', ['Four more buildings to walk into: Science and Technology, Mary and John Gray Library, Plummer and Montagne Center', 'Floor plan you can zoom, with a quick way to any room', 'Parking lots fill in the morning and empty after five']],
   ['V0.23', '2026-12-25', ['63 people to choose from instead of 22, with buttons for women, men, sport and work', '17 more students among the people outdoors', 'Something to see on every walk: tai chi, a football toss, soccer, basketball, batting practice, a track warm-up, breakdancing, the macarena, salsa, the chicken dance, a violin, sweeping and window washing', 'People shake hands or give a high five when they meet, explain with their hands, laugh, yawn and eat', 'All of this moves like real people: motion captured by Carnegie Mellon University']],
   ['V0.22', '2026-12-24', ['New look for all buttons and panels: icons, softer corners, clearer choices, larger targets for fingers', 'Start from: a list of buildings you can search by name or number', 'Phones: five buttons at the side, the others behind More; the start page also fits a phone on its side']],

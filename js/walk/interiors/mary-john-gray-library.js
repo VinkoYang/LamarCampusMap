@@ -55,19 +55,21 @@ function make(Room, D, low) {
   const px = v => (v - 284.5) * .1224, pz = v => (v - 366.85) * .112;
   // the level whose plan counts at a spot: over an opening in the floor it is the one below; high in the last flight of stairs A and B it is level 8
   const at = (x, z, y) => { let n = y === undefined ? R.lv : of(y); if (n === 6 && y > 26.4 && 'tT'.includes(B.cell(x, z))) n = 7; while (n && lev[n].cell(x, z) === 'V') n--; return n; };
+  // whose walls stop you: high on the open stair it is level 3, because level 2 has a wall right under the top step
+  const walls = (x, z, y) => of(y) === 2 && x > sv.x0 && x < sv.x1 && z > sv.zm && z < sv.z1 + .3 ? 2 : at(x, z, y);
   let clear = false; const WALL = { r: 1, y0: -1, y1: 99 };      // what the camera behind you asks for: thick, at any height
   // things are kept by level; what spans two levels is kept on both
   class Walls extends Solids {
     constructor() { super(); this.on = Y.map(() => new Solids()); }
     put(x0, z0, x1, z1, o) { if (o.y0 === undefined) return this.on[cur].put(x0, z0, x1, z1, o); let q = null; for (let n = 0; n < 8; n++) if (o.y1 >= Y[n] - .6 && o.y0 < (Y[n + 1] ?? 99) - .6) q = this.on[n].put(x0, z0, x1, z1, { ...o }); this.n++; return q; }
-    hit(x, z, pad, y) { const n = at(x, z, y); return lev[n].shuts(x, z, Math.max(pad, .001), !clear) ? WALL : this.on[n].hit(x, z, pad, y); }
+    hit(x, z, pad, y) { const n = walls(x, z, y); return lev[n].shuts(x, z, Math.max(pad, .001), !clear) ? WALL : this.on[n].hit(x, z, pad, y); }
   } R.solid = new Walls();
   R.wallAt = (x, z) => { const c = lev[at(x, z)].cell(x, z); return c === '#' || c === '.'; };
   // Getting up leaves you between a chair and its table. What you already touch lets you out: your own chair in any direction, anything else as long as you do not go further into it
   let me = null; const gap = (o, x, z) => { let a = x - o.x, b = z - o.z; if (o.l) { const t = Math.max(0, Math.min(1, (a * o.dx + b * o.dz) / o.l)); a -= o.dx * t; b -= o.dz * t; } return Math.hypot(a, b) - o.r; };
   R.blocked = (x, z, y = me ? me.y : 0, pad = .26) => {
     if (!R.solid.hit(x, z, pad, y)) return false; if (!me || Math.abs(me.y - y) > .7 || Math.hypot(me.x - x, me.z - z) > .5) return true;
-    const n = at(x, z, y); if (lev[n].shuts(x, z, Math.max(pad, .001), !clear)) return true;
+    const n = walls(x, z, y); if (lev[n].shuts(x, z, Math.max(pad, .001), !clear)) return true;
     for (const o of R.solid.on[n].cell.get(Math.floor(x / 4) * 8192 + Math.floor(z / 4)) || []) { if (o.off || (o.y0 !== undefined && (y < o.y0 || y > o.y1))) continue; const g = gap(o, x, z); if (g >= pad) continue; const h = gap(o, me.x, me.z); if (h >= pad || (!o.seat && g < h - 1e-4)) return true; }
     return false;
   };
