@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- the site never loads this page; serve the repository root and open tools/audio/listen.html -->
+<base href="../../">
+<title>Listen: campus sounds</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 24px auto; max-width: 980px; padding: 0 16px; color: #222; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  th { font-weight: 600; font-size: 13px; color: #666; }
+  button { font: inherit; font-size: 13px; padding: 4px 10px; margin: 2px 4px 2px 0; border: 1px solid #bbb; border-radius: 6px; background: #fafafa; cursor: pointer; }
+  button:hover { background: #eef; } button.pick { border-color: #a33; box-shadow: inset 0 0 0 1px #a33; }
+  small { color: #777; display: block; font-size: 12px; } .k { font-weight: 600; } .zh { color: #777; }
+  #status { margin: 8px 0; color: #555; } .sweep { margin: 10px 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; } .grid button { width: 44px; height: 30px; }
+</style>
+</head>
+<body>
+<h1>Campus sounds: old and new</h1>
+<p>Old = what the site plays now (synthesized). New = the candidates; the outlined one is what the bank holds now. Every new sound plays through the same master volume (0.6) and limiter as the site, a little higher or lower each time as on the site.</p>
+<p id="status">Click anything to start the audio.</p>
+
+<h2>Interface 界面音效</h2>
+<table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
+
+<h2>Fast sweep 快速滑过</h2>
+<p>Move the mouse quickly across the 30 buttons, or press a sweep: 30 hover sounds in 1.2 s, as the site sends them (spaced to 45 ms, quieter when they come thick and fast).</p>
+<div class="sweep"><button id="sw-old">Sweep, old</button><button id="sw-new">Sweep, new (bank)</button></div>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as OLD from './js/walk/sound.js?old';
+import * as NEW from './js/walk/sound.js?new';
+
+const $ = id => document.getElementById(id), index = await fetch('tools/audio/cand/index.json', { cache: 'no-cache' }).then(r => r.json());
+const KINDS = [
+  ['pass', '滑过', 'hover, slider, typing, map drag', [['hover', () => OLD.ui('hover')], ['slider', () => OLD.ui('tick', .5)], ['key', () => OLD.ui('key')], ['drag', () => OLD.ui('drag')]]],
+  ['pick', '选中', 'press a button', [['tap', () => OLD.ui('tap')]]],
+  ['open', '打开', 'open a panel, switch on', [['open', () => OLD.ui('open')]]],
+  ['close', '关闭', 'close a panel, switch off', [['close', () => OLD.ui('close')]]],
+  ['page', '翻页', 'campus book, menu pages, next tour stop', [['was open', () => OLD.ui('open')], ['was tap', () => OLD.ui('tap')]]],
+  ['arrive', '到达', 'tour stop, next step of a job', [['step', () => OLD.play.step()]]],
+  ['shutter', '快门', 'photo', [['shutter', () => OLD.play.shutter()]]],
+  ['begin', '开始', 'start walking, start a job', [['go', () => OLD.ui('go')], ['job', () => OLD.play.job()]]],
+];
+
+// candidates play in their own context, through the site's master gain and limiter
+let C, master; const bufs = {};
+function ctx() {
+  if (C) return C; C = new (window.AudioContext || window.webkitAudioContext)(); const lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .25;
+  master = C.createGain(); master.gain.value = .6; master.connect(lim); lim.connect(C.destination); return C;
+}
+async function cand(group, id) {
+  ctx(); if (C.state !== 'running') await C.resume();
+  const b = bufs[id] ||= await fetch(`tools/audio/cand/${group}/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no)));
+  const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * (id.startsWith('arrive') ? .01 : .03); g.gain.value = index[group].cand[id].gain; s.connect(g); g.connect(master); s.start();
+}
+function wake() { OLD.start(); NEW.start(); NEW.preload('ui'); ctx(); C.resume(); }
+document.addEventListener('pointerdown', wake, { capture: true });
+setInterval(() => { $('status').textContent = `Audio: ${OLD.live() ? 'on' : 'click to start'} · new bank: ${JSON.stringify(NEW.banks())}`; }, 500);
+
+const U = index.ui;
+for (const [k, zh, what, old] of KINDS) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><span class="k">${k}</span> <span class="zh">${zh}</span><small>${what}</small></td><td></td><td></td>`;
+  for (const [label, f] of old) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => setTimeout(f, 30); tr.children[1].append(b); }
+  for (let i = 0; i < 3; i++) {
+    const c = U.cand[`${k}-${i}`]; if (!c) continue; const b = document.createElement('button'); b.textContent = `${i + 1}. ${c.name}`; if (U.pick[k] === i) b.className = 'pick';
+    b.title = `${c.ms} ms, peak ${c.peak_db} dBFS, loudest 50 ms ${c.rms50_db} dBFS RMS, centroid ${c.centroid_hz} Hz`; b.onclick = () => cand('ui', `${k}-${i}`);
+    const w = document.createElement('div'); w.append(b); const s = document.createElement('small'); s.textContent = b.title; w.append(s); tr.children[2].append(w);
+  }
+  $('ui').tBodies[0].append(tr);
+}
+for (let i = 0; i < 30; i++) { const b = document.createElement('button'); b.textContent = i + 1; b.onpointerover = e => { if (e.pointerType === 'mouse') NEW.ui('hover'); }; $('grid').append(b); }
+const sweep = M => { for (let i = 0; i < 30; i++) setTimeout(() => M.ui('hover'), 30 + i * 40); };
+$('sw-old').onclick = () => sweep(OLD); $('sw-new').onclick = () => sweep(NEW);
+</script>
+</body>
+</html>

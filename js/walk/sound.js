@@ -53,18 +53,45 @@ function step(s) {
   else if (s.litter > .15) for (let i = 0; i < 6; i++) hit(rnd(3000, 6500), rnd(.008, .03), .085 * s.litter * R(), 'highpass', .6, to, rnd(0, .13));
 }
 // interface: short, soft, its own small gain so that it never drowns the campus
-const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); } }; let uiT = 0;
-export function ui(k, v) { if (!A || (!off && A.state !== 'running')) return; const n = performance.now(); if ((k === 'tick' || k === 'hover' || k === 'drag') && n - uiT < 38) return; uiT = n; UI[k]?.(v); }
-export const play = { bell: () => A && [0, .16].forEach(a => { tone(2350, 2340, .5, .10, a); tone(3920, 3900, .3, .04, a); }), catch: () => A && hit(500, .12, .3), knock: () => { if (A) { hit(1700, .035, .34, 'bandpass', 1.2); tone(760, 610, .07, .12); } }, throw: () => A && hit(900, .25, .12, 'bandpass'), shutter: () => A && [0, .07].forEach(m => hit(3200, .04, .25, 'highpass', .8, own, m)), door: () => A && hit(260, .5, .3), click: () => A && tone(620, 720, .06, .05), land: () => A && hit(300, .14, .18),
-  job: () => A && [523, 659, 784].forEach((f, i) => tone(f, f, .22, .07, i * .09)), step: () => A && [784, 1047].forEach((f, i) => tone(f, f, .2, .07, i * .10)), win: () => A && [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .42, .08, i * .11)), lose: () => A && [392, 330, 262].forEach((f, i) => tone(f, f * .97, .34, .07, i * .16)), bird: () => A && [[2100, 3100], [2900, 2200], [2300, 3300]].forEach(([a, b], i) => tone(a, b, .13, .07, i * .12)),
+const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); }, page: () => hit(5200, .09, .03, 'highpass', .6) };
+// With the ui bank in, every interface sound is one of eight struck or recorded ones (tools/audio/ui.py): the same kind of action always gets the same sound,
+// a little higher or lower each time (within 3 %). Light ones (pass) are spaced and get quieter when they come thick and fast; no hover sound on touch screens.
+const KIND = { hover: 'pass', tick: 'pass', key: 'pass', drag: 'pass', tap: 'pick', step: 'pick', open: 'open', close: 'close', page: 'page', go: 'begin' };
+const touch = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches; let uiT = 0, busy = 0, busyT = 0;
+export function ui(k, v) {
+  if (!A || (!off && A.state !== 'running') || (k === 'hover' && touch)) return; const n = performance.now(), light = KIND[k] === 'pass';
+  busy = Math.max(0, busy - (n - busyT) * .006); busyT = n;   // recent light sounds, draining at six a second
+  if (light && (n - uiT < 45 || busy > 6)) return; uiT = n; if (light) busy++;
+  if (!shot('ui', KIND[k], light ? 1 / (1 + .15 * busy) : 1, 1 + rnd(-.03, .03))) UI[k]?.(v);
+}
+export const play = { bell: () => A && [0, .16].forEach(a => { tone(2350, 2340, .5, .10, a); tone(3920, 3900, .3, .04, a); }), catch: () => A && hit(500, .12, .3), knock: () => { if (A) { hit(1700, .035, .34, 'bandpass', 1.2); tone(760, 610, .07, .12); } }, throw: () => A && hit(900, .25, .12, 'bandpass'), shutter: () => A && (shot('ui', 'shutter', 1, 1 + rnd(-.03, .03)) || [0, .07].forEach(m => hit(3200, .04, .25, 'highpass', .8, own, m))), door: () => A && hit(260, .5, .3), click: () => A && tone(620, 720, .06, .05), land: () => A && hit(300, .14, .18),
+  job: () => A && (shot('ui', 'begin', 1, 1 + rnd(-.03, .03)) || [523, 659, 784].forEach((f, i) => tone(f, f, .22, .07, i * .09))), step: () => A && (shot('ui', 'arrive', 1, 1 + rnd(-.01, .01)) || [784, 1047].forEach((f, i) => tone(f, f, .2, .07, i * .10))), win: () => A && [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .42, .08, i * .11)), lose: () => A && [392, 330, 262].forEach((f, i) => tone(f, f * .97, .34, .07, i * .16)), bird: () => A && [[2100, 3100], [2900, 2200], [2300, 3300]].forEach(([a, b], i) => tone(a, b, .13, .07, i * .12)),
   beat: (g, k, pan = 0) => { if (!A) return; const n = [220, 0, 262, 0, 330, 262, 0, 196][k % 8]; if (k % 2 === 0) tone(110, 48, .14, .20 * g, 0, 'sine', own, pan, .01); if (k % 4 === 2) hit(1900, .09, .10 * g, 'bandpass', .8, own, 0, pan); hit(7600, .03, .05 * g, 'highpass', .7, own, 0, pan); if (n) tone(n, n, .15, .05 * g, 0, 'triangle', own, pan, .02); },
   gush: () => { if (A) for (let i = 0; i < 44; i++) hit(rnd(500, 1100), 1.3, .10 * Math.min(1, i / 5, (44 - i) / 9), 'bandpass', .5, own, i * .5, rnd(-.2, .2)); },
   wings: g => { if (A && g > .02) for (let i = 0; i < 9; i++) hit(rnd(500, 900), .05, .12 * g * (1 - i / 12), 'bandpass', .9, hush, i * .055 + rnd(0, .02), rnd(-.6, .6)); } };
 
+// ── banks: recorded and modelled sounds ──
+// One mp3 per group in data/sound/ (made by tools/audio/build.py) and a manifest of where each clip starts and how loud it plays. A bank is fetched the first time update() runs,
+// that is once you are on campus. Until it has arrived, and if it never does, the synthesized sounds above play instead.
+// Decoders differ in how much silence they put in front of an mp3, so each bank starts with one click at a known time and the clips are moved by what is measured.
+const BANK = {};
+export function preload(name = 'ui') {
+  if (!A || BANK[name] !== undefined) return; BANK[name] = null; const grab = (u, how) => fetch(u).then(r => { if (!r.ok) throw 0; return r[how](); });
+  Promise.all([grab(`data/sound/${name}.json`, 'json'), grab(`data/sound/${name}.mp3`, 'arrayBuffer').then(b => new Promise((ok, no) => A.decodeAudioData(b, ok, no)))]).then(([m, b]) => {
+    const d = b.getChannelData(0), n = Math.min(d.length, (m.mark + .15) * b.sampleRate | 0); let i = 0; for (let k = 1; k < n; k++) if (Math.abs(d[k]) > Math.abs(d[i])) i = k;
+    const lag = i / b.sampleRate - m.mark; BANK[name] = { b, c: Object.fromEntries(Object.entries(m.clips).map(([k, [at, len, g]]) => [k, [Math.max(0, at + lag), len, g]])) };
+  }).catch(() => { BANK[name] = false; });
+}
+export const banks = () => Object.fromEntries(Object.entries(BANK).map(([k, v]) => [k, v ? 'ready' : v === null ? 'loading' : 'failed']));
+function shot(name, k, g, rate = 1, to = own, pan = 0, at = 0) {
+  const b = BANK[name], c = b && b.c[k]; if (!c) return false; const s = A.createBufferSource(), v = node.gain(g * c[2]); s.buffer = b.b; s.playbackRate.value = rate;
+  wire(s, v, ...(pan ? [node.pan(pan)] : []), to); s.start(A.currentTime + at, c[0], c[1] + .01); return true;
+}
+
 // s: rain snow wet wind(m/s) gust · under inside · grass litter trees(0–1 leaf cover near you) · hour night season warm act(animals 0–1) · road flag[distance, pan] · mode speed moved fly
 let birdT = 1, dripT = 1, clankT = 1, stepS = 0;
 export function update(t, dt, s) {
-  if (!A || (!off && A.state !== 'running')) return;
+  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) preload('ui');
   const r = s.rain, heavy = clamp((r - .45) / .55), dull = s.inside ? 1 : s.under ? .72 : 0, open = 1 - dull, w = clamp(s.wind / 21, 0, 1.25), g = s.gust * clamp(s.wind / 9, .1, 1.3), paved = s.grass ? .25 : 1;
   shelter.frequency.setTargetAtTime(19000 * (open ** 2.4) + 620, A.currentTime, .25); hush.frequency.setTargetAtTime(s.inside ? 700 : 19000 - 15500 * clamp(s.snow), A.currentTime, .6);
   // rain: air, ground, leaves, canopy
