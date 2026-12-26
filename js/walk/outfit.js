@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { cap as fitCap, phones as fitPhones } from './headwear.js';
-import { STYLES, specs, lensMat } from './specs.js'; import { flat, bothSides } from './ownmat.js';
+import { STYLES, specs, lensMat } from './specs.js'; import { flat, bothSides } from './ownmat.js'; import { inLens } from './inlens.js';
 
 const TOPS = ['#a5131f', '#c8102e', '#e9e6df', '#20242a', '#1f355e', '#2e5a3c', '#c79a2e', '#7fa9c9', '#8d9297', '#6b1f33', '#2f7d7b', '#8a7bb0', '#c96a2b', '#d8a9b0', '#4d6b8a', '#59633a'], LEGS = ['#2b3d5c', '#3f5878', '#17191d', '#a58d68', '#5e6266', '#4a4a35', '#6d86a3', '#3a2c26'], PHONES = [['#1d2024', '#8b8f94'], ['#e9e7e1', '#b9b6ae'], ['#1d2024', '#c8102e'], ['#2c3e57', '#c9ccd0']], PACKS = ['#1d2126', '#7a1520', '#23395d', '#47553a', '#6a6d72', '#b0752c'];
 const rng = s => { let a = s * 2654435761 >>> 0 || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; };
@@ -58,11 +58,11 @@ const brolly = k => geo('brolly' + k, () => {
 });
 // open = 0–1: the canopy spreads as the arm comes up
 export function umbrella(p, J, open, kind, W) {
-  if (open < .03) { if (p.roof) p.roof.visible = false; return; } if (!p.roof) { const o = p.roof = new THREE.Mesh(brolly(kind), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
+  if (open < .03) { if (p.roof) p.roof.visible = false; return; } if (!p.roof) { const o = p.roof = new THREE.Mesh(brolly(kind), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; inLens(o, p); o.matrixAutoUpdate = false; p.root.add(o); }
   p.roof.visible = true; O.copy(p.p[J['L Finger2']]).lerp(p.p[J['L Finger0']], .5); Y.copy(p.p[J.Head]); Y.y += .62; Y.sub(O).normalize(); Z.set(0, 0, 1); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); const s = .07 + .93 * open * open * (3 - 2 * open); X.multiplyScalar(s); Z.multiplyScalar(s); p.roof.matrix.makeBasis(X, Y, Z).setPosition(O); p.roof.matrixWorldNeedsUpdate = true;
 }
 const local = (a, j, m) => a.inv[j].clone().multiply(m);      // a place given in the standing body, carried by joint j
-function wear(p, J, k, g, m, shadow = true) { const o = new THREE.Mesh(g, matOf(p)); o.matrixAutoUpdate = false; o.castShadow = shadow; o.customDepthMaterial = flat; o.frustumCulled = false; p.root.add(o); (p.worn ||= []).push({ o, j: J, m, phones: k === 'phones' }); return o; }
+function wear(p, J, k, g, m, shadow = true) { const o = new THREE.Mesh(g, matOf(p)); o.matrixAutoUpdate = false; o.castShadow = shadow; o.customDepthMaterial = flat; inLens(o, p); p.root.add(o); (p.worn ||= []).push({ o, j: J, m, phones: k === 'phones' }); return o; }
 
 // two bands that lie on this body: up the chest, over the shoulder and down to the pack
 function straps(a, col) {
@@ -91,7 +91,7 @@ export function dress(p, seed, W, joints, who = {}) {
   return p;
 }
 // something in the hands: 'book', 'phone', 'cup', 'mic' or null
-export function hold(p, k, W) { if (p.has === k) return; p.has = k; if (p.thing) { p.thing.removeFromParent(); p.thing = null; } if (!k) return; const o = p.thing = new THREE.Mesh(things[k](['#7a1520', '#23395d', '#2e5a3c', '#b0752c'][p.id.charCodeAt(p.id.length - 1) % 4]), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
+export function hold(p, k, W) { if (p.has === k) return; p.has = k; if (p.thing) { p.thing.removeFromParent(); p.thing = null; } if (!k) return; const o = p.thing = new THREE.Mesh(things[k](['#7a1520', '#23395d', '#2e5a3c', '#b0752c'][p.id.charCodeAt(p.id.length - 1) % 4]), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; inLens(o, p); o.matrixAutoUpdate = false; p.root.add(o); }
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), M = M4();
 export function carry(p, J) {      // after the pose of this frame is known
   for (const w of p.worn || []) { w.o.matrix.compose(p.p[w.j], p.w[w.j], ONE).multiply(w.m); w.o.matrixWorldNeedsUpdate = true; } const o = p.thing; if (!o) return; const R = p.p[J['R Hand']], F = p.p[J['R Finger2']], T = p.p[J['R Finger0']], L = p.p[J['L Hand']], H = p.p[J.Head];
