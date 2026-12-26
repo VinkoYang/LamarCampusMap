@@ -1,5 +1,6 @@
 // Cars and buses: shapes from data/walk/vehicles.bin (tools/build_vehicles.py) and their material.
 import * as THREE from 'three';
+import { watch, take } from './inview.js';
 
 export const KINDS = ['crossover', 'threerow', 'bigsuv', 'fourbyfour', 'fullpickup', 'midpickup', 'midsedan', 'compact', 'evsedan', 'evcross', 'muscle', 'minivan', 'workvan', 'police', 'taxi'];
 const MIX = [['crossover', .20], ['threerow', .09], ['bigsuv', .07], ['fourbyfour', .055], ['fullpickup', .17], ['midpickup', .065], ['midsedan', .115], ['compact', .095], ['evsedan', .03], ['evcross', .035], ['muscle', .035], ['minivan', .03], ['workvan', .012], ['police', .003], ['taxi', .003]];      // by feel, not a count of real cars
@@ -26,7 +27,8 @@ export class Fleet {
   }
   one(k) { const G = this.geo[k][0], m = new THREE.Mesh(G, carMaterial(this.w, this.head[k].wheels, true, true)); m.castShadow = m.receiveShadow = true; this.w.group.add(m); return m; }
 }
-export function done(set, n) { for (const k of KINDS) set[k].forEach((m, i) => { m.count = n[k][i]; m.visible = m.count > 0; if (!m.count) return; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; if (m.geometry.attributes.go) m.geometry.attributes.go.needsUpdate = true; }); }
+// the lists are written: which of them are drawn is settled every frame, in inview.js
+export function done(set, n) { for (const k of KINDS) set[k].forEach((m, i) => take(m.list ||= watch([m], 'go'), n[k][i])); }
 export const zero = () => Object.fromEntries(KINDS.map(k => [k, [0, 0, 0]]));
 
 // parts: 0 paint 1 glass 2 black 3 bright metal 4 headlight 5 tail light 6 fixed colour; + 16 per wheel pair

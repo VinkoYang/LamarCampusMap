@@ -2,6 +2,7 @@
 // screen is up, pictures go over one at a time, and rooms are put together behind the start page. Left to the moment something first
 // comes into view, each of these stops the picture for a while.
 import * as THREE from 'three';
+import { cut } from './inview.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms)), most = (p, ms) => Promise.race([p.catch(() => {}), wait(ms)]);
 const eye = new THREE.PerspectiveCamera(); let R = null, line = Promise.resolve();
@@ -15,7 +16,7 @@ let deep = null; function made(...a) { const was = R.getRenderTarget(); R.setRen
 // the campus itself: programs first, then one picture with everything in it, seen or not, so that shapes and shadows are over as well
 export async function campus(scene, cam, lighter, first, draw, off) {
   deep = off ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null; await most(made(scene, cam), 6000); first(); const sets = new Set([...(lighter.E || []), ...lighter.S.map(s => s.o)]);
-  const undo = all(scene, sets); try { draw(); } finally { undo(); lighter.at = null; }
+  const undo = all(scene, sets); cut.all = true; try { draw(); } finally { cut.all = false; undo(); lighter.at = null; }
 }
 // everything in the scene is drawn for once; gives back the way to undo it
 function all(scene, sets) {

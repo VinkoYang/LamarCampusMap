@@ -9,7 +9,7 @@ import { mendWays, straighten, busyRoads, newWalks } from './mendways.js';
 import { Tracks } from './tracks.js';
 import { Lighter, quickNoise } from './lighter.js';
 import { Lesson } from './lesson.js';
-import { Outside } from './window.js';
+import { Outside } from './window.js'; import { update as inView } from './inview.js';
 import { Life } from './life.js';
 import { dist, pointAlong, formatDist, walkMinutes, cumulative } from '../geo.js';
 import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from './people.js'; import { Mime } from './mymoves.js'; 
@@ -743,7 +743,7 @@ function hearIn(time, dt) { const S = sky.cur; sound.motors([]); sound.update(ti
 // the campus goes on while you look at it from inside
 function alive(time, dt, P, c) {
   W.weather = sky.name; W.placeTrees(P.x, P.z); lighter.update(P, 0); props.update(time, dt, P, W.u.wet.value); nature.update(time, dt, P); life.update(time, dt, P, R.domElement.height); fixtures.update(time); crowd.noself = true; crowd.update(time, dt, P, tick, false, c); crowd.noself = false; traffic.update(dt, P, false);
-  sky.update(time, c.position, c); W.u.hour.value = W.hour; planes.update(dt, c.position, sky); campus.update(time, dt, c.position);
+  sky.update(time, c.position, c); W.u.hour.value = W.hour; planes.update(dt, c.position, sky); campus.update(time, dt, c.position); inView(c, sky.sun, sky.ext, low);
 }
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
@@ -760,7 +760,7 @@ function frame(ms) {
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
   if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : 24; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
-  if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
+  inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
 if (Q.has('see')) import('./showme.js').then(m => m.showme({ st, get W() { return W; }, get doings() { return doings; }, get crowd() { return crowd; }, get sky() { return sky; }, setTime }));
