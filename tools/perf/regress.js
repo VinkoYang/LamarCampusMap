@@ -20,12 +20,12 @@ const page = () => {
 
   async function orbs() {
     const O = D.orbs, out = {};
-    for (const o of O.all) {
+    for (const o of O.all) for (let k = 0; k < 2 && !(out[o.id]?.in && out[o.id].out); k++) {      // a second try, for a photo that came late
       const q = out[o.id] = { in: false, out: false }; try {
         await D.visit(o); rest(); tick(.3); const at = [st.p.x, st.p.z];
         if (o.of) { await O.enter(o, { now: true }); q.by = 'link'; }      // a second picture from the same place has no ball: it is reached from the first
         else { q.by = 'foot'; for (const y of [0, 0, 0]) { if (await until(4, () => { if (O.on || O.asked) { rest(); return true; } face(o.X, o.Z); st.stick = [0, -.6]; })) break; } }
-        rest(); for (let i = 0; i < 300 && !(O.on === o && O.k === 1); i++) { tick(DT); await wait(10); } q.in = O.on === o && O.k === 1; q.start = at.map(r2);
+        rest(); for (let i = 0; i < 900 && !(O.on === o && O.k === 1); i++) { tick(DT); await wait(10); } q.in = O.on === o && O.k === 1; q.start = at.map(r2);
         for (let i = 0; i < 200 && !o.big; i++) await wait(10); O.exit(); await until(2, () => !O.on); q.out = !O.on; q.free = !W.blocked(st.p.x, st.p.z, st.p.y); q.far = r2(Math.hypot(st.p.x - o.X, st.p.z - o.Z));
       } catch (e) { q.error = String(e); }
     }

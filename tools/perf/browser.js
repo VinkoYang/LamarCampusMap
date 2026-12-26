@@ -8,11 +8,12 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 // The same dice in every run, so that two versions of the page can be laid side by side: cars, clothes and paths come out alike
 const DICE = `(() => { let a = 20261225; window.dice = s => { a = s >>> 0; }; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
 
-// from: the folder to serve; dice: false for true chance; more: extra Chrome switches
-export async function open({ from = root, size = [1920, 1080], dice = true, chrome, more = [] } = {}) {
+// from: the folder to serve; dice: false for true chance; more: extra Chrome switches; change(path, text): the served script, rewritten; first: a script of the check that runs before those of the page
+export async function open({ from = root, size = [1920, 1080], dice = true, chrome, more = [], change, first = '' } = {}) {
   const posts = new Map(), server = createServer((q, s) => {
     if (q.method === 'POST') { const L = []; q.on('data', b => L.push(b)); q.on('end', () => { posts.set(q.url.slice(1), Buffer.concat(L)); s.end(); }); return; }
     const f = path.join(from, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(from) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end(); }
+    if (change && f.endsWith('.js')) { const b = Buffer.from(change(path.relative(from, f), fs.readFileSync(f, 'utf8'))); s.writeHead(200, { 'Content-Type': TYPES.js, 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); return s.end(b); }
     s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-cache' }); fs.createReadStream(f).pipe(s);
   });
   await new Promise((r, no) => server.once('error', no).listen(0, '127.0.0.1', r)); const port = server.address().port;
@@ -25,11 +26,11 @@ export async function open({ from = root, size = [1920, 1080], dice = true, chro
     const base = `http://127.0.0.1:${fs.readFileSync(file, 'utf8').split('\n')[0]}`; let tab; for (let i = 0; i < 80 && !tab; i++) { tab = (await fetch(base + '/json').then(r => r.json())).find(t => t.type === 'page'); if (!tab) await wait(.1); }
     ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((r, no) => { ws.onopen = r; ws.onerror = no; });
     let id = 0; const calls = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const [r, no] = calls.get(m.id); calls.delete(m.id); m.error ? no(new Error(m.error.message)) : r(m.result); } else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) errors.push(`${m.params.type}: ${m.params.args.map(a => a.value ?? a.description).join(' ')}`.slice(0, 500)); };
-    ws.onclose = () => { for (const [, no] of calls.values()) no(new Error('The connection to Chrome ended')); };
+    ws.onclose = e => { for (const [, no] of calls.values()) no(new Error(`The connection to Chrome ended: ${e.code} ${e.reason}`)); };
     const send = (method, params = {}) => new Promise((r, no) => { calls.set(++id, [r, no]); ws.send(JSON.stringify({ id, method, params })); });
     const ask = async x => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
     await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable'); await send('Network.setBypassServiceWorker', { bypass: true });
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('walk-seen', 1); } catch {} ${dice ? DICE : ''}` }); await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('walk-seen', 1); } catch {} ${dice ? DICE : ''} ${first}` }); await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
     // opens a page and waits until the campus stands and somebody is on it
     const go = async url => { errors.length = 0; await send('Page.navigate', { url: 'about:blank' }); await wait(.5); await send('Page.navigate', { url: `http://127.0.0.1:${port}/${url}` }); for (let i = 0; ; i++) { if (await ask(`performance.getEntriesByName('ready').length > 0 && !!window.dbg?.st.playing`).catch(() => false)) return; if (i > 300) throw new Error(`${url} did not load. ${errors[0] || ''}`); await wait(.5); } };
     return { ask, send, go, errors, posts, close };
