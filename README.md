@@ -241,6 +241,7 @@ node tools/perf/perf.js --shots --out <图片文件夹>         # 每个机位�
 - 帧率会被屏幕刷新率封顶,而且只能落在刷新率的整数分之一上(100 Hz 的屏:10、20、30 ms)。只比同一台机器、同一块屏(`machine.refreshHz`)的数字;帧率没变时看 `scriptMs`、`drawCalls` 和 `triangles`。
 - **机位**在 `tools/perf/views.json`。加机位时离魔球(`data/walk/panos.json`)3 m 以上:走进 0.8 m 内页面会打开照片、停画校园,测出来是空的。
 - **不要用 `R.info.render` 或菜单里 Speed test 的 draws、M 两个数。** three.js 每次 `render()` 都把它清零,后处理的最后一遍只画一个铺满屏幕的三角形,所以电脑画质下 Speed test 总显示 `1 draws, 0.00 M`。它的帧率和脚本时间不受影响。
+- **功能有没有坏:** `node tools/perf/regress.js --out before.json`,改完再跑一次并加 `--against before.json`。后台约 2 分钟:所有魔球进出、所有门进出、开始页的 4 条路线、6 条测速路线、全校园和每个室内的碰撞抽样。加 `--low` 查低画质。
 - 不用 Node:本地打开 `walk.html?high&debug#xy=...`(窗口调到 1920×1080),在控制台运行 `(await import('./tools/perf/perf.js')).measure().then(r => console.log(JSON.stringify(r)))`。这样没有俯仰角和走路两部分。
 
 外来素材的登记办法见 `docs/credits/README.md`。
