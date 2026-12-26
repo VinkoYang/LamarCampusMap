@@ -6,7 +6,7 @@ import { Solids } from './solid.js';
 import { Person } from './people.js';
 import { setzer } from './setzer.js';
 import { place } from './window.js';
-import { light, roomLeaves, passage } from './inside.js';
+import { lit, roomLeaves, passage } from './inside.js';
 import { panes } from './ownmat.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
@@ -76,12 +76,21 @@ function town(kind, low) {
 }
 
 export class Rooms {
-  constructor(world, ids, low) { Object.assign(this, { w: world, ids, low, made: {}, now: null, doors: [] }); }
+  constructor(world, ids, low) { Object.assign(this, { w: world, ids, low, made: {}, half: {}, now: null, doors: [] }); }
   door(id, x, z, r, name, make, more) { const d = { id, x, z, r, name, make, ...more }; this.doors.push(d); return d; }
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
-  build(d, me, cast = true) {
-    const R = this.made[d.key || d.id] ||= Object.assign(d.make(this.low), { id: d.id }), W = this.w; if (!R.cast0) { R.cast0 = true; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= []; if (!R.old) for (const q of this.doors) if (q.id === d.id) passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); light(R, R.lit); panes(R.scene); } if (cast && !R.casting) R.casting = R.cast(this.ids, me).catch(() => {}); return R;
+  // puts a room together. Long ones are written as generators: they stop at every yield, so that it can be done a little at a time
+  *raise(d) {
+    const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }), W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
+    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; yield* lit(R, R.lit); yield; panes(R.scene); return R;
   }
+  // works on a room for about ms milliseconds; true once it stands
+  ahead(d, ms) {
+    const k = d.key || d.id, t = performance.now(); if (this.made[k]) return true; const g = this.half[k] ||= this.raise(d);
+    do { let s; try { s = g.next(); } catch (e) { delete this.half[k]; throw e; } if (s.done) { this.made[k] = s.value; delete this.half[k]; return true; } } while (performance.now() - t < ms); return false;
+  }
+  // the room itself, finished at once if need be
+  build(d, me, cast = true) { this.ahead(d, Infinity); const R = this.made[d.key || d.id]; if (cast && !R.casting) R.casting = R.cast(this.ids, me).catch(() => {}); return R; }
   open(d, me) {
     const R = this.build(d, me), W = this.w; this.now = R; for (const s of R.suns || []) s.shadow.autoUpdate = true;
     // while inside, the world answers for this room

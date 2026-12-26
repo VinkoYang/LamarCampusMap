@@ -93,18 +93,19 @@ function kit(p, n, white) {
   p.body = pose; p.leap = spring; p.pose = p.last = 'ball'; p.poseK = 0; p.play = { arm: '', now: '', old: '', mix: 1, c: 0, a: 0, land: 0, b: V().set(-.3, .9, .4) };
 }
 // a basketball, 24 cm: two rings and two loops make its eight panels, black seams set into pebbled leather. One geometry and one material serve all of them
-let leather, sphere; export function ballLook() {
-  if (leather) return [sphere, leather]; const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), D = g.createImageData(W, H), st = (a, b, x) => ez((x - a) / (b - a));
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+let leather, sphere; export function ballLook() { for (const _ of ballMade()); return [sphere, leather]; }
+export function* ballMade() {
+  if (leather) return; const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), D = g.createImageData(W, H), st = (a, b, x) => ez((x - a) / (b - a));
+  for (let j = 0; j < H; j++, j % 32 || (yield)) for (let i = 0; i < W; i++) {
     const v = (j + .5) / H * Math.PI, u = (i + .5) / W * 2 * Math.PI, x = -Math.cos(u) * Math.sin(v), y = Math.cos(v), z = Math.sin(u) * Math.sin(v), d = Math.min(Math.abs(z), Math.abs(x), Math.abs(Math.abs(x) - .70 + .22 * z * z) * 1.25);
     const seam = 1 - st(.018, .027, d), edge = 1 - .30 * (1 - st(.025, .075, d)), blot = 1 + .05 * Math.sin(x * 7 + y * 5) * Math.sin(z * 6 - y * 4) + (Math.random() - .5) * .07, k = 4 * (j * W + i); for (const [q, a, b] of [[0, 178, 26], [1, 84, 20], [2, 36, 18]]) D.data[k + q] = a * edge * blot * (1 - seam) + b * seam; D.data[k + 3] = 255;
   }
   g.putImageData(D, 0, 0); g.fillStyle = 'rgba(30,20,16,.9)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 46px "Big Shoulders Display", Impact, sans-serif'; for (const x of [.062, .562]) { g.save(); g.translate(x * W, H / 2); g.rotate(-Math.PI / 2); g.fillText('LAMAR', 0, 0); g.restore(); }
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  yield; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   // pebbles, a small tile that repeats
   const e = document.createElement('canvas'); e.width = e.height = 128; const p = e.getContext('2d'); p.fillStyle = '#000'; p.fillRect(0, 0, 128, 128); for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const X = (a + .5 + (b % 2) * .5 + rnd(-.12, .12)) * 16, Y = (b + .5 + rnd(-.12, .12)) * 16; for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) { const f = p.createRadialGradient(X + ox, Y + oy, 1, X + ox, Y + oy, 8.5); f.addColorStop(0, '#fff'); f.addColorStop(.55, '#bbb'); f.addColorStop(1, 'rgba(0,0,0,0)'); p.fillStyle = f; p.fillRect(X + ox - 9, Y + oy - 9, 18, 18); } }
   const bump = new THREE.CanvasTexture(e); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(28, 14); bump.anisotropy = 8;
-  sphere = new THREE.SphereGeometry(BALL, 40, 28); leather = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: .62 }); return [sphere, leather];
+  sphere = new THREE.SphereGeometry(BALL, 40, 28); leather = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: .62 });
 }
 function ballMesh() { const o = new THREE.Mesh(...ballLook()); o.castShadow = true; return o; }
 

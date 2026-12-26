@@ -118,7 +118,7 @@ async function boot() {
 async function behind() {
   const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); while (rooms.now || !mend(4)) await pause(30); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
   if (low) return;      // a phone has no memory to spare for eleven buildings: each is built when you come near its door
-  for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); if (rooms.made[d.key || d.id]) continue; rooms.build(d, me?.id, false); await pause(200); }
+  for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); while (!rooms.ahead(d, 3)) await pause(20); await pause(100); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points. Without stairs and lawns: also to the closest ones that way can reach
   const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z) && !W.wet(x, z) && graph.adj[i].some(k => isFinite(graph.edges[k].cost))) L.push([W.edge(b, x, z), i, q]); });
