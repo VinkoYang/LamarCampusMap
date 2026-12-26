@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
 import { cap as fitCap, phones as fitPhones } from './headwear.js';
-import { STYLES, specs, lensMat } from './specs.js';
+import { STYLES, specs, lensMat } from './specs.js'; import { flat, bothSides } from './ownmat.js';
 
 const TOPS = ['#a5131f', '#c8102e', '#e9e6df', '#20242a', '#1f355e', '#2e5a3c', '#c79a2e', '#7fa9c9', '#8d9297', '#6b1f33', '#2f7d7b', '#8a7bb0', '#c96a2b', '#d8a9b0', '#4d6b8a', '#59633a'], LEGS = ['#2b3d5c', '#3f5878', '#17191d', '#a58d68', '#5e6266', '#4a4a35', '#6d86a3', '#3a2c26'], PHONES = [['#1d2024', '#8b8f94'], ['#e9e7e1', '#b9b6ae'], ['#1d2024', '#c8102e'], ['#2c3e57', '#c9ccd0']], PACKS = ['#1d2126', '#7a1520', '#23395d', '#47553a', '#6a6d72', '#b0752c'];
 const rng = s => { let a = s * 2654435761 >>> 0 || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >>> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; };
@@ -34,7 +34,8 @@ function dyed(a, top, legs, polo) {
   m.customProgramCacheKey = () => polo ? 'polo' : 'dye'; return m;
 }
 // ── things ──
-let mat, glass; const G = {}, M4 = () => new THREE.Matrix4(), geo = (k, f) => G[k] ||= f().geometry();
+// one material for outdoors and one for the rooms, whose lamps are different
+const mats = [], glass = [new Map(), new Map()], matOf = (p, W) => mats[+!!p.indoors] ||= kitMaterial(W); let lens; const G = {}, M4 = () => new THREE.Matrix4(), geo = (k, f) => G[k] ||= f().geometry();
 const things = {
   book: c => geo('book' + c, () => new Kit().box(-.085, 0, 0, .17, .24, .012, c, 0).box(.085, 0, 0, .17, .24, .012, c, 0).box(-.08, 0, .010, .155, .225, .012, '#f3efe4', .05).box(.08, 0, .010, .155, .225, .012, '#f3efe4', .05)),
   phone: () => geo('phone', () => new Kit().box(0, 0, 0, .072, .148, .009, '#15181b', 0).box(0, 0, .006, .064, .136, .002, '#9fc4e8', .55)),
@@ -57,11 +58,11 @@ const brolly = k => geo('brolly' + k, () => {
 });
 // open = 0–1: the canopy spreads as the arm comes up
 export function umbrella(p, J, open, kind, W) {
-  if (open < .03) { if (p.roof) p.roof.visible = false; return; } if (!p.roof) { mat ||= kitMaterial(W); const o = p.roof = new THREE.Mesh(brolly(kind), mat); o.castShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
+  if (open < .03) { if (p.roof) p.roof.visible = false; return; } if (!p.roof) { const o = p.roof = new THREE.Mesh(brolly(kind), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
   p.roof.visible = true; O.copy(p.p[J['L Finger2']]).lerp(p.p[J['L Finger0']], .5); Y.copy(p.p[J.Head]); Y.y += .62; Y.sub(O).normalize(); Z.set(0, 0, 1); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); const s = .07 + .93 * open * open * (3 - 2 * open); X.multiplyScalar(s); Z.multiplyScalar(s); p.roof.matrix.makeBasis(X, Y, Z).setPosition(O); p.roof.matrixWorldNeedsUpdate = true;
 }
 const local = (a, j, m) => a.inv[j].clone().multiply(m);      // a place given in the standing body, carried by joint j
-function wear(p, J, k, g, m, shadow = true) { const o = new THREE.Mesh(g, mat); o.matrixAutoUpdate = false; o.castShadow = shadow; o.frustumCulled = false; p.root.add(o); (p.worn ||= []).push({ o, j: J, m, phones: k === 'phones' }); return o; }
+function wear(p, J, k, g, m, shadow = true) { const o = new THREE.Mesh(g, matOf(p)); o.matrixAutoUpdate = false; o.castShadow = shadow; o.customDepthMaterial = flat; o.frustumCulled = false; p.root.add(o); (p.worn ||= []).push({ o, j: J, m, phones: k === 'phones' }); return o; }
 
 // two bands that lie on this body: up the chest, over the shoulder and down to the pack
 function straps(a, col) {
@@ -78,19 +79,19 @@ function straps(a, col) {
 // bare legs, socks and long robes keep their own colours
 const BARE = /^(Female_Adult_02|Female_Party|Business_Female_03|Medical_Female_01|Sports_Male_0[23])/, ROBE = /^(Female_Adult_10|Male_Adult_(15|19|21)|Medical|Chef|Construction|Gardener)/;
 export function dress(p, seed, W, joints, who = {}) {
-  mat ||= kitMaterial(W); const a = p.a, r = rng(seed + 11), any = L => L[r() * L.length | 0]; for (let i = 0; i < 4; i++) r(); let top = who.top || (r() < .16 ? null : any(TOPS)), legs = who.legs || (r() < .22 ? null : any(LEGS)); if (ROBE.test(a.id)) top = legs = null; if (BARE.test(a.id)) legs = null; if (top || legs) { const n = who.polo && new THREE.Vector3().setFromMatrixPosition(a.inv[joints.indexOf('Neck')].clone().invert()), d = dyed(a, top, legs, n && { x: .088, y: n.y - .145, s: .085 }); p.mesh.material = [d, a.mat[1], a.mat[2]]; p.own = d; }
+  matOf(p, W); const a = p.a, r = rng(seed + 11), any = L => L[r() * L.length | 0]; for (let i = 0; i < 4; i++) r(); let top = who.top || (r() < .16 ? null : any(TOPS)), legs = who.legs || (r() < .22 ? null : any(LEGS)); if (ROBE.test(a.id)) top = legs = null; if (BARE.test(a.id)) legs = null; if (top || legs) { const n = who.polo && new THREE.Vector3().setFromMatrixPosition(a.inv[joints.indexOf('Neck')].clone().invert()), d = dyed(a, top, legs, n && { x: .088, y: n.y - .145, s: .085 }); p.mesh.material = [d, p.mesh.material[1], p.mesh.material[2]]; p.own = d; }
   const k = .955 + r() * .085; p.root.scale.setScalar(k); p.size = k; const H = joints.indexOf('Head'), S = joints.indexOf('Spine2'), B = a.skull, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), T = (x, y, z, sx = 1, sy = 1, sz = 1) => M4().makeScale(sx, sy, sz).setPosition(x, y, z);
   const u = r(), covered = /^(Female_Adult_10|Male_Adult_(15|18|19|21)|Delivery|Chef|Construction|Medical_Male_04)/.test(a.id), cap = covered ? null : who.cap ?? (a.bald && u < .34 ? any(['#a5131f', '#1f2328', '#e8e4da', '#23395d']) : null);
   if (cap) wear(p, H, 'cap', geo('cap' + a.id + cap, () => fitCap(a, cap)), local(a, H, M4()));
   else if (!covered && a.id !== 'Female_Adult_06' && (who.music || r() < .16)) { const [c, t] = PHONES[p.id.length + seed & 3]; wear(p, H, 'phones', geo('phones' + a.id + c, () => fitPhones(a, c, t)), local(a, H, M4())); }
   if (who.specs || (!who.nospecs && r() < .26)) {
-    const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] ||= (({ frame, lens }) => ({ frame: frame.geometry(), lens }))(specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); wear(p, H, 'lens', g.lens, at, false).material = glass ||= lensMat(); }
+    const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] ||= (({ frame, lens }) => ({ frame: frame.geometry(), lens }))(specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); const o = wear(p, H, 'lens', g.lens, at, false); o.material = lens ||= lensMat(); bothSides(o, glass[+!!p.indoors]); }
   if (who.pack ?? r() < .42) { const col = any(PACKS); wear(p, S, 'pack', geo('pack' + col, () => { const q = new Kit(); q.add(new THREE.CapsuleGeometry(.13, .16, 4, 12), M4().makeScale(1.12, 1.22, .62), col, 0).box(0, -.075, -.085, .20, .17, .05, col, 0).box(0, -.005, -.112, .14, .008, .006, '#c9c9c4', 0); return q; }), local(a, S, T(0, a.hip + .30, a.back - .062)));
     wear(p, S, 'straps', geo('st' + a.id + col, () => straps(a, col)), local(a, S, M4())); }
   return p;
 }
 // something in the hands: 'book', 'phone', 'cup', 'mic' or null
-export function hold(p, k, W) { if (p.has === k) return; p.has = k; if (p.thing) { p.thing.removeFromParent(); p.thing = null; } if (!k) return; mat ||= kitMaterial(W); const o = p.thing = new THREE.Mesh(things[k](['#7a1520', '#23395d', '#2e5a3c', '#b0752c'][p.id.charCodeAt(p.id.length - 1) % 4]), mat); o.castShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
+export function hold(p, k, W) { if (p.has === k) return; p.has = k; if (p.thing) { p.thing.removeFromParent(); p.thing = null; } if (!k) return; const o = p.thing = new THREE.Mesh(things[k](['#7a1520', '#23395d', '#2e5a3c', '#b0752c'][p.id.charCodeAt(p.id.length - 1) % 4]), matOf(p, W)); o.castShadow = true; o.customDepthMaterial = flat; o.frustumCulled = false; o.matrixAutoUpdate = false; p.root.add(o); }
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), O = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), M = M4();
 export function carry(p, J) {      // after the pose of this frame is known
   for (const w of p.worn || []) { w.o.matrix.compose(p.p[w.j], p.w[w.j], ONE).multiply(w.m); w.o.matrixWorldNeedsUpdate = true; } const o = p.thing; if (!o) return; const R = p.p[J['R Hand']], F = p.p[J['R Finger2']], T = p.p[J['R Finger0']], L = p.p[J['L Hand']], H = p.p[J.Head];
