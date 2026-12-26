@@ -6,7 +6,7 @@ import { Solids } from './solid.js';
 import { Person } from './people.js';
 import { setzer } from './setzer.js';
 import { place } from './window.js';
-import { lit, roomLeaves, passage } from './inside.js';
+import { joinStill } from './joined.js'; import { lit, roomLeaves, passage } from './inside.js';
 import { panes } from './ownmat.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
@@ -82,7 +82,7 @@ export class Rooms {
   // puts a room together. Long ones are written as generators: they stop at every yield, so that it can be done a little at a time
   *raise(d) {
     const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }), W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
-    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; yield* lit(R, R.lit); yield; panes(R.scene); return R;
+    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); return R;
   }
   // works on a room for about ms milliseconds; true once it stands
   ahead(d, ms) {

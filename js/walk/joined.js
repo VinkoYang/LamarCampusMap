@@ -3,6 +3,7 @@
 import * as THREE from 'three'; import { tiled } from './tiled.js';
 
 const P = new THREE.Vector3(), N = new THREE.Matrix3();
+// lighter: for the campus, where small things far away are left out
 export function joinStill(root, lighter) {
   root.updateMatrixWorld(true); const by = {}; root.traverse(o => { if (o.userData.join) (by[o.userData.join] ||= []).push(o); });
   for (const L of Object.values(by)) {
@@ -14,7 +15,7 @@ export function joinStill(root, lighter) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); let k = 0; const I = []; for (const T of rows.values()) { g.addGroup(k, T.length, g.groups.length); k += T.length; for (const i of T) I.push(i); } g.setIndex(I);
     const mats = [...rows.keys()], big = new THREE.Mesh(g, mats.length > 1 ? mats : mats[0]); big.castShadow = L[0].castShadow; big.receiveShadow = L[0].receiveShadow; let put = big;
-    if (mats.length === 1) { const { mesh, Q } = tiled(big, tiles); put = mesh; for (const q of Q) lighter.T.push({ q, m: mesh, box: q.box, R: 25 + q.s.radius * 150 }); }      // each is left out on its own when out of sight or too small to see
+    if (mats.length === 1) { const { mesh, Q } = tiled(big, tiles); put = mesh; if (lighter) for (const q of Q) lighter.T.push({ q, m: mesh, box: q.box, R: 25 + q.s.radius * 150 }); }      // each is left out on its own when out of sight or too small to see
     for (const o of L) o.removeFromParent(); root.add(put);
   }
 }
