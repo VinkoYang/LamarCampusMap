@@ -9,11 +9,13 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 const DICE = `(() => { let a = 20261225; window.dice = s => { a = s >>> 0; }; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
 
 // from: the folder to serve; dice: false for true chance; more: extra Chrome switches; change(path, text): the served script, rewritten; first: a script of the check that runs before those of the page
+// three.js names each thing it makes by a throw of the dice; with its own row of numbers, one mesh more does not change who walks by
+const NAMES = '$1(window.idn = ((window.idn || 7) * 16807) % 2147483647) / 2147483647';
 export async function open({ from = root, size = [1920, 1080], dice = true, chrome, more = [], change, first = '' } = {}) {
   const posts = new Map(), server = createServer((q, s) => {
     if (q.method === 'POST') { const L = []; q.on('data', b => L.push(b)); q.on('end', () => { posts.set(q.url.slice(1), Buffer.concat(L)); s.end(); }); return; }
     const f = path.join(from, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(from) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end(); }
-    if (change && f.endsWith('.js')) { const b = Buffer.from(change(path.relative(from, f), fs.readFileSync(f, 'utf8'))); s.writeHead(200, { 'Content-Type': TYPES.js, 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); return s.end(b); }
+    if ((change || dice) && f.endsWith('.js')) { let t = fs.readFileSync(f, 'utf8'); if (dice && f.endsWith('three.core.js')) t = t.replace(/(const d[0-3] = )Math\.random\(\)/g, NAMES); const b = Buffer.from(change ? change(path.relative(from, f), t) : t); s.writeHead(200, { 'Content-Type': TYPES.js, 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); return s.end(b); }
     s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-cache' }); fs.createReadStream(f).pipe(s);
   });
   await new Promise((r, no) => server.once('error', no).listen(0, '127.0.0.1', r)); const port = server.address().port;
