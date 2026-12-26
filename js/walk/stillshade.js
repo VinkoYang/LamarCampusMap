@@ -1,19 +1,20 @@
 // The shadows of what never moves: walls, roofs, lamps, benches, fences. For the sun only the place of a corner counts, not its colour, so
 // all of them go into one list of triangles, and each frame the graphics chip gets the pieces inside the shadow map in one go instead
 // of a few hundred. A thing that is moved after all, like a bicycle somebody takes, leaves the list and throws its own shadow again.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { runs } from './tiled.js';
 
 const CELL = 32, SLACK = 1, V = new THREE.Vector3(), M = new THREE.Matrix4(), S = new THREE.Sphere(), FLIP = [1, 0, 2];
-const plain = o => { const m = o.material, g = o.geometry; return o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.isBatchedMesh && !Array.isArray(m) && !o.customDepthMaterial && m.visible && !m.transparent && !m.alphaTest && !m.alphaMap && !m.alphaToCoverage && !m.displacementMap && !m.wireframe && !m.clippingPlanes && g.attributes.position?.count && !g.morphAttributes.position && g.drawRange.count === Infinity; };
+const solid = m => m.visible && !m.transparent && !m.alphaTest && !m.alphaMap && !m.alphaToCoverage && !m.displacementMap && !m.wireframe && !m.clippingPlanes, sideOf = m => m.shadowSide ?? FLIP[m.side];
+const plain = o => { const L = [o.material].flat(), g = o.geometry; return o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.isBatchedMesh && !o.customDepthMaterial && L.every(m => solid(m) && sideOf(m) === sideOf(L[0])) && g.attributes.position?.count && !g.morphAttributes.position && (g.userData.whole || g.drawRange.count === Infinity); };
 
 export class StillShade {
   constructor(root, sun, lighter, not = []) {
     this.sun = sun; this.li = lighter; this.D = []; this.sets = []; root.updateMatrixWorld(true); const by = {}, rows = new Map(lighter.I.map(q => [q.o, q])), skip = new Set(not);
-    const go = o => { if (skip.has(o)) return; if (plain(o) && (!o.isInstancedMesh || rows.has(o))) { const m = o.material; (by[m.shadowSide ?? FLIP[m.side]] ||= []).push(o); } for (const c of o.children) go(c); }; go(root);
+    const go = o => { if (skip.has(o)) return; if (plain(o) && (!o.isInstancedMesh || rows.has(o))) { (by[sideOf([o.material].flat()[0])] ||= []).push(o); } for (const c of o.children) go(c); }; go(root);
     for (const side in by) this.sets.push(this.join(by[side], +side, rows)); root.add(...this.sets.map(s => s.mesh));
   }
   join(L, side, rows) {
-    let nv = 0, ni = 0; const len = g => g.index ? g.index.count : g.attributes.position.count; for (const o of L) { const k = rows.get(o)?.n ?? 1, g = o.geometry; nv += k * g.attributes.position.count; ni += k * len(g); }
+    let nv = 0, ni = 0; const len = g => g.userData.whole ?? (g.index ? g.index.count : g.attributes.position.count); for (const o of L) { const k = rows.get(o)?.n ?? 1, g = o.geometry; nv += k * g.attributes.position.count; ni += k * len(g); }
     const p = new Float32Array(3 * nv), I = new Uint32Array(ni), parts = []; let v = 0;
     const put = (src, g, m, x, z, R) => {      // one thing, or one of a row: large ones fall into squares, so that only what is near is drawn
       const A = g.attributes.position, X = g.index, n = len(g), back = m.determinant() < 0, T = new Map(), v0 = v; for (let i = 0; i < A.count; i++, v++) V.fromBufferAttribute(A, i).applyMatrix4(m).toArray(p, 3 * v);
@@ -45,8 +46,5 @@ export class StillShade {
     set.n = n; if (n) set.mesh.geometry.setDrawRange(A[0] / 4, C[0]); return n > 0;
   }
   // the first run went the usual way and left everything set up; the others follow
-  rest({ at, cnt, n }, R) {
-    if (n < 2) return; const gl = R.getContext(), X = R.extensions.get('WEBGL_multi_draw'); let all = 0; for (let i = 1; i < n; i++) all += cnt[i];
-    if (X) { X.multiDrawElementsWEBGL(gl.TRIANGLES, cnt, 1, gl.UNSIGNED_INT, at, 1, n - 1); R.info.update(all, gl.TRIANGLES, 1); } else for (let i = 1; i < n; i++) { gl.drawElements(gl.TRIANGLES, cnt[i], gl.UNSIGNED_INT, at[i]); R.info.update(cnt[i], gl.TRIANGLES, 1); }
-  }
+  rest({ at, cnt, n }, R) { runs(R, at, cnt, n); }
 }

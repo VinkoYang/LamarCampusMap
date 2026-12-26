@@ -1,7 +1,7 @@
 // Less work for the same picture. Big one-piece meshes are cut into tiles, so what lies behind you or far away is not drawn;
 // small things that stand in rows are drawn only as far as they can be seen; and on phones the noise in the shaders comes from
 // a small picture instead of being worked out for every pixel.
-import * as THREE from 'three';
+import * as THREE from 'three'; import { tiled, joins } from './tiled.js';
 
 const NEAR = 130, SMALL = .9, P = new THREE.Vector3();
 // triangles of a tile, all of them and the ones still seen from afar, over the same vertices
@@ -44,7 +44,9 @@ export class Lighter {
     root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.frustumCulled && !Array.isArray(o.material) && !o.geometry.morphAttributes.position && Object.values(o.geometry.attributes).every(a => a.isBufferAttribute)) big.push(o); });
     for (const o of big) {
       const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position?.count || 0) / 3; if (n < 12000) continue; if (!g.boundingBox) g.computeBoundingBox(); const s = g.boundingBox.getSize(P); if (Math.max(s.x, s.z) < 200) continue;
-      for (const t of tiles(g, low ? 660 : 340, low ? 5000 : 700)) { const m = new THREE.Mesh(share(g, t.all, t.box), o.material); m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.customDepthMaterial = o.customDepthMaterial; m.matrixAutoUpdate = false; o.add(m); if (t.far.length < t.all.length * .8 || (low && o.material.transparent)) this.T.push({ m, box: t.box, all: m.geometry, gone: low && o.material.transparent ? 230 : 1e9, far: t.far.length ? share(g, t.far, t.box) : null }); }
+      const cut = tiles(g, low ? 660 : 340, low ? 5000 : 700), one = !low && cut.length > 1 && joins(o) && tiled(o, cut);
+      if (one) { one.Q.forEach((q, i) => { if (cut[i].far.length < cut[i].all.length * .8) this.T.push({ q, m: one.mesh, box: q.box }); }); o.add(one.mesh); }
+      else for (const t of cut) { const m = new THREE.Mesh(share(g, t.all, t.box), o.material); m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.customDepthMaterial = o.customDepthMaterial; m.matrixAutoUpdate = false; o.add(m); if (t.far.length < t.all.length * .8 || (low && o.material.transparent)) this.T.push({ m, box: t.box, all: m.geometry, gone: low && o.material.transparent ? 230 : 1e9, far: t.far.length ? share(g, t.far, t.box) : null }); }
       if (g.attributes.wl) { root.userData.walls = new THREE.Mesh(g, o.material); root.userData.walls.updateMatrixWorld(); }      // whole, for finding where the doors go
       o.geometry = new THREE.BufferGeometry(); o.layers.disableAll();      // the mesh itself only holds the tiles now
     }
@@ -69,7 +71,7 @@ export class Lighter {
     for (const o of this.E || []) if (o.count) o.layers.enable(0); else o.layers.disable(0);      // an empty set still costs a draw
     if (this.G.some(q => q.n !== q.g.children.length)) { this.gather(); this.at = null; }
     const a = this.at; if (a && Math.hypot(a.x - eye.x, a.z - eye.z) < 9 && Math.abs(a.y - up) < 9) return; this.at = { x: eye.x, z: eye.z, y: up }; const more = Math.max(0, up - 12) * 2.5, near = (this.low ? NEAR : NEAR * 2.6) + more;
-    for (const t of this.T) { const d = t.box.distanceToPoint(P.set(eye.x, (t.box.min.y + t.box.max.y) / 2, eye.z)), far = d > near; t.m.visible = (!far || !!t.far) && d < t.gone + more * 3; t.m.geometry = far && t.far ? t.far : t.all; }
+    for (const t of this.T) { const d = t.box.distanceToPoint(P.set(eye.x, (t.box.min.y + t.box.max.y) / 2, eye.z)), far = d > near; if (t.R) { t.q.on = Math.hypot(t.q.s.center.x - eye.x, t.q.s.center.z - eye.z) < t.R + more; continue; } if (t.q) { t.q.on = !far || t.q.f > 0; t.q.far = far; continue; } t.m.visible = (!far || !!t.far) && d < t.gone + more * 3; t.m.geometry = far && t.far ? t.far : t.all; }
     for (const s of this.S) if (Math.hypot(s.x - eye.x, s.z - eye.z) < s.R + more) s.o.layers.enable(0); else s.o.layers.disable(0);
     this.P?.update(eye, more);
     for (const { o, n, R, m, c } of this.I) {
