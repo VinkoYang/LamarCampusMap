@@ -19,10 +19,14 @@ RAW = Path(os.environ.get('LAMAR_AUDIO_RAW', ROOT.parents[1] / '04_data' / 'audi
 OUT = ROOT / 'data' / 'sound'
 CAND = ROOT / 'tools' / 'audio' / 'cand'
 
-# CC0 packs from OpenGameArt; licence checked on each page on 2026-12-25
+# Packs from OpenGameArt; licence checked on each page on 2026-12-25 (the first two) and 2026-12-26 (the rest).
+# All CC0 except congusbongus_steps (CC-BY 3.0, credited in docs/credits/audio.md).
 PACKS = {
     'kenney_rpg': ('https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip', 'OGG'),
     'rubberduck_100': ('https://opengameart.org/sites/default/files/100-CC0-SFX_0.zip', ''),
+    'tinyworlds_steps': ('https://opengameart.org/sites/default/files/%5Bkdd%5DDifferentSteps_0.zip', ''),
+    'fantozzi_steps': ('https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z', ''),
+    'congusbongus_steps': ('https://opengameart.org/sites/default/files/footsteps_0.zip', ''),
 }
 
 
@@ -33,8 +37,12 @@ def fetch(pack):
     if not d.exists():
         d.mkdir(parents=True)
         data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})).read()
-        (RAW / f'{pack}.zip').write_bytes(data)
-        zipfile.ZipFile(io.BytesIO(data)).extractall(d)
+        ext = url.rsplit('.', 1)[1]
+        (RAW / f'{pack}.{ext}').write_bytes(data)
+        if ext == 'zip':
+            zipfile.ZipFile(io.BytesIO(data)).extractall(d)
+        else:   # .7z: the tar that comes with Windows (libarchive) reads it
+            subprocess.run([os.environ.get('TAR', 'tar'), '-xf', str(RAW / f'{pack}.{ext}'), '-C', str(d)], check=True)
     return d / sub if sub else d
 
 
@@ -148,7 +156,7 @@ def stats(a):
 MARK = .10   # a click at exactly this time in each bank lets the page measure the decoder's delay
 
 
-def bank(name, clips, gains, gap=.12):
+def bank(name, clips, gains, gap=.12, kbps=96):
     """All clips of one group in one mp3 with a manifest of where each starts, how long it is and how loud it plays
     (gain on the page). Returns the manifest."""
     parts, at, man = [], MARK + .2, {}
@@ -159,6 +167,6 @@ def bank(name, clips, gains, gap=.12):
         man[k] = [round(at, 4), round(len(a) / SR, 4), gains[k]]
         at += len(a) / SR + gap
     y = mix(*parts)
-    save(OUT / f'{name}.mp3', y)
+    save(OUT / f'{name}.mp3', y, kbps)
     (OUT / f'{name}.json').write_text(json.dumps({'mark': MARK, 'clips': man}, indent=0))
     return man

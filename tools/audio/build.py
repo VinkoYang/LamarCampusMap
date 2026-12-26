@@ -3,6 +3,8 @@
     python tools/audio/build.py            all groups
     python tools/audio/build.py ui         only the interface sounds
     python tools/audio/build.py crowd      only the crowd murmur
+    python tools/audio/build.py birds      only the bird song
+    python tools/audio/build.py steps      only the footsteps
 
 Needs numpy, scipy and ffmpeg. The CC0 packs are downloaded to 04_data/audio_raw/ the first time; the crowd's
 speech is recorded there the first time with the local Kokoro (crowd_voices.py, set KOKORO_PY if its python is elsewhere).
@@ -10,9 +12,9 @@ speech is recorded there the first time with the local Kokoro (crowd_voices.py, 
 import json, sys
 from common import CAND, OUT, bank
 
-import crowd, ui
+import birds, crowd, steps, ui
 
-GROUPS = {'ui': ui, 'crowd': crowd}
+GROUPS = {'ui': ui, 'crowd': crowd, 'birds': birds, 'steps': steps}
 
 want = sys.argv[1:] or list(GROUPS)
 index_file = CAND / 'index.json'
@@ -25,7 +27,7 @@ for g in want:
         n = len(man)
     else:
         clips, report, gains = m.build()
-        man = bank(g, clips, gains)
+        man = bank(g, clips, gains, kbps=getattr(m, 'KBPS', 96))
         index[g] = {'pick': m.PICK, 'gain': gains, 'cand': report, 'bank': man}
         n = len(clips)
     size = (OUT / f'{g}.mp3').stat().st_size

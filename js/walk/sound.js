@@ -45,13 +45,34 @@ const birds = [
 ];
 const drip = (g, p) => { const f = rnd(700, 1500); tone(f, f * rnd(1.5, 2.1), .045, g, 0, 'sine', wx, p, .1); hit(rnd(2500, 5000), .02, g * .4, 'bandpass', 1, wx, .002, p); };
 const clank = (g, p) => { const k = rnd(.94, 1.06); for (const [f, a, d] of [[1870, 1, .34], [3140, .6, .22], [5230, .35, .12]]) tone(f * k, f * k * .998, d, g * a, 0, 'sine', shelter, p, .01); };
-function step(s) {
-  const run = s.speed > 2.6 ? 1.35 : 1, to = own;
+function step(s, synth) {
+  const run = s.speed > 2.6 ? 1.35 : 1, to = own; if (!synth && tread(s, run)) return wetStep(s, run, to);
   if (s.snow > .35) { for (let i = 0; i < 7; i++) hit(rnd(900, 2600), rnd(.02, .05), .10 * run * R(), 'bandpass', 1.2, to, i * .017); hit(260, .11, .10 * run, 'lowpass', .8, to); return; }
   if (s.grass) { hit(720, .11, .085 * run, 'lowpass', .8, to); hit(2600, .07, .018 * run, 'bandpass', .7, to, .02); } else { hit(1400, .045, .10 * run, 'lowpass', .8, to); hit(900, .05, .055 * run, 'lowpass', .8, to, .055); }
-  if (s.wet > .3 && !s.under) { const k = s.grass ? .5 : 1; hit(rnd(1500, 2300), .13, .10 * k * s.wet * run, 'bandpass', .8, to, .01); if (R() < .45 * s.wet) { hit(rnd(2800, 4200), .2, .09 * k, 'highpass', .5, to, .03); tone(rnd(380, 620), rnd(800, 1200), .06, .05 * k, .05); } }
-  else if (s.litter > .15) for (let i = 0; i < 6; i++) hit(rnd(3000, 6500), rnd(.008, .03), .085 * s.litter * R(), 'highpass', .6, to, rnd(0, .13));
+  wetStep(s, run, to, true);
 }
+function wetStep(s, run, to, synth) {
+  if (s.wet > .3 && !s.under && !s.room) { const k = s.grass ? .5 : 1; hit(rnd(1500, 2300), .13, .10 * k * s.wet * run, 'bandpass', .8, to, .01); if (R() < .45 * s.wet) { hit(rnd(2800, 4200), .2, .09 * k, 'highpass', .5, to, .03); tone(rnd(380, 620), rnd(800, 1200), .06, .05 * k, .05); } }
+  else if (synth && s.litter > .15) for (let i = 0; i < 6; i++) hit(rnd(3000, 6500), rnd(.008, .03), .085 * s.litter * R(), 'highpass', .6, to, rnd(0, .13));
+}
+// Recorded birds and steps (data/sound/birds.mp3, steps.mp3, tools/audio/birds.py, steps.py); the synthesized ones above
+// stand in while the files load or if they fail. Birds of the trees sing where there is leaf cover, birds of the open on lawns
+// and lots; doves and cardinals most in the morning; at night only the mockingbird. A bird further away is quieter and duller.
+const SONG = { cardinal: [3, 1], mockingbird: [2, 2.5], grackle: [.5, 3], bluejay: [1.5, .6], redwing: [.2, .8], wren: [2, .4], woodpecker: [1, .1], wwdove: [.8, 1.5], mdove: [.6, 1], sparrow: [.3, 1.2] };
+const SONG_K = 4.2, STEP_K = .035, last = {};   // set on 2026-12-26 against the synthesized ones: steps the same loudest-50-ms RMS, birds 2.7 dB under it (their peaks are 4.7 dB higher)
+function pick(name, pre) { const all = Object.keys(BANK[name].c).filter(k => k.startsWith(pre + '-')), ks = all.length > 1 ? all.filter(k => k !== last[pre]) : all; return last[pre] = ks[R() * ks.length | 0]; }   // never the same one twice running
+function song(g, p, s, want) {
+  if (!BANK.birds) return false; const morn = s.hour > 5.5 && s.hour < 10 ? 1.6 : 1; let sum = 0; const w = Object.entries(SONG).map(([k, [t, o]]) => { let v = t * s.trees + o * (1 - s.trees); if (/dove|cardinal/.test(k)) v *= morn; if (s.night > .5 && k !== 'mockingbird') v *= .03; return [k, sum += v]; });
+  const r = R() * sum, b = want || w.find(([, c]) => c >= r)[0], k = BANK.birds.c[b] ? b : pick('birds', b), c = BANK.birds.c[k], near = clamp((g - .008) / .034); if (!c) return false;
+  const src = A.createBufferSource(), v = node.gain(g * SONG_K * c[2]); src.buffer = BANK.birds.b; src.playbackRate.value = rnd(.985, 1.015);
+  wire(src, v, node.filt('lowpass', 3500 + 14500 * near ** 1.5, .5), node.pan(p), hush); src.start(A.currentTime, c[0], c[1] + .01); return true;
+}
+function tread(s, run) {
+  if (!BANK.steps || s.snow > .35) return false; const g = s.room ? 'tile' : s.grass ? 'grass' : 'concrete', r = rnd(.95, 1.05) * (run > 1 ? 1.04 : 1), v = STEP_K * run * rnd(.8, 1);
+  if (!shot('steps', pick('steps', g), v, r, own)) return false; if (s.grass && s.litter > .15) shot('steps', pick('steps', 'leaves'), v * .9 * clamp(s.litter * 1.4), rnd(.9, 1.1), own, 0, .01); return true;
+}
+// one bird or one step on demand, recorded or (synth) the old synthesized one: for tools/audio/listen.html
+export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K }) };
 // interface: short, soft, its own small gain so that it never drowns the campus
 const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); }, page: () => hit(5200, .09, .03, 'highpass', .6) };
 // With the ui bank in, every interface sound is one of eight struck or recorded ones (tools/audio/ui.py): the same kind of action always gets the same sound,
@@ -126,7 +147,7 @@ export const murmurs = () => CW && { near: +CW.near.v.gain.value.toFixed(4), far
 // · people (the crowd near you, or the room's people inside) ear[x, z, yaw, y] room (building id inside) talk (someone is talking to you)
 let birdT = 1, dripT = 1, clankT = 1, stepS = 0;
 export function update(t, dt, s) {
-  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) preload('ui'); crowd(dt, s);
+  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) { preload('ui'); preload('birds'); preload('steps'); } crowd(dt, s);
   const r = s.rain, heavy = clamp((r - .45) / .55), dull = s.inside ? 1 : s.under ? .72 : 0, open = 1 - dull, w = clamp(s.wind / 21, 0, 1.25), g = s.gust * clamp(s.wind / 9, .1, 1.3), paved = s.grass ? .25 : 1;
   shelter.frequency.setTargetAtTime(19000 * (open ** 2.4) + 620, A.currentTime, .25); hush.frequency.setTargetAtTime(s.inside ? 700 : 19000 - 15500 * clamp(s.snow), A.currentTime, .6);
   // rain: air, ground, leaves, canopy
@@ -137,7 +158,7 @@ export function update(t, dt, s) {
   if (near > .03 && (clankT -= dt * (.15 + 1.5 * clamp(s.wind / 10) * (.4 + g))) < 0) { clankT = rnd(.25, 1.7); clank(.035 * near * clamp(.25 + s.wind / 9), s.flag[1]); }
   // campus
   const dry = 1 - clamp(r * 3), off1 = Math.abs(s.season - 1.15), summer = clamp(1.3 - Math.min(off1, 4 - off1)); lvl('road', .50 * s.road); lvl('spray', .16 * s.road * clamp(s.wet * 1.5)); lvl('cricket', .055 * s.night * summer * dry * (1 - clamp(s.wind / 14)) * (s.inside ? .2 : 1), 1.2); lvl('cicada', .05 * (1 - s.night) * clamp((summer - .55) * 2.4) * dry * s.trees * clamp((s.hour - 9) / 3), 1.5);
-  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06) birds[R() * birds.length | 0](rnd(.008, .042) * (.5 + .5 * sing), rnd(-.9, .9)); }
+  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06) { const g = rnd(.008, .042) * (.5 + .5 * sing), p = rnd(-.9, .9); song(g, p, s) || birds[R() * birds.length | 0](g, p); } }
   if (r < .06 && s.wet > .12 && (dripT -= dt * (.5 + 3.2 * s.wet) * (.35 + .65 * Math.max(s.trees, s.under ? 1 : 0))) < 0) { dripT = rnd(.15, 1.3); drip(rnd(.01, .05), rnd(-.8, .8)); }
   lvl('ear', (s.fly ? .35 : 0) + Math.min(.16, s.speed * .009)); lvl('wheel', s.mode === 'bike' ? Math.min(.05, s.speed * .008) : s.mode === 'bus' ? .06 : 0);
   if (s.mode === 'foot' && s.speed > .4 && !s.fly) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; step(s); } }

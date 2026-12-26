@@ -42,6 +42,18 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 <tr><td class="k">Loop seam 接缝</td><td><button id="cr-near">near loop, raw, twice</button><button id="cr-far">far loop, raw, twice</button><small>40 s each: the loop played two times in a row, before the page sets any level, so the join at 20 s can be heard.</small></td></tr>
 </tbody></table>
 
+<h2>Birds 鸟叫</h2>
+<p>Recordings of the birds that live around Lamar (iNaturalist CC0 recordings from Texas, and four public-domain ones), one phrase at a time, played the way the site plays a bird at middle distance (sound.js, Campus sounds volume 0.8). Outlined = in the bank; the rest are spare candidates, played at the same level. Old = the synthesized birds the site has now.</p>
+<table id="birds"><tbody>
+<tr><td class="k">As the site picks 随机</td><td><button id="bi-old">Old, synthesized</button><button id="bi-tree">New, under trees</button><button id="bi-open">New, open lawn</button><button id="bi-morn">New, early morning</button><button id="bi-night">New, night</button><button id="bi-far">New, far away</button><small>The site chooses the bird by leaf cover around you, time of day and night; a far bird is quieter and duller.</small></td></tr>
+</tbody></table>
+
+<h2>Footsteps 脚步</h2>
+<p>Eight steps, 0.55 s apart (walking) or 0.36 s (running), each played the way the site plays your own steps. Brick and wood are candidates only: the map does not yet say where the ground is brick or boards.</p>
+<table id="steps"><tbody>
+<tr><td class="k">Pace</td><td><label><input id="st-run" type="checkbox"> running</label> <label><input id="st-wet" type="checkbox"> wet ground (the old splash plays over the new steps too)</label></td></tr>
+</tbody></table>
+
 <h2>Fast sweep 快速滑过</h2>
 <p>Move the mouse quickly across the 30 buttons, or press a sweep: 30 hover sounds in 1.2 s, as the site sends them (spaced to 45 ms, quieter when they come thick and fast).</p>
 <div class="sweep"><button id="sw-old">Sweep, old</button><button id="sw-new">Sweep, new (bank)</button></div>
@@ -129,6 +141,34 @@ $('cr-on').onclick = () => { if (crowdOn) return; crowdOn = true; lastT = 0; req
 $('cr-off').onclick = () => { crowdOn = false; NEW.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] }); };
 $('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = NEW.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = NEW.clip(u); } if (b) { NEW.speak(b); talkT = b.duration + .2; } };
 $('cr-near').onclick = () => cand('crowd', 'near'); $('cr-far').onclick = () => cand('crowd', 'far');
+
+// birds and steps: through NEW.sample, the same functions the site calls
+const BIRDNAME = { cardinal: ['Northern Cardinal', '北美红雀'], mockingbird: ['Northern Mockingbird', '小嘲鸫'], grackle: ['Great-tailed Grackle', '大尾拟八哥'], bluejay: ['Blue Jay', '冠蓝鸦'], redwing: ['Red-winged Blackbird', '红翅黑鹂'], wren: ['Carolina Wren', '卡罗苇鹪鹩'], woodpecker: ['Red-bellied Woodpecker', '红腹啄木鸟'], wwdove: ['White-winged Dove', '白翅哀鸽'], mdove: ['Mourning Dove', '哀鸽'], sparrow: ['House Sparrow', '家麻雀'] };
+const calm = { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: .5, hour: 12, night: 0, season: 1, act: 1, road: 0, flag: null, mode: 'foot', speed: 1.4, moved: 0, fly: false };
+const ready = async k => { NEW.start(); NEW.preload(k); for (let i = 0; i < 80 && NEW.banks()[k] !== 'ready'; i++) await new Promise(r => setTimeout(r, 50)); return NEW.banks()[k] === 'ready'; };
+const birdAt = async (x, want, g = .03) => { if (await ready('birds')) NEW.sample.bird({ ...calm, ...x }, false, g, 0, want); };
+$('bi-old').onclick = () => OLD.sample ? OLD.sample.bird(calm, true) : OLD.play.bird();
+$('bi-tree').onclick = () => birdAt({ trees: 1 }); $('bi-open').onclick = () => birdAt({ trees: 0 }); $('bi-morn').onclick = () => birdAt({ hour: 7 }); $('bi-night').onclick = () => birdAt({ night: 1, hour: 23 }); $('bi-far').onclick = () => birdAt({}, undefined, .009);
+for (const [b, v] of Object.entries(index.birds?.cand || {})) {
+  const tr = document.createElement('tr'), [en, zh] = BIRDNAME[b] || [b, '']; tr.innerHTML = `<td><span class="k">${en}</span> <span class="zh">${zh}</span><small>${v.phrases_found} phrases found in ${new Set(v.cand.map(c => c.file)).size} recordings</small></td><td></td>`;
+  for (const c of v.cand) {
+    const bt = document.createElement('button'); bt.textContent = `${c.clip.split('-')[1]}. ${c.len} s`; if (c.bank) bt.className = 'pick';
+    bt.title = `${c.file} at ${c.at} s · ${c.licence}, ${c.by}, ${c.where || ''} · ${c.snr_db} dB over the quiet, ${c.iso_db} dB alone · centroid ${c.centroid_hz} Hz`;
+    bt.onclick = async () => { if (c.bank) return birdAt({}, c.clip); ctx(); if (C.state !== 'running') await C.resume(); const id = 'birds/' + c.clip, buf = bufs[id] ||= await fetch(`tools/audio/cand/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no))); const s = C.createBufferSource(), g = C.createGain(); s.buffer = buf; g.gain.value = .03 * NEW.sample.k().song * (c.gain ?? 1) * 1.9 * .8; s.connect(g); g.connect(master); s.start(); };
+    const w = document.createElement('div'); w.append(bt); const sm = document.createElement('small'); sm.innerHTML = `<a href="${c.url}" target="_blank">${c.licence} · ${c.by}</a>${c.bank ? '' : ' · spare'}`; w.append(sm); tr.children[1].append(w);
+  }
+  $('birds').tBodies[0].append(tr);
+}
+const GROUND = [['concrete', '水泥', 'pavement, bridges, covered ways', {}], ['grass', '草地', 'lawns', { grass: true }], ['leaves', '落叶', 'a lawn with dry leaves (autumn)', { grass: true, litter: .8 }], ['tile', '室内地砖', 'inside the buildings', { room: 'x', under: true, inside: true }], ['brick', '砖', 'candidate only', null], ['wood', '木板', 'candidate only', null]];
+const walk = async (M, x, synth) => { const run = $('st-run').checked, s = { ...calm, ...x, speed: run ? 3 : 1.4, wet: $('st-wet').checked ? .8 : 0 }; if (!synth) await ready('steps'); for (let i = 0; i < 8; i++) setTimeout(() => M.sample ? M.sample.step(s, synth) : 0, 30 + i * (run ? 360 : 550)); };
+for (const [g, zh, what, x] of GROUND) {
+  const tr = document.createElement('tr'); tr.innerHTML = `<td><span class="k">${g}</span> <span class="zh">${zh}</span><small>${what}</small></td><td></td>`; const td = tr.children[1];
+  if (x) { const o = document.createElement('button'); o.textContent = 'Old'; o.onclick = () => walk(OLD, x, true); const n = document.createElement('button'); n.textContent = 'New'; n.className = 'pick'; n.onclick = () => walk(NEW, x, false); td.append(o, n); }
+  else { const n = document.createElement('button'); n.textContent = 'Candidate (8 steps, walking)'; n.onclick = async () => { ctx(); if (C.state !== 'running') await C.resume(); const id = 'steps/' + g, buf = bufs[id] ||= await fetch(`tools/audio/cand/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no))); const s = C.createBufferSource(), gg = C.createGain(); s.buffer = buf; gg.gain.value = NEW.sample.k().step; s.connect(gg); gg.connect(master); s.start(); }; td.append(n); }
+  const v = index.steps?.cand?.[g]; if (v) { const sm = document.createElement('small'); sm.textContent = v.cand.map(c => c.file.split('/').slice(-2).join('/')).join(', '); td.append(sm); }
+  $('steps').tBodies[0].append(tr);
+}
+
 </script>
 </body>
 </html>
