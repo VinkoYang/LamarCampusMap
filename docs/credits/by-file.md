@@ -15,8 +15,8 @@ Every folder of outside material in this site, and the entry above that covers i
 | `data/walk/world.json`, `streets.*` | buildings and streets of the 3D campus | Map and terrain: OpenStreetMap, USGS lidar, NAIP |
 | `data/walk/ground.webp`, `surface.webp` | ground colour | Map and terrain: NAIP |
 | `data/walk/turf*.webp`, `sprays.webp`, `hydrant.webp`, `bark.webp`, `nature.*`, `trees_mesh.*` | grass, leaves, hydrant, bark | Plants and textures |
-| `data/walk/people/` | people | People and motion: Microsoft Rocketbox |
-| `data/walk/moves.*`, `mine.*` | exercise and yoga | People and motion: CMU |
+| `data/walk/people/` (except `moves.*`, `mine.*`) | people | People and motion: Microsoft Rocketbox |
+| `data/walk/people/moves.*`, `mine.*` | exercise and yoga | People and motion: CMU |
 | `data/walk/vehicles.*` | cars and buses | Vehicles |
 | `data/walk/*-building.json`, `mary-john-gray-library.json`, `montagne-center.json`, `plummer.json`, `cherry.json` | interiors | Buildings and interiors |
 | `data/walk/panos.json` | where the 360 photos were taken | Photos |
