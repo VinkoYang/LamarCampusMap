@@ -1,7 +1,9 @@
 """Crowd murmur: many people talking at once, none of them understood. Two seamless 20 s loops in data/sound/crowd.mp3:
 
-near  people within about 30 m: 14 talkers, a little brighter, a short room-free reverb
-far   the rest of the square: 40 talkers, duller, a long diffuse tail
+near  people within about 30 m: 14 talkers, a little brighter, almost dry
+far   the rest of the square: 40 talkers, duller, a short diffuse tail
+
+Both lose everything under about 300 Hz: a crowd heard across a square has little body.
 
 The speech is the Kokoro recording of every line in js/walk/hear.js (crowd_voices.py), five local voices at two speeds.
 Each talker is one voice played a little faster or slower (0.88-1.13), which moves its pitch and formants, so the
@@ -25,9 +27,11 @@ PAD = .5
 VOICE_SR = 24000
 KOKORO = Path(os.environ.get('KOKORO_PY', r'C:\Users\wyang2\ai-tools\tts\kokoro\Scripts\python.exe'))
 SRC = RAW / 'crowd_kokoro'
-LAYERS = {   # talkers, level spread, lowpass Hz, reverb tail s, reverb wet, stereo width, page gain
-    'near': dict(n=14, lo=.55, cut=4200, tail=.7, wet=.22, width=.85, gain=1.0, seed=11),
-    'far': dict(n=40, lo=.3, cut=1300, tail=1.9, wet=.55, width=1.0, gain=1.0, seed=12),
+LAYERS = {   # talkers, level spread, lowpass Hz, highpass Hz, reverb tail s, reverb wet, stereo width, page gain
+    # 12-26 the PI heard too much low rumble and reverb: highpass raised from 110 Hz (2nd order) to 4th order at
+    # 260 / 320 Hz, far lowpass 1300 -> 1800 Hz, reverb near .7 s .22 -> .45 s .08, far 1.9 s .55 -> 1.1 s .25
+    'near': dict(n=14, lo=.55, cut=4200, hp=260, tail=.45, wet=.08, width=.85, gain=1.0, seed=11),
+    'far': dict(n=40, lo=.3, cut=1800, hp=320, tail=1.1, wet=.25, width=1.0, gain=1.0, seed=12),
 }
 
 
@@ -94,7 +98,7 @@ def circ(x, H):
     return np.fft.irfft(np.fft.rfft(x) * H, len(x))
 
 
-def layer(by, n=14, lo=.5, cut=4000, tail=1.0, wet=.3, width=1.0, seed=0, **_):
+def layer(by, n=14, lo=.5, cut=4000, hp=110, tail=1.0, wet=.3, width=1.0, seed=0, **_):
     rng = np.random.default_rng(seed)
     N = int(LOOP * SR)
     keys = sorted(by)
@@ -109,7 +113,7 @@ def layer(by, n=14, lo=.5, cut=4000, tail=1.0, wet=.3, width=1.0, seed=0, **_):
         L += y * np.cos((p + 1) * np.pi / 4)
         R += y * np.sin((p + 1) * np.pi / 4)
     f = np.fft.rfftfreq(N, 1 / SR)
-    H = 1 / np.sqrt(1 + (f / cut) ** 4) / np.sqrt(1 + (110 / np.maximum(f, 1)) ** 4)    # 2nd-order low and high cut, no phase
+    H = 1 / np.sqrt(1 + (f / cut) ** 4) / np.sqrt(1 + (hp / np.maximum(f, 1)) ** 8)    # 2nd-order lowpass, 4th-order highpass, no phase
     # reverb: decaying noise, a different one in each ear, darker as it dies away
     t = np.arange(int(tail * 1.5 * SR)) / SR
     out = []
@@ -151,7 +155,7 @@ def bank():
         man[k] = [round(at + PAD, 4), LOOP, cfg['gain']]
         s = stats(y.mean(0))
         rng_db, sd = evenness(y)
-        report[k] = {'talkers': cfg['n'], 'lowpass_hz': cfg['cut'], 'reverb_s': cfg['tail'], 'wet': cfg['wet'],
+        report[k] = {'talkers': cfg['n'], 'lowpass_hz': cfg['cut'], 'highpass_hz': cfg['hp'], 'reverb_s': cfg['tail'], 'wet': cfg['wet'],
                      'peak_db': s['peak_db'], 'rms_db': -20.0, 'centroid_hz': s['centroid_hz'], 'level_range_db': rng_db, 'level_sd_db': sd}
         CAND.joinpath('crowd').mkdir(parents=True, exist_ok=True)
         save2(CAND / 'crowd' / f'{k}.mp3', np.concatenate([y, y], 1))   # two rounds, to hear the seam

@@ -115,7 +115,7 @@ function heads(P, [x, z, yaw, y]) {
 function crowd(dt, s) {
   if (BANK.crowd === undefined) preload('crowd'); if (!CW && BANK.crowd) CW = murmur(); if (!CW) return; const now = A.currentTime, room = s.room || '';
   if ((cwT -= dt) < 0) { cwT = .25; const [a, b, pa, pb] = s.people && s.ear ? heads(s.people, s.ear) : [0, 0, 0, 0]; CW.n = [a, b]; let gn, gf, fn = 19000, ff = 19000, echo = 0, pf = pb;
-    if (room) { const k = /setzer/.test(room) ? 1.6 : /library/.test(room) ? .08 : 1; gn = Math.min(.45, .11 * Math.sqrt(a + .5 * b) * k); gf = (/library/.test(room) ? .08 : .3) * (cwOut[0] + cwOut[1]); fn = 6500; ff = 380; echo = /setzer/.test(room) ? .5 : /library/.test(room) ? .15 : .25; pf = 0; }
+    if (room) { const k = /setzer/.test(room) ? 1.6 : /library/.test(room) ? .08 : 1; gn = Math.min(.45, .11 * Math.sqrt(a + .5 * b) * k); gf = (/library/.test(room) ? .08 : .3) * (cwOut[0] + cwOut[1]); fn = 6500; ff = 600; echo = /setzer/.test(room) ? .28 : /library/.test(room) ? .08 : .12; pf = 0; }
     else { gn = Math.min(.35, .11 * Math.sqrt(a)); gf = Math.min(.3, .055 * Math.sqrt(b)); cwOut = [gn, gf]; if (s.inside) { gn *= .5; gf *= .5; fn = ff = 700; } }     // inside on the bus: the windows are shut
     const set = (p, v, T) => p.setTargetAtTime(v, now, T); set(CW.near.v.gain, gn * CW.near.g, 1.2); set(CW.far.v.gain, gf * CW.far.g, 1.2); set(CW.near.f.frequency, fn, .3); set(CW.far.f.frequency, ff, .3); set(CW.near.p.pan, clamp(pa * .9, -.8, .8), .8); set(CW.far.p.pan, clamp(pf * .6, -.5, .5), 1.2); set(CW.send.gain, echo, .5); }
   const hv = said ? clamp(said.g.gain.value / 1.5) : 0, d = clamp(1 - .6 * hv - (s.talk ? .45 : 0), .3, 1); if (Math.abs(d - CW.d) > .02) { CW.d = d; CW.duck.gain.setTargetAtTime(d, now, .25); }
