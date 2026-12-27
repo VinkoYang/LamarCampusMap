@@ -4,7 +4,7 @@
 //
 //   node tools/perf/regress.js --out before.json                 a minute or two, five Chromes in the background
 //   node tools/perf/regress.js --out after.json --against before.json
-//   --only orbs,doors,walks,solid     some of it        --low     the light picture        --from <folder>     another copy of the site
+//   --only orbs,doors,walks,solid     some of it        --low     the light picture        --frail     the one after a crash        --from <folder>     another copy of the site
 import fs from 'node:fs'; import { parseArgs } from 'node:util'; import { open, root } from './browser.js';
 
 // ── in the page ──
@@ -62,13 +62,13 @@ const page = () => {
 };
 
 // ── under Node ──
-const { values: A } = parseArgs({ options: { out: { type: 'string' }, against: { type: 'string' }, only: { type: 'string', default: 'solid,doors,orbs,walks' }, low: { type: 'boolean' }, from: { type: 'string', default: root }, chrome: { type: 'string' } } });
+const { values: A } = parseArgs({ options: { out: { type: 'string' }, against: { type: 'string' }, only: { type: 'string', default: 'solid,doors,orbs,walks' }, low: { type: 'boolean' }, frail: { type: 'boolean' }, from: { type: 'string', default: root }, chrome: { type: 'string' } } });
 const views = JSON.parse(fs.readFileSync(new URL('./views.json', import.meta.url), 'utf8')).views, res = {}, errors = new Set();
 // the walks of the start page, read out of main.js so that this list cannot grow old
 const WALKS = new Function(`return ${fs.readFileSync(A.from + '/js/walk/main.js', 'utf8').match(/const WALKS = (\[\[[\s\S]*?\]\]\]);/)[1]}`)(), only = A.only.split(',');
 async function one(jobs) {
   const B = await open({ from: A.from, size: [640, 360], chrome: A.chrome }); try {
-    await B.go(`walk.html?${A.low ? 'low' : 'high'}&debug#xy=30,318,0&time=10.5&weather=clear&season=summer`);
+    await B.go(`walk.html?${A.frail ? 'low&frail' : A.low ? 'low' : 'high'}&debug#xy=30,318,0&time=10.5&weather=clear&season=summer`);
     // the net of paths is mended behind the start page, or at once for the first route; the doors of the later buildings come one after another
     await B.ask(`new Promise(r => { dbg.startRoute(dbg.places.get('wimberly'), [dbg.places.get('maes')]); dbg.endRoute(); let was = 0, n = 0; const t = setInterval(() => { const now = dbg.rooms.doors.length; n = now === was && now > 40 ? n + 1 : 0; was = now; if (n > 15 || performance.now() > 60000) { clearInterval(t); r(); } }, 300); })`);
     await B.ask(`window.check = (${page})(); 0`); for (const [k, part = 0, of = 1] of jobs) Object.assign(res[k] ||= {}, await B.ask(`check.${k}(${k === 'walks' ? `${JSON.stringify(WALKS)}, ${JSON.stringify(views)}, ` : ''}${part}, ${of})`));
