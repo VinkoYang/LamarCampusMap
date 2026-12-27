@@ -93,8 +93,16 @@ export class Rooms {
   build(d, me, cast = true) { this.ahead(d, Infinity); const R = this.made[d.key || d.id]; if (cast && !R.casting) R.casting = R.cast(this.ids, me).catch(() => {}); return R; }
   open(d, me) {
     const R = this.build(d, me), W = this.w; this.now = R; for (const s of R.suns || []) s.shadow.autoUpdate = true;
+    this.keep(d.key || d.id);
     // while inside, the world answers for this room
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), lid: (x, z, y) => R.lid ? R.lid(x, z, y) : null, grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
+  }
+  // On a phone one building at a time: every other one gives back its memory, and one that was only begun is forgotten
+  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) delete this.half[q]; for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
+  // Everything the room put on the graphics chip. People share their shape and pictures with everybody else, so they only leave
+  free(R) {
+    const L = R.gone?.() || []; for (const p of [...R.people.map(c => c.p), ...L]) p.dispose(); R.people.length = 0; const T = new Set([R.lightMap]);
+    R.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) T.add(m[k]); m.dispose(); } if (o.isInstancedMesh || o.isLight) o.dispose(); }); for (const t of T) t?.dispose(); R.scene.clear();
   }
   close() { const W = this.w; for (const k of ['at', 'height', 'stand', 'floor', 'blocked', 'under', 'grassAt', 'roadAt', 'mover', 'placeTrees', 'lid']) delete W[k]; W.solid = this.solid; this.now = null; }
 }
