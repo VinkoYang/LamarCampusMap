@@ -185,7 +185,7 @@ function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) 
 
 // ── size and picture quality: follows the measured frame time ──
 const prMax = Math.min(devicePixelRatio, frail ? 1 : low ? 1.5 : 1.75), PMIN = Math.min(prMax, low ? .8 : .75);
-let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = frail ? 1 : 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
+let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); cam.wide = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 1.15; if (sky?.snow) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
 function pace(dt) {                    // judged on the mean of 40 frames: aim for 45 a second or better, first with fewer pixels, then with less to draw
   if (dt > .2 || st.test) return; sum += dt; if (++count < 40) return; const m = sum / count; sum = count = 0;
@@ -762,7 +762,7 @@ function frame(ms) {
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
-  if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : 24; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
+  if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
   inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
