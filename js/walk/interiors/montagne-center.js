@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Kit, kitMaterial } from '../kit.js';
 import { place } from '../window.js';
 import { lit } from '../inside.js';
-import { hoops, ballLook, ballMade } from './montagne-hoops.js';
+import { hoops, ballMade } from './montagne-hoops.js';
 
 const ID = 'montagne-center', FT = .3048, TAN = Math.tan(Math.PI / 8), RED = '#b5202a', SEAT = '#c0202b', CREAM = '#ece5d6', FRAME = '#2f3336', PIPE = '#e4e2dc', LAMP = '#fffdf4', FONT = '"Big Shoulders Display", Impact, sans-serif';
 const load = async () => (await fetch(`data/walk/${ID}.json`)).json();
@@ -18,7 +18,8 @@ const pose = (W, D) => { const c = Math.cos(D.yaw), s = Math.sin(D.yaw), [, x, z
 const list = D => D.exits.map(([n, x, z, i, j]) => ({ n, x, z, face: Math.atan2(i, j) }));
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0];
 
-function* make(Room, D, low) {
+function* make(Room, plan, low) {
+  const D = { ...plan, gates: plan.gates.map(g => ({ ...g })) };      // the plan outlives the room, so what is worked out here goes on a copy
   const R = new Room(low), k = R.k, bk = new Kit(), lk = new Kit(), [X, Z] = D.wall, FL = D.floor, [D1, D2, D3, D4] = D.d, TUN = D.tunnel, INN = D.inner, H = 3.6, HT = 2.5, SOFF = 9.8, ROOF = 15.1, OPEN = 17, SW = D.slot + .14;
   R.title = ['Montagne Center', 'Montagne Center']; R.lit = { power: .5 }; R.acts = []; R.exits = []; R.exit = [1e4, 1e4, 0]; R.box = [-X, -Z, X, Z];
 
@@ -117,7 +118,7 @@ function* make(Room, D, low) {
   yield; for (const s of [-1, 1]) { const X0 = s * (CX + 1.55), bX = s * (CX - 4 * FT), y = FL; bk.box(X0 + s * .55, y + .45, 0, 1.6, .9, 1.1, '#9f1c26').box(X0 - s * .3, y + 1.1, 0, .22, 2, .9, '#9f1c26').tube([X0, y + .8, .25], [bX + s * .25, y + 3.3, .25], .07, '#2b2d30', 8).tube([X0, y + .8, -.25], [bX + s * .25, y + 3.3, -.25], .07, '#2b2d30', 8).tube([X0 + s * .7, y + .8, 0], [bX + s * .3, y + 3.75, 0], .05, '#2b2d30', 8).box(bX + s * .16, y + 3.35, 0, .2, .5, .7, '#2b2d30');
     for (const h of [2.9, 3.97]) bk.box(bX, y + h, 0, .05, .06, 1.83, '#f2f2ee'); for (const e of [-1, 1]) bk.box(bX, y + 3.43, e * .9, .05, 1.1, .05, '#f2f2ee'); for (const [h, l] of [[3.07, .61], [3.5, .61]]) bk.box(bX - s * .03, y + h, 0, .01, .05, l, '#f2f2ee'); for (const e of [-1, 1]) bk.box(bX - s * .03, y + 3.28, e * .28, .01, .46, .05, '#f2f2ee');
     const hx = bX - s * .381; bk.add(new THREE.TorusGeometry(.2286, .011, 6, 24), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(hx, y + 3.048, 0), '#e0561f').box(bX - s * .09, y + 3.03, 0, .16, .04, .12, '#e0561f'); for (let i = 0; i < 12; i++) for (const d of [-1, 1]) { const a = i * Math.PI / 6, e = a + d * .5; bk.tube([hx + Math.cos(a) * .225, y + 3.04, Math.sin(a) * .225], [hx + Math.cos(e) * .13, y + 2.6, Math.sin(e) * .13], .005, '#f4f4f0', 3); } R.block(X0 + s * .4, 0, 1.9, 1.2, FL - .5, FL + 2); }
-  yield* ballMade();
+  R.ball = yield* ballMade();
   yield; { // the table with its screen, the benches, and the ball rack
     const z = -(CZ + 1.55), scr = tex(1024, 96, (g, w, h) => { const q = g.createLinearGradient(0, 0, w, 0); q.addColorStop(0, '#c0152a'); q.addColorStop(.5, '#e8283c'); q.addColorStop(1, '#c0152a'); g.fillStyle = q; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [.2, .5, .8]) word(g, 'LAMAR CARDINALS', w * x, h * .54, h * .62, '#ffffff', w * .27); });
     bk.box(0, FL + .4, z, 9, .8, .7, '#1c1d1f').box(0, FL + .81, z, 9.1, .03, .8, '#26282b'); const o = new THREE.Mesh(new THREE.PlaneGeometry(8.9, .72), new THREE.MeshBasicMaterial({ map: scr })); o.position.set(0, FL + .42, z + .36); B.add(o); R.block(0, z, 9, .8, FL - .5, FL + 1); for (let i = -3; i <= 3; i++) bk.box(i * 1.2, FL + .95, z - .1, .34, .22, .02, '#1a1b1d').box(i * 1.2, FL + .83, z + .1, .34, .02, .22, '#2b2d30');
@@ -125,7 +126,7 @@ function* make(Room, D, low) {
     const x = CX + .2, y = FL, L = .80, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), spots = [], P = (dx, h, dz) => [x + dx, y + h, 6.6 + dz], st = '#5b6065';      // a steel frame on wheels: the balls lie on two rails
     for (const e of [-1, 1]) { for (const s of [-1, 1]) { bk.tube(P(s * .17, .09, e * L), P(s * .17, 1.22, e * L), .014, st); bk.ball(...P(s * .17, .045, e * (L - .02)), .045, '#1b1c1e', 0); } for (const h of [.16, 1.22]) bk.tube(P(-.17, h, e * L), P(.17, h, e * L), .014, st); }
     for (const h of [.24, .60, .96]) { for (const s of [-1, 1]) { bk.tube(P(s * .075, h, -L), P(s * .075, h, L), .011, st); bk.tube(P(s * .17, h + .1, -L), P(s * .17, h + .1, L), .008, st); } for (const e of [-1, 1]) bk.tube(P(-.17, h, e * L), P(.17, h, e * L), .011, st); for (let i = 0; i < 6; i++) spots.push(P(0, h + .107, (i - 2.5) * .252)); }
-    const balls = new THREE.InstancedMesh(...ballLook(), spots.length); spots.forEach((p, i) => balls.setMatrixAt(i, M4.compose(new THREE.Vector3(...p), Q.setFromEuler(new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6))), one))); balls.castShadow = !low; balls.computeBoundingSphere(); B.add(balls); R.block(x, 6.6, .4, 1.6, FL - .5, FL + 1.2); }
+    const balls = new THREE.InstancedMesh(...R.ball, spots.length); spots.forEach((p, i) => balls.setMatrixAt(i, M4.compose(new THREE.Vector3(...p), Q.setFromEuler(new THREE.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6))), one))); balls.castShadow = !low; balls.computeBoundingSphere(); B.add(balls); R.block(x, 6.6, .4, 1.6, FL - .5, FL + 1.2); }
 
   // ── over the court: trusses, lamps, the four screens, banners and flags ──
   yield; const DK = '#2c2e31'; for (let x = -30; x <= 30; x += 7.5) { const w = Math.min(10.795 + OPEN, 26.32 + OPEN * Math.SQRT2 - Math.abs(x)) - .1; if (Math.abs(x) > 17.4 + OPEN) continue; bk.box(x, 11.6, 0, .22, .26, 2 * w, DK).box(x, 14.7, 0, .22, .26, 2 * w, DK); const n = Math.round(w / 1.55), g = 2 * w / (2 * n); for (let i = 0; i < 2 * n; i++) { const z = -w + g * i, u = i % 2; bk.tube([x, u ? 14.7 : 11.6, z], [x, u ? 11.6 : 14.7, z + g], .06, DK, 4); } }
