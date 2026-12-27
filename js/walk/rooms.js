@@ -7,7 +7,7 @@ import { Person } from './people.js';
 import { setzer } from './setzer.js';
 import { place } from './window.js';
 import { joinStill } from './joined.js'; import { lit, roomLeaves, passage } from './inside.js';
-import { panes } from './ownmat.js';
+import { panes } from './ownmat.js'; import { maps } from './warm.js'; import { over } from './once.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -81,8 +81,11 @@ export class Rooms {
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
   // puts a room together. Long ones are written as generators: they stop at every yield, so that it can be done a little at a time
   *raise(d) {
-    const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }), W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
-    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); return R;
+    const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }); let up = false; try { yield* this.finish(d, R); up = true; } finally { if (!up) this.free(R); } return R;      // left half done: what is on the chip already comes off
+  }
+  *finish(d, R) {
+    const W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
+    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); if (this.low) for (const t of maps(R.scene)) { yield; over(t); }
   }
   // works on a room for about ms milliseconds; true once it stands
   ahead(d, ms) {
@@ -98,7 +101,7 @@ export class Rooms {
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), lid: (x, z, y) => R.lid ? R.lid(x, z, y) : null, grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }
   // On a phone one building at a time: every other one gives back its memory, and one that was only begun is forgotten
-  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) delete this.half[q]; for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
+  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) { this.half[q].return(); delete this.half[q]; } for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
   // Everything the room put on the graphics chip. People share their shape and pictures with everybody else, so they only leave
   free(R) {
     const L = R.gone?.() || []; for (const p of [...R.people.map(c => c.p), ...L]) p.dispose(); R.people.length = 0; const T = new Set([R.lightMap]);

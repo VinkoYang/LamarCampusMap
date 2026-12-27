@@ -4,6 +4,7 @@ import { lookOf, landmarks } from './looks.js';
 import { buildCovered, entrances, openPad } from './covered.js';
 import { RINGS } from './halls.js'; import { SETZER, SZ } from './covered.js'; import { WEST, setzerRing, westWalls } from './west.js'; import { SOUTH, southWalls } from './south.js';
 import { peek, PEEK_GLSL } from './inside.js'; import { gladys, inTown } from './gladys.js'; import { inPlant } from './plant.js';
+import { once } from './once.js';
 
 const area = r => { let s = 0; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length; s += r[i] * r[j + 1] - r[j] * r[i + 1]; } return s / 2; };
 const orient = (r, ccw) => { if (area(r) > 0 === ccw) return r; const o = []; for (let i = r.length - 2; i >= 0; i -= 2) o.push(r[i], r[i + 1]); return o; };
@@ -106,7 +107,7 @@ function grow(r, d) {                                               // outline m
 function signMesh(text, a, b, y, h, color) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), c = document.createElement('canvas'), g = c.getContext('2d'); c.height = 128; c.width = Math.min(2048, Math.round(128 * L / h));
   g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 104px "Segoe UI", Arial, sans-serif'; const w = g.measureText(text).width; g.save(); g.translate(c.width / 2, 68); g.scale(Math.min(1.25, c.width * .98 / w), 1); g.fillText(text, 0, 0); g.restore();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = once(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(L, h), new THREE.MeshStandardMaterial({ map: t, alphaTest: .4, roughness: .6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
   const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L; m.position.set((a[0] + b[0]) / 2 + nx * .05, y + h / 2, -((a[1] + b[1]) / 2 + ny * .05)); m.rotation.y = Math.atan2(nx, -ny); return m;
 }
