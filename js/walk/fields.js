@@ -81,7 +81,7 @@ export class Fields {
   // a painted surface laid on the ground
   pad([cx, cy], a, L, W, draw, o = {}) {
     if (!this.set) (this.w.grounds ||= []).push([cx, cy, Math.cos(a), Math.sin(a), L / 2, W / 2]);      // sports grounds: nothing else may stand on them
-    const w = this.w, px = Math.min(o.px, 4096 / L) * (this.low ? .4 : 1), c = document.createElement('canvas'), S = v => Math.round(v * px); c.width = S(L); c.height = S(W); const g = c.getContext('2d'); g.scale(px, px); g.translate(L / 2, W / 2); draw(g);
+    const w = this.w, px = Math.min(o.px, 4096 / L) * (this.low ? this.w.q.frail ? .55 : .4 : 1), c = document.createElement('canvas'), S = v => Math.round(v * px); c.width = S(L); c.height = S(W); const g = c.getContext('2d'); g.scale(px, px); g.translate(L / 2, W / 2); draw(g);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const nu = Math.ceil(L / 2), nv = Math.ceil(W / 2), P = [], U = [], I = [], C = Math.cos(a), s = Math.sin(a);
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = (i / nu - .5) * L, v = (j / nv - .5) * W, x = cx + C * u + s * v, y = cy + s * u - C * v; P.push(x, w.height(x, -y) + (o.lift || .045), -y); U.push(i / nu, 1 - j / nv); if (i && j) { const q = j * (nu + 1) + i; I.push(q - nu - 2, q - 1, q - nu - 1, q - nu - 1, q - 1, q); } }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 1)), 3)); G.setIndex(I);
