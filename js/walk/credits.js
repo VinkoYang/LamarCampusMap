@@ -52,7 +52,7 @@ function build(F) {
 ${about ? `<section class="cr-about" aria-label="${esc(about.title)}"><p class="cr-lead">${inline(about.lead)}</p><div class="cr-cols">${about.rest.reduce((G, b) => { if (b.t === 'h' || !G.length) G.push([]); G.at(-1).push(b); return G; }, []).map(g => `<div>${html(g)}</div>`).join('')}</div></section>` : ''}
 <section class="cr-short" aria-labelledby="cr-s"><h3 id="cr-s">In short</h3><ol>${cats.filter(f => f.id !== 'by-file').map(f => `<li><a href="#cr-${f.id}" data-open="${f.id}"><b>${inline(f.title)}</b></a><span>${inline(f.lead)}</span></li>`).join('')}</ol></section>
 <section class="cr-all" aria-labelledby="cr-a"><h3 id="cr-a">Item by item</h3>${cats.map(f => `<details id="cr-${f.id}"><summary>${inline(f.title)}</summary>${html(f.all)}</details>`).join('')}</section>
-<footer><p>Sources checked 2026-12-25. Where a source could not be checked, the entry says "to be confirmed".</p></footer>`;
+<footer><p>The last column of each table gives the day its source was checked. Where a source could not be checked, the entry says "to be confirmed".</p></footer>`;
 }
 
 function css() {
