@@ -98,7 +98,7 @@ async function boot() {
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
   await step(loadPeople('data/walk/people/', W, low)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
-  closeWays(); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
+  await breath(20); await closeWays(); await breath(20); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
   outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
   for (const h of MORE) Promise.resolve(h.load?.()).then(D => { const m = h.pose(W, D); for (const e of h.list(D)) inside.open(rooms.door(h.id, 0, 0, 2.6, h.name, low => h.make(Room, D, low), { n: e.n, color: h.color }), m, e); }).catch(e => console.warn(h.id, e));
@@ -106,11 +106,11 @@ async function boot() {
   join = new JoinIn({ clear: (x, z, yaw) => Math.min(...[.42, -.5, 1.4].map(q => clear(x, W.stand(x, z) + EYE, z, yaw, -.06, 4.6, q))), W, st, zh, toast, sound, me: () => me, doings: () => doings, event: (k, s, n) => game.doing(k, s, n), moving: () => K('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown') || Math.hypot(...st.stick) > .15, ready: () => { closeCard(); st.on = false; if (st.lock) lock(false); if (st.auto) { st.auto = false; syncTrip(); } if (!st.third) view3(true); } });
   W.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.material.map && o.geometry.attributes.position?.count > 300 && o.geometry.attributes.color && !o.material.transparent && !o.parent.position.lengthSq() && !o.rotation.y) W.slabs.add(o, .4, 1.2); });      // porches and low slabs
   tracks = new Tracks(W, traffic, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]]), low);
-  lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (!low) { joinStill(W.group, lighter); lighter.gather(); new StillShade(W.group, sky.sun, lighter); } if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
+  await breath(20); lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (!low) { joinStill(W.group, lighter); lighter.gather(); new StillShade(W.group, sky.sun, lighter); } if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
   orbs = new Orbs(photos, { W, R, scene, cam, st, low, touch, t, zh, toast, sound, root: $('pano'), calm: () => CALM.matches, hud: on => body.classList.toggle('inphoto', on), stop: () => { st.v = 0; st.stick = [0, 0]; st.on = false; if (st.lock) lock(false); st.keys.clear(); closeCard(); closeTalk(); wheel(false); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); sound.motors([]); },
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
-  $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
+  $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate(); behind();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame); if (Q.has('test')) speedTest();
 }
@@ -407,13 +407,16 @@ function makeRoute() {
 }
 // The 2D network knows no fences, planters or kerbs of this scene: a link is closed when its own line and the lines up to 2.4 m to either side all meet one.
 const obstructed = (x, z) => { const b = W.at(x, z, .45); return W.wet(x, z) || (b && !b.open && !openPad(W, x, -z)) || (W.solid.hit(x, z, .26) && W.solid.hit(x, z, .26, W.stand(x, z))); };
-function closeWays() {
-  for (const e of graph.edges) {
+async function closeWays() {
+  let t = performance.now(); for (const e of graph.edges) {
+    if (performance.now() - t > 40) { await breath(); t = performance.now(); }
     if (!isFinite(e.cost)) continue; const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b], l = Math.hypot(c - a, d - b); if (l < .3) continue; const n = Math.ceil(l / .35), u = (d - b) / l, v = (a - c) / l;
     const hit = o => { for (let i = 0; i <= n; i++) if (obstructed(a + (c - a) * i / n + u * o, b + (d - b) * i / n + v * o)) return true; return false; };
     if ([0, .8, -.8, 1.6, -1.6, 2.4, -2.4].every(hit)) e.cost = Infinity;
   }
 }
+// Loading in one go leaves more rubbish behind than the campus itself weighs, and a browser sweeps only between two pieces of work
+const breath = (ms = 0) => new Promise(r => setTimeout(r, ms));
 // ways round what stands in the way: made a little at a time behind the start page, or at once when a route is asked for first
 let mending = null, busy = null;
 const mend = ms => { mending ||= mendWays(graph, W, nodesXZ, obstructed); const T = performance.now() + ms; while (performance.now() < T) if (mending.next().done) return true; return false; };

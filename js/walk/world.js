@@ -122,15 +122,11 @@ ${LAWN_GLSL}
       const k = i * 4096 + j; (this.cell.get(k) || this.cell.set(k, []).get(k)).push(b);
     }
   }
-  at(x, z, pad = 0) {               // building at a point; pad = body radius
-    const y = -z, L = this.cell.get(Math.floor(x / 25) * 4096 + Math.floor(y / 25));
-    const near = pad ? new Set([...(L || []), ...[[pad, 0], [-pad, 0], [0, pad], [0, -pad]].flatMap(([a, c]) => this.cell.get(Math.floor((x + a) / 25) * 4096 + Math.floor((y + c) / 25)) || [])]) : L || [];
-    for (const b of near) {
-      if (x < b.box[0] - pad || x > b.box[2] + pad || y < b.box[1] - pad || y > b.box[3] + pad) continue;
-      if (inRing(b.ring, x, y) && !b.holes.some(h => inRing(h, x, y))) return b;
-      if (pad && [b.ring, ...b.holes].some(r => ringDist(r, x, y) < pad)) return b;
-    }
-    return null;
+  // building at a point; pad = body radius. Asked a hundred thousand times while the campus loads, so it makes nothing that has to be thrown away again
+  at(x, z, pad = 0) {
+    const y = -z, k = Math.floor(x / 25) * 4096 + Math.floor(y / 25), b = among(this.cell.get(k), x, y, pad); if (b || !pad) return b;
+    const e = Math.floor((x + pad) / 25) * 4096 + Math.floor(y / 25), w = Math.floor((x - pad) / 25) * 4096 + Math.floor(y / 25), n = Math.floor(x / 25) * 4096 + Math.floor((y + pad) / 25), s = Math.floor(x / 25) * 4096 + Math.floor((y - pad) / 25);
+    return (e !== k && among(this.cell.get(e), x, y, pad)) || (w !== k && among(this.cell.get(w), x, y, pad)) || (n !== k && among(this.cell.get(n), x, y, pad)) || (s !== k && among(this.cell.get(s), x, y, pad)) || null;
   }
   ground(x, z) { const g = this.height(x, z); return this.slabs ? this.slabs.y(x, z, g) : g; }      // the terrain or the paving laid on it
   stand(x, z) { return Math.max(this.ground(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
@@ -188,6 +184,15 @@ ${LAWN_GLSL}
   placeTrees(x, z, force) { const cars = parkCars(this, x, z, force); if (!force && this.tp && Math.hypot(x - this.tp[0], z - this.tp[1]) < 8) { if (cars) placeCars(this, ...this.tp); return; } this.tp = [x, z]; placeCars(this, x, z); this.tree.place(x, z); }
 }
 
+// the first building of a list that holds this point, or comes within pad of it
+function among(L, x, y, pad) {
+  if (L) for (let i = 0; i < L.length; i++) {
+    const b = L[i], q = b.box, H = b.holes; if (x < q[0] - pad || x > q[2] + pad || y < q[1] - pad || y > q[3] + pad) continue;
+    let out = false; if (inRing(b.ring, x, y)) { for (let k = 0; k < H.length; k++) if (inRing(H[k], x, y)) out = true; if (!out) return b; }
+    if (pad) { if (ringDist(b.ring, x, y) < pad) return b; for (let k = 0; k < H.length; k++) if (ringDist(H[k], x, y) < pad) return b; }
+  }
+  return null;
+}
 export function inRing(r, x, y) {
   let c = false;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c;
