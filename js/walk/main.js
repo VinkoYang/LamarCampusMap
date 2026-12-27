@@ -416,7 +416,8 @@ async function closeWays() {
   }
 }
 // Loading in one go leaves more rubbish behind than the campus itself weighs, and a browser sweeps only between two pieces of work
-const breath = (ms = 0) => new Promise(r => setTimeout(r, ms));
+// A browser lets a timer of a page in the background ring only once a second, a message comes at once: the many short breaks go by message
+const breath = ms => new Promise(r => { if (ms) return setTimeout(r, ms); const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 // ways round what stands in the way: made a little at a time behind the start page, or at once when a route is asked for first
 let mending = null, busy = null;
 const mend = ms => { mending ||= mendWays(graph, W, nodesXZ, obstructed); const T = performance.now() + ms; while (performance.now() < T) if (mending.next().done) return true; return false; };
