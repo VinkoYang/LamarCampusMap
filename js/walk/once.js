@@ -12,3 +12,13 @@ export async function start(renderer, low) {
 export function once(t) { if (on) { due.push(t); while (due.length > 4) over(due.shift()); } return t; }
 export function rest() { while (due.length) over(due.shift()); }
 export function over(t) { const c = t.image; if (!on || !c?.width) return; if (c.getContext) { R.initTexture(t); c.width = c.height = 0; } else if (c.close) { R.initTexture(t); c.close(); } }
+// The same for shapes that never change: the page's own copy goes as soon as the chip has one. What is still read later keeps it:
+// walls, where doors are looked for, and whatever is marked with read
+export function thin(root, ...not) {
+  if (!on) return; const no = new Set(not.map(o => o?.geometry || o));
+  root.traverse(o => {
+    const g = o.geometry; if (!(o.isMesh || o.isLine || o.isPoints) || o.isSkinnedMesh || !g || no.has(g)) return; if (!g.boundingSphere) g.computeBoundingSphere();
+    for (const a of [...Object.values(g.attributes), g.index]) if (a && !a.read && !a.isInterleavedBufferAttribute && !a.isInstancedBufferAttribute && a.usage === 35044 && !a.version) a.onUpload(drop);
+  });
+}
+function drop() { this.array = new this.array.constructor(0); }

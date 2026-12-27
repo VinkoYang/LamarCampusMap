@@ -7,7 +7,7 @@ import { Person } from './people.js';
 import { setzer } from './setzer.js';
 import { place } from './window.js';
 import { joinStill } from './joined.js'; import { lit, roomLeaves, passage } from './inside.js';
-import { panes } from './ownmat.js'; import { maps } from './warm.js'; import { over } from './once.js';
+import { panes } from './ownmat.js'; import { maps } from './warm.js'; import { over, thin } from './once.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -85,7 +85,7 @@ export class Rooms {
   }
   *finish(d, R) {
     const W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
-    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); if (this.low) for (const t of maps(R.scene)) { yield; over(t); }
+    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); if (this.low) { thin(R.scene); for (const t of maps(R.scene)) { yield; over(t); } }
   }
   // works on a room for about ms milliseconds; true once it stands
   ahead(d, ms) {

@@ -11,7 +11,7 @@ export async function loadTrees(base) {
   for (const name in m) {
     const q = m[name], K = { name, fork: q.fork, r: q.r, wood: [], leaf: [] };
     for (let l = 0; l < 3; l++) {
-      const [n, i, p, no, ix] = q['w' + l], w = new THREE.BufferGeometry(); pos(w, p, n); at(w, 'normal', Int8Array, no, n, 3, true); w.setIndex(new THREE.BufferAttribute(new Uint16Array(b, ix, i), 1)); K.wood.push(w);
+      const [n, i, p, no, ix] = q['w' + l], w = new THREE.BufferGeometry(); pos(w, p, n); at(w, 'normal', Int8Array, no, n, 3, true); w.setIndex(new THREE.BufferAttribute(new Uint16Array(b, ix, i), 1)); if (!l) w.attributes.position.read = w.index.read = true; K.wood.push(w);      // see thick()
       const [c, lp, ln, lu, la] = q['l' + l], g = new THREE.BufferGeometry(), A = new Uint8Array(b, la, c * 2), dep = new Uint8Array(c), card = new Uint8Array(c), I = new Uint16Array(c / 4 * 6); for (let j = 0; j < c; j++) { dep[j] = A[2 * j]; card[j] = Math.min(254, A[2 * j + 1]); } for (let j = 0, o = 0; j < c; j += 4) { I[o++] = j; I[o++] = j + 1; I[o++] = j + 2; I[o++] = j; I[o++] = j + 2; I[o++] = j + 3; }
       pos(g, lp, c); at(g, 'normal', Int8Array, ln, c, 3, true); at(g, 'uv', Uint16Array, lu, c, 2, true); g.setAttribute('dep', new THREE.BufferAttribute(dep, 1, true)); g.setAttribute('card', new THREE.BufferAttribute(card, 1, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); K.leaf.push(g);
     }
