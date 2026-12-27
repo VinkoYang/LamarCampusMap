@@ -23,7 +23,7 @@ const node = { gain: g => { const n = A.createGain(); n.gain.value = g; return n
 const wire = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[0]; };
 function bed(name, buf, to, ...f) { const s = A.createBufferSource(), g = node.gain(0); s.buffer = B[buf]; s.loop = true; s.loopEnd = B[buf].end || B[buf].duration; wire(s, ...f, g, to); s.start(0, R() * 2); L[name] = { g, f, s }; }
 export function start(ctx) {
-  if (A && !ctx) { if (A.state === 'suspended') A.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!ctx && !X) return; off = !!ctx; A = ctx || new X(); L = {}; CW = null; make();
+  if (A && !ctx) { wake(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!ctx && !X) return; off = !!ctx; A = ctx || new X(); L = {}; CW = null; make(); if (!off) hook();
   const lim = A.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .25; out = node.gain(V.vol); wire(out, lim, A.destination);
   wx = node.gain(V.wx); shelter = node.filt('lowpass', 19000, .4); amb = node.gain(V.amb); hush = node.filt('lowpass', 19000, .4); const lift = node.gain(1.9); own = node.gain(1); wire(shelter, wx, out); wire(hush, lift, amb, out); own.connect(out); talkBus = lift;
   const f = node.filt;
@@ -72,7 +72,28 @@ function tread(s, run) {
   if (!shot('steps', pick('steps', g), v, r, own)) return false; if (s.grass && s.litter > .15) shot('steps', pick('steps', 'leaves'), v * .9 * clamp(s.litter * 1.4), rnd(.9, 1.1), own, 0, .01); return true;
 }
 // one bird or one step on demand, recorded or (synth) the old synthesized one: for tools/audio/listen.html
-export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K }) };
+// iPhone. A context made in a touch's pointerdown starts suspended there (pointerdown of a finger is not a gesture that may start
+// sound); locking the phone, a call or another app leaves it 'interrupted'; and after unlocking it can say 'running' while its
+// clock stands still. So every later tap, key or click (pointerup, touchend, click, keydown: the events that may start sound)
+// starts it again, a stuck clock is suspended and resumed, and coming back to the page tries the same without a tap.
+let stuck = false, tick = [0, 0];
+function wake() {
+  if (!A || off || A.state === 'closed') return;
+  if (A.state !== 'running') A.resume().catch(() => {});
+  else if (stuck) { stuck = false; A.suspend().then(() => A.resume()).catch(() => {}); }
+  else return;
+  const b = A.createBufferSource(); b.buffer = A.createBuffer(1, 1, A.sampleRate); b.connect(A.destination); b.start();   // older iPhones also want a sound started inside the tap
+}
+function hook() {
+  for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick = [0, 0]; wake(); } }); addEventListener('pageshow', wake);
+}
+function frozen() {   // called each frame while running: a clock that has not moved for a second on a visible page is stuck
+  const now = performance.now(); if (document.hidden) { tick = [0, 0]; return; }
+  if (A.currentTime !== tick[0] || !tick[1]) tick = [A.currentTime, now]; else if (now - tick[1] > 1000) stuck = true;
+}
+let PLANE = .08;   // the small plane at its loudest; .16 until 2026-12-27, the PI found it too loud on an iPhone
+export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K, plane: PLANE }), plane: v => (PLANE = v) };
 // interface: short, soft, its own small gain so that it never drowns the campus
 const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); }, page: () => hit(5200, .09, .03, 'highpass', .6) };
 // With the ui bank in, every interface sound is one of eight struck or recorded ones (tools/audio/ui.py): the same kind of action always gets the same sound,
@@ -147,7 +168,7 @@ export const murmurs = () => CW && { near: +CW.near.v.gain.value.toFixed(4), far
 // · people (the crowd near you, or the room's people inside) ear[x, z, yaw, y] room (building id inside) talk (someone is talking to you)
 let birdT = 1, dripT = 1, clankT = 1, stepS = 0;
 export function update(t, dt, s) {
-  if (!A || (!off && A.state !== 'running')) return; if (BANK.ui === undefined) { preload('ui'); preload('birds'); preload('steps'); } crowd(dt, s);
+  if (!A || (!off && A.state !== 'running')) return; if (!off) frozen(); if (BANK.ui === undefined) { preload('ui'); preload('birds'); preload('steps'); } crowd(dt, s);
   const r = s.rain, heavy = clamp((r - .45) / .55), dull = s.inside ? 1 : s.under ? .72 : 0, open = 1 - dull, w = clamp(s.wind / 21, 0, 1.25), g = s.gust * clamp(s.wind / 9, .1, 1.3), paved = s.grass ? .25 : 1;
   shelter.frequency.setTargetAtTime(19000 * (open ** 2.4) + 620, A.currentTime, .25); hush.frequency.setTargetAtTime(s.inside ? 700 : 19000 - 15500 * clamp(s.snow), A.currentTime, .6);
   // rain: air, ground, leaves, canopy
@@ -181,7 +202,7 @@ export function motors(list) {
 // Aircraft: a propeller drone for the small one, a slow rumble for the jet far above
 export function planes(prop, jet) {
   if (!A || (!off && A.state !== 'running')) return; if (!air.g) { const g = node.gain(0), pn = node.pan(0), lp = node.filt('lowpass', 900, .6), am = node.gain(.7), o = A.createOscillator(), o2 = A.createOscillator(), l = A.createOscillator(), lg = node.gain(.25), n = A.createBufferSource(), nl = node.filt('lowpass', 700), ng = node.gain(.5); o.type = o2.type = 'sawtooth'; o.frequency.value = 78; o2.frequency.value = 79.3; l.frequency.value = 26; n.buffer = B.brown; n.loop = true; n.loopEnd = B.brown.end; wire(l, lg, am.gain); o.connect(lp); o2.connect(lp); wire(lp, am, g); wire(n, nl, ng, g); wire(g, pn, hush); const jg = node.gain(0), jp = node.pan(0), jl = node.filt('lowpass', 260); n.connect(jl); wire(jl, jg, jp, hush); for (const x of [o, o2, l]) x.start(); n.start(); air = { g, pn, o, o2, jg, jp, lp }; }
-  const now = A.currentTime, set = (a, v, T = .3) => a.setTargetAtTime(v, now, T); set(air.g.gain, prop ? .16 / (1 + (prop.d / 330) ** 2) : 0); if (prop) { const k = clamp(1 + prop.closing / 343, .75, 1.3); set(air.o.frequency, 78 * k); set(air.o2.frequency, 79.3 * k); set(air.pn.pan, prop.pan); set(air.lp.frequency, 1500 / (1 + prop.d / 500) + 180); }
+  const now = A.currentTime, set = (a, v, T = .3) => a.setTargetAtTime(v, now, T); set(air.g.gain, prop ? PLANE / (1 + (prop.d / 330) ** 2) : 0); if (prop) { const k = clamp(1 + prop.closing / 343, .75, 1.3); set(air.o.frequency, 78 * k); set(air.o2.frequency, 79.3 * k); set(air.pn.pan, prop.pan); set(air.lp.frequency, 1500 / (1 + prop.d / 500) + 180); }
   set(air.jg.gain, jet ? .16 * jet.near : 0, 1.5); if (jet) set(air.jp.pan, jet.pan);
 }
 export const live = () => !!A && A.state === 'running';

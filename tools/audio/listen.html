@@ -54,6 +54,12 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 <tr><td class="k">Pace</td><td><label><input id="st-run" type="checkbox"> running</label> <label><input id="st-wet" type="checkbox"> wet ground (the old splash plays over the new steps too)</label></td></tr>
 </tbody></table>
 
+<h2>Plane 小飞机</h2>
+<p>The small plane flying over, as the site plays it (sound.js planes(), Campus sounds volume 0.8): 250 m up, 55 m/s, passing straight overhead from left to right, 30 s. Old = loudest 0.16; new = 0.08 (half, −6 dB). The jet high overhead is unchanged.</p>
+<table id="plane"><tbody>
+<tr><td class="k">Fly over</td><td><button id="pl-old">Old</button><button id="pl-new">New</button><button id="pl-stop">Stop</button> <span id="pl-read"></span></td></tr>
+</tbody></table>
+
 <h2>Fast sweep 快速滑过</h2>
 <p>Move the mouse quickly across the 30 buttons, or press a sweep: 30 hover sounds in 1.2 s, as the site sends them (spaced to 45 ms, quieter when they come thick and fast).</p>
 <div class="sweep"><button id="sw-old">Sweep, old</button><button id="sw-new">Sweep, new (bank)</button></div>
@@ -171,6 +177,15 @@ for (const [g, zh, what, x] of GROUND) {
   const v = index.steps?.cand?.[g]; if (v) { const sm = document.createElement('small'); sm.textContent = v.cand.map(c => c.file.split('/').slice(-2).join('/')).join(', '); td.append(sm); }
   $('steps').tBodies[0].append(tr);
 }
+
+// plane: the old level is the same code at 0.16
+OLD.sample.plane(.16);
+let flight = null;
+const land = () => { if (!flight) return; clearInterval(flight.id); flight.M.planes(null, null); flight = null; $('pl-read').textContent = ''; };
+const fly = M => { land(); OLD.start(); NEW.start(); const t0 = performance.now(), H = 250, V = 55, X = 825; flight = { M, id: setInterval(() => {
+  const t = (performance.now() - t0) / 1000, x = -X + V * t; if (x > X) return land(); const d = Math.hypot(x, H);
+  M.planes({ d, pan: x / d, closing: -x / d * V }, null); $('pl-read').textContent = `${t.toFixed(0)} s · ${d.toFixed(0)} m away · level ${(M.sample.k().plane / (1 + (d / 330) ** 2)).toFixed(3)}`; }, 50) }; };
+$('pl-old').onclick = () => fly(OLD); $('pl-new').onclick = () => fly(NEW); $('pl-stop').onclick = land;
 
 </script>
 </body>
