@@ -9,7 +9,7 @@ import { mendWays, straighten, busyRoads, newWalks } from './mendways.js';
 import { Tracks } from './tracks.js';
 import { Lighter, quickNoise } from './lighter.js';
 import { Lesson } from './lesson.js';
-import { Outside } from './window.js';
+import { Outside } from './window.js'; import { update as inView } from './inview.js'; import { StillShade } from './stillshade.js'; import { joinStill } from './joined.js';
 import { Life } from './life.js';
 import { dist, pointAlong, formatDist, walkMinutes, cumulative } from '../geo.js';
 import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from './people.js'; import { Mime } from './mymoves.js'; 
@@ -106,7 +106,7 @@ async function boot() {
   join = new JoinIn({ clear: (x, z, yaw) => Math.min(...[.42, -.5, 1.4].map(q => clear(x, W.stand(x, z) + EYE, z, yaw, -.06, 4.6, q))), W, st, zh, toast, sound, me: () => me, doings: () => doings, event: (k, s, n) => game.doing(k, s, n), moving: () => K('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown') || Math.hypot(...st.stick) > .15, ready: () => { closeCard(); st.on = false; if (st.lock) lock(false); if (st.auto) { st.auto = false; syncTrip(); } if (!st.third) view3(true); } });
   W.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.material.map && o.geometry.attributes.position?.count > 300 && o.geometry.attributes.color && !o.material.transparent && !o.parent.position.lengthSq() && !o.rotation.y) W.slabs.add(o, .4, 1.2); });      // porches and low slabs
   tracks = new Tracks(W, traffic, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]]), low);
-  lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
+  lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (!low) { joinStill(W.group, lighter); lighter.gather(); new StillShade(W.group, sky.sun, lighter); } if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
   orbs = new Orbs(photos, { W, R, scene, cam, st, low, touch, t, zh, toast, sound, root: $('pano'), calm: () => CALM.matches, hud: on => body.classList.toggle('inphoto', on), stop: () => { st.v = 0; st.stick = [0, 0]; st.on = false; if (st.lock) lock(false); st.keys.clear(); closeCard(); closeTalk(); wheel(false); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); sound.motors([]); },
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
@@ -118,7 +118,7 @@ async function boot() {
 async function behind() {
   const pause = ms => new Promise(r => setTimeout(r, ms)), L = roster().filter(i => i !== me?.id); await pause(400); while (rooms.now || !mend(4)) await pause(30); for (let k = 0; k < Math.min(L.length, low ? 8 : 16); k++) { await ahead(crowd.ids[(k * 5 + 2 + (k / crowd.ids.length | 0)) % crowd.ids.length]); await pause(30); }
   if (low) return;      // a phone has no memory to spare for eleven buildings: each is built when you come near its door
-  for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); if (rooms.made[d.key || d.id]) continue; rooms.build(d, me?.id, false); await pause(200); }
+  for (const d of rooms.doors.slice()) { while (st.playing && (st.test || st.v > .2 || st.lastTurn < 1.5)) await pause(400); while (!rooms.ahead(d, 3)) await pause(20); await pause(100); }
 }
 function nearNodes(b) {              // a building the 2D map lacks: join it to the closest network points. Without stairs and lawns: also to the closest ones that way can reach
   const L = []; graph.coord.forEach((q, i) => { const [x, z] = W.toXZ(q); if (Math.abs(x - b.c[0]) < 120 && Math.abs(z + b.c[1]) < 120 && !W.at(x, z) && !W.wet(x, z) && graph.adj[i].some(k => isFinite(graph.edges[k].cost))) L.push([W.edge(b, x, z), i, q]); });
@@ -743,7 +743,7 @@ function hearIn(time, dt) { const S = sky.cur; sound.motors([]); sound.update(ti
 // the campus goes on while you look at it from inside
 function alive(time, dt, P, c) {
   W.weather = sky.name; W.placeTrees(P.x, P.z); lighter.update(P, 0); props.update(time, dt, P, W.u.wet.value); nature.update(time, dt, P); life.update(time, dt, P, R.domElement.height); fixtures.update(time); crowd.noself = true; crowd.update(time, dt, P, tick, false, c); crowd.noself = false; traffic.update(dt, P, false);
-  sky.update(time, c.position, c); W.u.hour.value = W.hour; planes.update(dt, c.position, sky); campus.update(time, dt, c.position);
+  sky.update(time, c.position, c); W.u.hour.value = W.hour; planes.update(dt, c.position, sky); campus.update(time, dt, c.position); inView(c, sky.sun, sky.ext, low);
 }
 function frame(ms) {
   const time = ms / 1000, real = last ? time - last : .016, dt = Math.max(0, Math.min(.05, real)); last = time; tick++; st.lastTurn = (st.lastTurn || 0) + dt; st.moved = 0;
@@ -760,7 +760,7 @@ function frame(ms) {
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
   if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : 24; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
-  if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
+  inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
 if (Q.has('see')) import('./showme.js').then(m => m.showme({ st, get W() { return W; }, get doings() { return doings; }, get crowd() { return crowd; }, get sky() { return sky; }, setTime }));

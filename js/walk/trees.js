@@ -2,7 +2,7 @@
 // Twigs: pictures of Poly Haven models (CC0). Models: tools/build_trees.py.
 import * as THREE from 'three';
 import { lakeDist } from './world.js'; import { file, texture } from './load.js';
-import { SEASON_GLSL } from './nature.js';
+import { SEASON_GLSL } from './nature.js'; import { watch, take } from './inview.js';
 
 export async function loadTrees(base) {
   const [m, b, map] = await Promise.all([file(base + 'trees_mesh.json', 'json'), file(base + 'trees_mesh.bin', 'arrayBuffer'), texture(new THREE.TextureLoader(), base + 'sprays.webp')]);
@@ -69,7 +69,7 @@ export class Trees {
     };
     const low = W.q.low, cap = low ? [14, 90] : [80, 320], cnt = [0, 0, 0, 0, 0, 0]; for (const k of this.v) cnt[k]++;
     const mk = (g, m, c, sh) => { const o = new THREE.InstancedMesh(g, m, Math.max(1, c)); o.frustumCulled = false; o.castShadow = sh; o.receiveShadow = !low && sh; o.count = 0; W.group.add(o); return o; };
-    this.sets = kit.kinds.map((K, k) => [0, 1, 2].map(l => { const c = Math.min(cnt[k], cap[l] ?? 1e9), g = K.leaf[l], w = mk(K.wood[l], wood, c, l < 2), f = mk(g, leaf, c, l < 2); f.customDepthMaterial = dm; g.setAttribute('kind', f.kind = new THREE.InstancedBufferAttribute(new Float32Array(f.instanceMatrix.count * 2), 2)); f.setColorAt(0, new THREE.Color()); return { w, f, c }; }));
+    this.sets = kit.kinds.map((K, k) => [0, 1, 2].map(l => { const c = Math.min(cnt[k], cap[l] ?? 1e9), g = K.leaf[l], w = mk(K.wood[l], wood, c, l < 2), f = mk(g, leaf, c, l < 2); f.customDepthMaterial = dm; g.setAttribute('kind', f.kind = new THREE.InstancedBufferAttribute(new Float32Array(f.instanceMatrix.count * 2), 2)); f.setColorAt(0, new THREE.Color()); return { w, f, c, list: watch([w, f], 'kind') }; }));
     this.R = low ? [13, 62, 480] : [42, 150, 1600];
   }
   forkY(i) { return this.kit.kinds[this.v[i]].fork * this.w.trees[5 * i + 3]; }
@@ -94,7 +94,7 @@ export class Trees {
       P.set(t[o], t[o + 1] - .06, t[o + 2]); Q.setFromAxisAngle(UP, q * 6.283); S.set(this.sx[i], t[o + 3], this.sx[i]); M.compose(P, Q, S); s.w.setMatrixAt(j, M); s.f.setMatrixAt(j, M); s.f.kind.setXY(j, k, (q * 7) % 1);
       if (k === 3) C.setRGB(.80 + q * .2, .98 + q * .15, .72); else if (k) C.setRGB(1.02 + q * .2, 1.0 + q * .14, .78); else C.setRGB(.78 + q * .20, .92 + q * .14, .52 + q * .10); s.f.setColorAt(j, C);
     }
-    this.sets.forEach((S3, v) => S3.forEach((s, l) => { s.w.count = s.f.count = N[v][l]; s.w.visible = s.f.visible = N[v][l] > 0; s.w.instanceMatrix.needsUpdate = s.f.instanceMatrix.needsUpdate = s.f.instanceColor.needsUpdate = s.f.kind.needsUpdate = true; }));
+    this.sets.forEach((S3, v) => S3.forEach((s, l) => take(s.list, N[v][l])));
   }
 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);

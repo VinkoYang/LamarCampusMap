@@ -1,0 +1,11 @@
+{
+  "about": "Fixed views for comparing picture and speed between versions; see README.md, Performance baseline. xy = east, north (metres), compass heading. pitch: degrees, below zero looks down; the address cannot carry it, perf.js sets it. walk: points east, north, walked there and back. Keep every point 3 m or more from the 360 photo orbs (data/walk/panos.json): within 0.8 m the page opens the photo and stops drawing the campus.",
+  "views": [
+    { "id": "quad-shade", "name": "Quad, under the oaks", "url": "walk.html?high&debug#xy=30,318,0&time=10.5&weather=clear&season=summer", "walk": [[36, 321], [52, 315], [72, 307]] },
+    { "id": "quad-grass", "name": "Quad, lawn close up", "url": "walk.html?high&debug#xy=34,277,20&time=10.5&weather=clear&season=summer", "pitch": -24, "walk": [[33, 290], [24, 304], [18, 316]] },
+    { "id": "cherry-front", "name": "Cherry Engineering, east front", "url": "walk.html?high&debug#xy=108,92,292&time=10.5&weather=clear&season=summer", "walk": [[112, 103], [112, 118], [109, 132]] },
+    { "id": "library-front", "name": "Gray Library from the northeast", "url": "walk.html?high&debug#xy=-13,238,210&time=15&weather=clear&season=summer", "walk": [[-20, 228], [-24, 218], [-28, 212]] },
+    { "id": "parking-street", "name": "Street and car parks at the campus corner", "url": "walk.html?high&debug#xy=292,175,265&time=15&weather=clear&season=summer", "walk": [[280, 176], [262, 178], [236, 180]] },
+    { "id": "setzer-evening", "name": "Setzer Student Center, front, near sunset", "url": "walk.html?high&debug#xy=0,342,285&time=19.8&weather=clear&season=summer", "walk": [[3, 330], [6, 316], [7, 298]] }
+  ]
+}
