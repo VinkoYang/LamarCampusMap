@@ -57,10 +57,10 @@ const EYE = 1.66, QUAD = [30, -318];
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
 let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 14 * 100)}%`; return v; });
 const get = (u, k) => step(file(u, k));
-async function photo(u, srgb, max) {
+async function photo(u, srgb, max, side = 2048) {
   const b = await file(u, 'blob');
   // three does not flip ImageBitmaps, so flip here
-  const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' });
+  const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: side, resizeHeight: side, resizeQuality: 'high' });
   const x = new THREE.Texture(await createImageBitmap(b, o)); x.flipY = false; if (srgb) x.colorSpace = THREE.SRGBColorSpace;
   x.anisotropy = max; x.needsUpdate = true; return x;
 }
@@ -76,7 +76,7 @@ async function boot() {
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
   const marked = once.start(R, low, frail), [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs, vh, vb, wood] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
-    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]), photos = await fetch('data/walk/panos.json').then(r => r.json()).then(d => d.panos).catch(() => []);
+    step(photo('data/walk/ground.webp', true, an, frail ? 1024 : 2048), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]), photos = await fetch('data/walk/panos.json').then(r => r.json()).then(d => d.panos).catch(() => []);
   content = c.buildings; graph = new WalkGraph(g); streets = sh;
   await marked; warm.use(R); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
   W = new World(data, { low, frail }); W.keep = photos.filter(p => !p.indoor && !p.of).map(p => [p.x, -p.y]); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); once.once(ground); once.once(surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); newWalks(graph, W); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); W.buildTrees(trees, wood); scene.add(W.group);
@@ -97,7 +97,7 @@ async function boot() {
   life = new Life(W, campus.beds); W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
   goTo(startAt); $('load-text').textContent = t('Loading people…');
-  await step(loadPeople('data/walk/people/', W, low)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
+  await step(loadPeople('data/walk/people/', W, low, frail)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
   once.rest(); await breath(20); await closeWays(); await breath(20); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
   outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
