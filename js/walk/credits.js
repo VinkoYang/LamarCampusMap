@@ -2,7 +2,8 @@
 // The text lives in docs/credits/*.md; the list of files to read is docs/credits/files.json,
 // the one place a new file is registered. A file that is missing is left out.
 const DIR = new URL('../../docs/credits/', import.meta.url);
-let box = null, back = null;
+let box = null, back = null, loading = null;
+const X = '<button class="cr-x" aria-label="Close credits">×</button>';
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // inline: `code`, bare links
@@ -45,7 +46,7 @@ async function read() {
 
 function build(F) {
   const about = F.find(f => f.id === 'about'), cats = F.filter(f => f.id !== 'about');
-  return `<button class="cr-x" aria-label="Close credits">×</button>
+  return `${X}
 <header><p class="cr-k">Lamar campus in 3D</p><h2 id="cr-h">Credits and sources</h2>
 <p class="cr-osm">Streets, paths and building outlines © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License.</p></header>
 ${about ? `<section class="cr-about" aria-label="${esc(about.title)}"><p class="cr-lead">${inline(about.lead)}</p><div class="cr-cols">${about.rest.reduce((G, b) => { if (b.t === 'h' || !G.length) G.push([]); G.at(-1).push(b); return G; }, []).map(g => `<div>${html(g)}</div>`).join('')}</div></section>` : ''}
@@ -117,7 +118,8 @@ function css() {
   #credits table, #credits tbody, #credits tr, #credits td { display: block; width: 100%; }
   #credits thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   #credits tr { padding: 10px 0; border-bottom: 1px solid var(--ink, #1B1716); }
-  #credits td { display: grid; grid-template-columns: 104px 1fr; gap: 8px; padding: 3px 0; border: 0; }
+  #credits td { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 3px 0; border: 0; }
+  #credits td > span { min-width: 0; overflow-wrap: anywhere; }
   #credits td::before { content: attr(data-h); font: 700 11px/1.5 var(--body, sans-serif); letter-spacing: .06em; text-transform: uppercase; color: var(--mute, #776C65); }
   #credits td:first-child { font-size: 15px; }
 }`;
@@ -130,7 +132,8 @@ export async function open(from) {
   back = from || null; css(); document.exitPointerLock?.();
   if (!box) {
     box = document.createElement('dialog'); box.id = 'credits'; box.setAttribute('aria-labelledby', 'cr-h');
-    box.innerHTML = '<div class="cr-in"><h2 id="cr-h">Credits and sources</h2><p>Loading…</p></div>';
+    // the close button is there from the start: on a slow line the text may take a while, and a phone has no Esc key
+    box.innerHTML = `<div class="cr-in">${X}<h2 id="cr-h">Credits and sources</h2><p role="status">Loading…</p></div>`;
     document.body.appendChild(box);
     // keys stay in here: the campus behind does not walk or open its menu
     box.addEventListener('keydown', e => e.stopPropagation());
@@ -143,11 +146,15 @@ export async function open(from) {
     box.addEventListener('close', () => { const t = back && back.isConnected && back.offsetParent ? back : document.getElementById('view'); t?.focus({ preventScroll: true }); });
   }
   if (!box.open) box.showModal();
-  if (!box.dataset.ok) {
-    const F = await read();
-    box.firstElementChild.innerHTML = F.length ? build(F) : '<button class="cr-x" aria-label="Close credits">×</button><h2 id="cr-h">Credits and sources</h2><p>The credits could not be loaded. Check the connection and open them again.</p>';
-    if (F.length) box.dataset.ok = 1;
-  }
   box.querySelector('.cr-x')?.focus({ preventScroll: true });
-  box.firstElementChild.scrollTop = 0;
+  if (box.dataset.ok) { box.firstElementChild.scrollTop = 0; return; }
+  // one read at a time; if the page was closed meanwhile, the text is put in and waits for the next open
+  if (!loading) loading = read().then(F => {
+    loading = null;
+    box.firstElementChild.innerHTML = F.length ? build(F) : `${X}<h2 id="cr-h">Credits and sources</h2><p>The credits could not be loaded. Check the connection and open them again.</p>`;
+    if (F.length) box.dataset.ok = 1;
+    box.firstElementChild.scrollTop = 0;
+    if (box.open) box.querySelector('.cr-x')?.focus({ preventScroll: true });
+  });
+  await loading;
 }
