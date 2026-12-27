@@ -4,7 +4,9 @@ concrete  pavement, the road bridges, covered ways     congusbongus "boots" (fro
 grass     lawns                                        congusbongus "grass" (CC-BY 3.0)
 leaves    the dry leaves on a lawn in autumn, laid      TinyWorlds leaves01, leaves02 (CC0, from pdsounds.org)
           over the grass step
-tile      floors inside the buildings                   congusbongus "tile" (CC-BY 3.0)
+tile      floors inside the buildings                   Kenney RPG Audio footstep00-09 (CC0); congusbongus "tile"
+                                                        was used first, the PI found it harsh (2026-12-27), so it is a
+                                                        candidate now (tile-old)
 
 brick (Fantozzi's stone steps, CC0) and wood (congusbongus "wood") are made as candidates for the listen page only:
 the map does not say yet where the ground is brick or boards, so they are not in the bank.
@@ -21,7 +23,8 @@ GROUNDS = {   # where from, which files, page gain, in the bank
     'concrete': (C, [f'footsteps/boots/{i}.ogg' for i in range(6)], 1.0, True),
     'grass': (C, [f'footsteps/grass/{i}.ogg' for i in range(6)], .93, True),
     'leaves': ('tinyworlds_steps', ['leaves01.ogg', 'leaves02.ogg'], 1.5, True),
-    'tile': (C, [f'footsteps/tile/{i}.ogg' for i in range(6)], 1.1, True),
+    'tile': ('kenney_rpg', [f'footstep0{i}.ogg' for i in range(10)], 1.25, True),
+    'tile-old': (C, [f'footsteps/tile/{i}.ogg' for i in range(6)], 1.1, False),
     'brick': ('fantozzi_steps', [f'Fantozzi-footsteps/flac/Fantozzi-Stone{s}{i}.flac' for s in 'LR' for i in (1, 2, 3)], .9, False),
     'wood': (C, [f'footsteps/wood/{i}.ogg' for i in range(6)], .9, False),
 }

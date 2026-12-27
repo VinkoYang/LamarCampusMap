@@ -32,7 +32,7 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 <table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
 
 <h2>Crowd 人群嘈杂声</h2>
-<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = nothing: the site had no murmur. A calm day's faint wind plays under it, as on the site.</p>
+<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = nothing: the site had no murmur. A calm day's faint wind plays under it, as on the site; Stop silences it too.</p>
 <table id="crowd"><tbody>
 <tr><td class="k">Play</td><td><button id="cr-on">Start</button><button id="cr-off">Stop</button> <span id="cr-read"></span></td></tr>
 <tr><td class="k">People nearby 附近人数</td><td><input id="cr-n" type="range" min="0" max="80" step="1" value="25"> <b id="cr-n-v"></b><small>Spread 3–63 m from you, most within 30 m; seven in ten stand in pairs and talk (count 1), the rest walk alone (count ¼).</small></td></tr>
@@ -137,8 +137,11 @@ function frame(ms) {
   if (talkT > 0) { talkT -= dt; NEW.heard(Math.max(0, 1 - 3 / 10.5) ** 1.3, .3); }
   const m = NEW.murmurs(); $('cr-read').textContent = m ? `near ${m.near} · far ${m.far} · pan ${m.pan} · step back ×${m.duck} · echo ${m.echo} · count ${m.heads}` : `crowd bank: ${NEW.banks().crowd || 'not asked yet'}`;
 }
-$('cr-on').onclick = () => { if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
-$('cr-off').onclick = () => { crowdOn = false; NEW.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] }); };
+// Stop also silences the calm-day wind under the murmur (the weather bus); the site's saved volume is put back untouched
+let wxV = null;
+function wxMute(m) { const keep = localStorage.getItem('walk-vol-wx'); if (m) { if (wxV === null) wxV = NEW.volume(undefined, 'wx'); NEW.volume(0, 'wx'); } else if (wxV !== null) { NEW.volume(wxV, 'wx'); wxV = null; } keep === null ? localStorage.removeItem('walk-vol-wx') : localStorage.setItem('walk-vol-wx', keep); }
+$('cr-on').onclick = () => { wxMute(false); if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
+$('cr-off').onclick = () => { crowdOn = false; NEW.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] });  wxMute(true); };
 $('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = NEW.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = NEW.clip(u); } if (b) { NEW.speak(b); talkT = b.duration + .2; } };
 $('cr-near').onclick = () => cand('crowd', 'near'); $('cr-far').onclick = () => cand('crowd', 'far');
 
@@ -159,7 +162,7 @@ for (const [b, v] of Object.entries(index.birds?.cand || {})) {
   }
   $('birds').tBodies[0].append(tr);
 }
-const GROUND = [['concrete', '水泥', 'pavement, bridges, covered ways', {}], ['grass', '草地', 'lawns', { grass: true }], ['leaves', '落叶', 'a lawn with dry leaves (autumn)', { grass: true, litter: .8 }], ['tile', '室内地砖', 'inside the buildings', { room: 'x', under: true, inside: true }], ['brick', '砖', 'candidate only', null], ['wood', '木板', 'candidate only', null]];
+const GROUND = [['concrete', '水泥', 'pavement, bridges, covered ways', {}], ['grass', '草地', 'lawns', { grass: true }], ['leaves', '落叶', 'a lawn with dry leaves (autumn)', { grass: true, litter: .8 }], ['tile', '室内地砖', 'inside the buildings', { room: 'x', under: true, inside: true }], ['tile-old', '旧地砖', 'candidate: the first indoor steps (congusbongus tile)', null], ['brick', '砖', 'candidate only', null], ['wood', '木板', 'candidate only', null]];
 const walk = async (M, x, synth) => { const run = $('st-run').checked, s = { ...calm, ...x, speed: run ? 3 : 1.4, wet: $('st-wet').checked ? .8 : 0 }; if (!synth) await ready('steps'); for (let i = 0; i < 8; i++) setTimeout(() => M.sample ? M.sample.step(s, synth) : 0, 30 + i * (run ? 360 : 550)); };
 for (const [g, zh, what, x] of GROUND) {
   const tr = document.createElement('tr'); tr.innerHTML = `<td><span class="k">${g}</span> <span class="zh">${zh}</span><small>${what}</small></td><td></td>`; const td = tr.children[1];

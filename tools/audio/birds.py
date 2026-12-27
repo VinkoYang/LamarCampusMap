@@ -25,13 +25,13 @@ DIR = RAW / 'birds'
 # band where it sings (Hz), phrase length limits (s), how many phrases go into the bank, page gain;
 # find: a narrower band to find the phrases in, gap: the longest pause inside one phrase (s), thr: dB over the quiet
 BIRDS = {
-    'cardinal':    dict(band=(1500, 9000), dur=(.8, 3.5), n=4, gain=1.0),
+    'cardinal':    dict(band=(1500, 9000), dur=(.8, 3.5), n=4, gain=1.0, use=(2, 3, 4, 5)),
     'mockingbird': dict(band=(1200, 9500), dur=(.8, 3.5), n=3, gain=1.0),
-    'grackle':     dict(band=(700, 9000), dur=(.4, 3.0), n=3, gain=1.0),
+    'grackle':     dict(band=(700, 9000), dur=(.4, 3.0), n=3, gain=1.0, use=(1, 4)),
     'bluejay':     dict(band=(800, 7000), dur=(.3, 2.5), n=2, gain=.9),
-    'redwing':     dict(band=(1000, 8000), dur=(.5, 2.5), n=2, gain=.9),
+    'redwing':     dict(band=(1000, 8000), dur=(.5, 2.5), n=2, gain=.9, use=(1, 3)),
     'wren':        dict(band=(1800, 9000), dur=(.6, 3.0), n=3, gain=1.0),
-    'woodpecker':  dict(band=(600, 6000), dur=(.2, 2.0), n=2, gain=.8),
+    'woodpecker':  dict(band=(600, 6000), dur=(.2, 2.0), n=2, gain=.8, use=(1, 4)),
     'wwdove':      dict(band=(330, 1500), find=(450, 700), gap=1.0, thr=7, dur=(.8, 5.0), n=2, gain=1.0),   # doves coo low and
     'mdove':       dict(band=(330, 1500), find=(450, 700), gap=1.0, thr=7, dur=(.8, 5.0), n=1, gain=1.0),   # slowly: found in a narrow band
     'sparrow':     dict(band=(2000, 8500), dur=(.2, 2.0), n=2, gain=.8),
@@ -146,6 +146,7 @@ def build():
             first.setdefault(r['file'], r)
         rest = [r for r in found if first[r['file']] is not r]
         pick = (list(first.values()) + rest)[:cfg['n'] + 2]   # two spare candidates for the listen page
+        use = cfg.get('use', range(1, cfg['n'] + 1))           # candidate numbers that go in the bank; chosen by ear on 2026-12-26
         rows = []
         cache = {}
         for i, r in enumerate(pick):
@@ -158,12 +159,12 @@ def build():
             st = stats(y)
             rows.append(dict(clip=k, file=r['file'], at=round(r['s'], 2), len=round(r['e'] - r['s'], 2), snr_db=round(r['snr'], 1),
                              iso_db=round(r['iso'], 1), peak_db=st['peak_db'], centroid_hz=st['centroid_hz'], by=r['src']['by'],
-                             licence=r['src']['licence'], where=r['src']['where'], url=r['src']['obs'], gain=cfg['gain'], bank=i < cfg['n']))
-            if i < cfg['n']:
+                             licence=r['src']['licence'], where=r['src']['where'], url=r['src']['obs'], gain=cfg['gain'], bank=i + 1 in use))
+            if i + 1 in use:
                 clips[k] = y
                 gains[k] = cfg['gain']
         report[bird] = {'phrases_found': len(found), 'cand': rows}
     return clips, report, gains
 
 
-PICK = None
+PICK = {b: list(c.get('use', range(1, c['n'] + 1))) for b, c in BIRDS.items()}   # bank candidate numbers per bird
