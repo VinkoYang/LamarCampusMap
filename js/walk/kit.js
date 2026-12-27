@@ -13,7 +13,8 @@ export class Kit {
   ball(x, y, z, r, color, glow, sy = 1, sz = 1) { return this.add(new THREE.SphereGeometry(r, 10, 7), new THREE.Matrix4().makeScale(1, sy, sz).setPosition(x, y, z), color, glow); }
   tube(a, b, r, color, seg = 6) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length(); return this.add(new THREE.CylinderGeometry(r, r, l, seg), new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(1, 1, 1)), color); }
   ring(x, y, z, R, r, color) { return this.add(new THREE.TorusGeometry(R, r, 6, 26), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x, y, z), color); }
-  geometry() { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['glow', this.g, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(this.i); return g; }
+  // once only: the numbers go as soon as the shape stands, as the campus keeps many a kit and they took 110 MB
+  geometry() { if (!this.p) throw new Error('This kit has given its shape already: clone that'); const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['glow', this.g, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(this.i); this.p = this.n = this.c = this.g = this.i = null; return g; }
 }
 export function kitMaterial(world, x = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, ...x }); m.userData.kit = JSON.stringify(x);

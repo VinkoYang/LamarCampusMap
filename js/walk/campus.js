@@ -190,7 +190,7 @@ export class Campus {
     can.cyl(0, .02, 0, .23, .23, .8, '#0f1011', 0, 14); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, c = Math.cos(a), s = Math.sin(a); can.tube([c * .27, .06, s * .27], [c * .30, .86, s * .30], .016, '#1b1c1e', 4); } can.ring(0, .06, 0, .27, .02, '#1b1c1e'); const hoop = new Kit(); can.add(new THREE.TorusGeometry(.3, .02, 6, 22), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .85, 0), '#1b1c1e').add(new THREE.TorusGeometry(.27, .02, 6, 22), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .08, 0), '#1b1c1e').cyl(0, .88, 0, .30, .2, .07, '#1b1c1e', 0, 16);
     const A = []; for (const [x, y, a] of [[33.8, 337, 2.2], [12, 319.5, -.6], [62, 304, .5], [-4, 352, 2.4], [40, 296, 0], [72, 332, -.9], [-60, 300, .2], [-150, 330, 0], [-190, 330, 0], [-60, 470, 0], [10, 470, 0], [100, 350, 0], [-20, 120, 0], [-160, 190, 0], [-120, 230, 0]]) for (let k = 0; k < 20; k++) { const e = k * .8, q = k * 2.4, X = x + Math.cos(q) * e, Y = y + Math.sin(q) * e; if (free(X, Y) && W.lawnAt(X, -Y, .7) && !W.onWalk(X, -Y, .5)) { A.push({ x: X, y: Y, a: a }); W.solid.line(X - Math.cos(a) * .4, -Y + Math.sin(a) * .4, X + Math.cos(a) * .4, -Y - Math.sin(a) * .4, .34).h = 1.2; break; } }
     this.can = can.geometry(); this.duo = pair.geometry();
-    this.inst(pair.geometry(), A); this.binsAt = A;
+    this.inst(this.duo.clone(), A); this.binsAt = A;
   }
   // black cans stand beside a bench, at its end, never by themselves
   cans(benches) {

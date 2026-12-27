@@ -90,6 +90,7 @@ export function buildBuildings(world) {
   const walls = new THREE.Mesh(geo(W, [['position', W.p, 3], ['normal', W.n, 3], ['color', W.c, 3], ['trim', W.t, 3], ['wl', W.w, 3], ['sd', W.s, 3], ['st', W.k, 4]]), wallMaterial(world));
   const rm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }); world.snowy(rm);
   const roofs = new THREE.Mesh(geo(R, [['position', R.p, 3], ['normal', R.n, 3], ['color', R.c, 3]]), rm);
+  for (const o of [W, R]) for (const k in o) o[k] = null;      // 30 MB of plain numbers; the shapes have their own copy
   for (const m of [walls, roofs]) { m.castShadow = m.receiveShadow = true; world.group.add(m); }
   for (const s of signs) world.group.add(signMesh(...s));
 }
