@@ -220,7 +220,7 @@ function standNear(p) {              // a clear spot outside the door side, look
 // drawn in whichever space they stand in, and the picture changes space when the camera itself passes the wall.
 const flat4 = new THREE.Vector3(), smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 // A phone that opens a room before everything for it has been handed over stands still for seconds: it waits at the door instead, eight seconds at most
-let knock = null; const opened = d => rooms.made[d.key || d.id]?.done;
+let knock = null; const opened = d => rooms.made[d.key || d.id]?.through;
 function waiting() { const k = knock; if (!k) return; if (st.pass || rooms.now || st.fly || st.mode !== 'foot' || Math.hypot(st.p.x - k.x, st.p.z - k.z) > 2.5) { knock = null; return; } if (opened(k.d) || performance.now() > k.end) { pass(k.d, true); knock = null; } }
 function pass(d, into) {
   if (st.pass) return; if (into && low && !opened(d) && !(knock?.d === d && performance.now() > knock.end)) { if (knock?.d !== d) { knock = { d, x: st.p.x, z: st.p.z, end: performance.now() + 8000 }; toast(t('Opening the door…')); } return; } const o = into ? rooms.build(d, me.id) : rooms.now, e = d.way, h = d.hit; if (!o.m || !e || !h || CALM.matches || st.mode !== 'foot' || st.fly) { if (into) return goIn(d); rooms.back = before(d); return goOut(); }
@@ -780,7 +780,7 @@ function frame(ms) {
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
-  if (inside) { inside.me = me.id; inside.guest = me; inside.lean = low && !!thrift && !inside.via; inside.reach = !low || inside.via ? 75 : thrift || frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
+  if (inside) { inside.me = me.id; inside.guest = me; inside.ask = knock?.d; inside.lean = low && !!thrift && !inside.via; inside.reach = !low || inside.via ? 75 : thrift || frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
   inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }

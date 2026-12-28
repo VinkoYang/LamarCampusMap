@@ -75,6 +75,7 @@ export class Inside {
   // Draws the closest room, if one is near and in view. lean: a phone that falls behind gets the doorway only, in a smaller picture, every third time
   draw(time, dt, cam, night, dull, low) {
     let best = null, D = this.from ?? FAR; for (const d of this.doors) { const l = Math.hypot(d.x - cam.position.x, d.hole.position.y - cam.position.y, d.z - cam.position.z); if (l < D) { D = l; best = d; } } if (this.via) { best = this.via; D = 1; }      // somebody walks through this one now
+    else if (low && this.ask) { best = this.ask; D = 1; }      // somebody waits at this one: its room comes first, however close the last building is
     // a phone keeps one building, and changes over only when another is clearly closer: between two of them it would build for ever
     else if (low) { const k = d => d.key || d.id, had = Object.keys(this.rooms.made)[0] || Object.keys(this.rooms.half)[0]; if (had && (!best || k(best) !== had)) { let e = null, E = D + (best ? 8 : 15); for (const d of this.doors) if (k(d) === had) { const l = Math.hypot(d.x - cam.position.x, d.hole.position.y - cam.position.y, d.z - cam.position.z); if (l < E) { E = l; e = d; } } if (e) { best = e; D = E; } } }
     // The doorways show the room together with the glass beside them. A phone that falls behind keeps only the closest doorway, from twelve metres on; the

@@ -65,11 +65,11 @@ async function draw(L, need, scene, cam, to, used, left) {
   }
   for (const s of suns) s.shadow.needsUpdate = true;
 }
-// a room: once for the picture behind the glass, once for being inside
+// a room: once for the picture behind the glass (then it is ready), once for being inside (then it is through)
 export function room(o, rt, guest) {
   return o.warm ||= (async () => {
     const cam = new THREE.PerspectiveCamera(), left = () => !!o.left, used = new Set(); await most(o.casting || line, 5000); await feed(maps(o.scene)); const L = meshes(o.scene);
     await draw(L, await build(L, o.scene, cam, rt, left), o.scene, cam, rt, used, left); o.ready = true;
-    const G = guest ? meshes(guest.root || guest) : [], need = await build([...L, ...G], o.scene, cam, deep, left); await draw(L, need, o.scene, cam, deep, used, left); o.done = true;
-  })().catch(() => { o.ready = o.done = true; });
+    const G = guest ? meshes(guest.root || guest) : [], need = await build([...L, ...G], o.scene, cam, deep, left); await draw(L, need, o.scene, cam, deep, used, left); o.through = true;
+  })().catch(() => { o.ready = o.through = true; });
 }
