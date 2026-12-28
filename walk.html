@@ -99,8 +99,8 @@
     <div class="more" id="more"><div class="in">
       <button class="shut" aria-label="Close"></button>
       <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
-      <div class="src">Streets and paths: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.<details><summary>Where the rest comes from</summary><p>Ground, building heights and trees: USGS lidar. Ground colour and parked cars: USDA aerial photo, October 2024. Walls are modelled by eye from photographs. People, traffic, buses, animals, weather, benches, lamps, road signs and flagpoles are simulated. Avatars: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT licence. Exercise and yoga: motion data from <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">mocap.cs.cmu.edu</a>, created with funding from NSF EIA-0196217.</p></details></div>
     </div></div>
+    <p class="src">Streets and paths © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. <button type="button" id="b-credits" class="cr-open">Credits and sources</button></p>
   </div>
   <div class="pick-who"><div class="who-top"><span id="who-h" data-t>Choose who you walk as</span><div class="kinds" role="group" aria-label="Show"></div></div><button data-by="-1" tabindex="-1" aria-label="Scroll back">‹</button><div class="row" role="radiogroup" aria-labelledby="who-h"></div><button data-by="1" tabindex="-1" aria-label="Scroll on">›</button></div>
   <div id="from-list" hidden></div>
@@ -113,6 +113,8 @@
     window.can3d = !!gl && !!HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'); if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
     var text = document.getElementById('load-text'), again = document.getElementById('again'), store = function (v) { try { if (v) sessionStorage.setItem('walk-again', v); return +sessionStorage.getItem('walk-again') || 0; } catch (e) { return Date.now(); } };
     again.firstChild.onclick = function () { location.reload(); };
+    // credits: the page and its text load only when this is pressed
+    document.getElementById('b-credits').onclick = function () { var b = this; import('./js/walk/credits.js').then(function (m) { m.open(b); }); };
     window.lost = function () { clearInterval(watch); text.innerHTML = 'The campus did not load. Check the connection and try again, or <a href="index.html" style="color:var(--red)">open the 2D map</a>.'; again.hidden = false; };
     // thirty seconds without anything new: offer to start over, while the loading goes on
     var last = '', still = 0, watch = setInterval(function () {

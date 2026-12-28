@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- the site never loads this page; serve the repository root and open tools/audio/listen.html -->
+<base href="../../">
+<title>Listen: campus sounds</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 24px auto; max-width: 980px; padding: 0 16px; color: #222; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  th { font-weight: 600; font-size: 13px; color: #666; }
+  button { font: inherit; font-size: 13px; padding: 4px 10px; margin: 2px 4px 2px 0; border: 1px solid #bbb; border-radius: 6px; background: #fafafa; cursor: pointer; }
+  button:hover { background: #eef; } button.pick { border-color: #a33; box-shadow: inset 0 0 0 1px #a33; }
+  small { color: #777; display: block; font-size: 12px; } .k { font-weight: 600; } .zh { color: #777; }
+  #status { margin: 8px 0; color: #555; } .sweep { margin: 10px 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 4px; max-width: 520px; } .grid button { width: 44px; height: 30px; }
+</style>
+</head>
+<body>
+<h1>Campus sounds: old and new</h1>
+<script>
+// Opened straight from disk: modules and fetch are blocked, so nothing plays. Point to the local server instead.
+if (location.protocol === 'file:') document.write('<p style="background:#fee;padding:.6em;border:1px solid #c00">This page must be served over HTTP. Run <code>python -m http.server 8765 --bind 127.0.0.1</code> in the repo root, then open <a href="http://127.0.0.1:8765/tools/audio/listen.html">http://127.0.0.1:8765/tools/audio/listen.html</a>.</p>');
+</script>
+<p>Old = what the site plays now (synthesized). New = the candidates; the outlined one is what the bank holds now. Every new sound plays through the same master volume (0.6) and limiter as the site, a little higher or lower each time as on the site.</p>
+<p id="status">Click anything to start the audio.</p>
+<p><small>On an iPhone on the campus network: run <code>python -m http.server 8766 --bind 0.0.0.0</code> in the repo root on the office computer and open http://&lt;its address&gt;:8766/tools/audio/listen.html; set the boost to 0 to hear the site's own level. 8765 is the local-only server.</small></p>
+<p>Listening boost <input id="boost" type="range" min="0" max="30" step="1" value="20"> <b id="boost-v"></b> <small>(applies to old and new alike; the site itself plays at 0 dB)</small> <button id="tone">Test tone</button></p>
+
+<h2>Interface 界面音效</h2>
+<table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
+
+<h2>Crowd 人群嘈杂声</h2>
+<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = the levels of real-sounds-4 (what the iPhone test on 12-27 played: always there, 25 people about −32 dBFS). New = 0.27 of that (−11 dB), and nothing until five people are within 60 m, full from twenty; inside, the square no longer comes through the walls. A calm day's faint wind plays under it, as on the site, and is the same in both; Stop silences it too.</p>
+<table id="crowd"><tbody>
+<tr><td class="k">Play</td><td><button id="cr-old">Start old</button><button id="cr-on" class="pick">Start new</button><button id="cr-off">Stop</button> <span id="cr-read"></span></td></tr>
+<tr><td class="k">People nearby 附近人数</td><td><input id="cr-n" type="range" min="0" max="80" step="1" value="25"> <b id="cr-n-v"></b><small>Spread 3–63 m from you, most within 30 m; seven in ten stand in pairs and talk (count 1), the rest walk alone (count ¼).</small></td></tr>
+<tr><td class="k">Where they are</td><td><select id="cr-dir"><option value="around">all around</option><option value="left">on your left</option><option value="right">on your right</option><option value="far">all far away (40–90 m)</option></select></td></tr>
+<tr><td class="k">Where you are</td><td><select id="cr-room"><option value="">outside</option><option value="bus">on the bus</option><option value="setzer">inside Setzer (louder, echo)</option><option value="mary-john-gray-library">inside the library (almost silent)</option><option value="dade-phelan-building">inside another building</option></select><small>Inside, the people are the room's own and the square outside comes through the walls as it sounded when you left it.</small></td></tr>
+<tr><td class="k">Step back 压低</td><td><label><input id="cr-talk" type="checkbox"> someone is talking to you</label> <button id="cr-say">Overheard talk nearby</button><small>The overheard line plays a recorded voice at the strength hear.js gives a talker 3 m away.</small></td></tr>
+<tr><td class="k">Loop seam 接缝</td><td><button id="cr-near">near loop, raw, twice</button><button id="cr-far">far loop, raw, twice</button><small>40 s each: the loop played two times in a row, before the page sets any level, so the join at 20 s can be heard.</small></td></tr>
+</tbody></table>
+
+<h2>Birds 鸟叫</h2>
+<p>Recordings of the birds that live around Lamar (iNaturalist CC0 recordings from Texas, and four public-domain ones), one phrase at a time, played the way the site plays a bird at middle distance (sound.js, Campus sounds volume 0.8). Outlined = in the bank; the rest are spare candidates, played at the same level. Old = the synthesized birds the site has now.</p>
+<table id="birds"><tbody>
+<tr><td class="k">As the site picks 随机</td><td><button id="bi-old">Old, synthesized</button><button id="bi-tree">New, under trees</button><button id="bi-open">New, open lawn</button><button id="bi-morn">New, early morning</button><button id="bi-night">New, night</button><button id="bi-far">New, far away</button><small>The site chooses the bird by leaf cover around you, time of day and night; a far bird is quieter and duller.</small></td></tr>
+</tbody></table>
+
+<h2>Footsteps 脚步</h2>
+<p>Eight steps, 0.55 s apart (walking) or 0.36 s (running), each played the way the site plays your own steps. Brick and wood are candidates only: the map does not yet say where the ground is brick or boards.</p>
+<table id="steps"><tbody>
+<tr><td class="k">Pace</td><td><label><input id="st-run" type="checkbox"> running</label> <label><input id="st-wet" type="checkbox"> wet ground (the old splash plays over the new steps too)</label></td></tr>
+</tbody></table>
+
+<h2>Plane 小飞机</h2>
+<p>The planes flying over, as the site plays them (sound.js planes(), Campus sounds volume 0.8). Old = real-sounds-4, what the iPhone test on 12-27 played: the small plane at 0.08 / (1 + (d/330)²), heard from 2.3 km off; the jet 0.16 times its nearness, about 100 s. New = both fall off much faster and fade to nothing (small plane silent from 600 m, the jet from 3.5 km along its sky): overhead under −40 dBFS, over a calm day's wind for at most 12 s. Each flight runs 1.4 km before and after (51 s for the small plane, 51 s for the jet); under it the calm-day wind plays as on the site.</p>
+<table id="plane"><tbody>
+<tr><td class="k">Small plane 小飞机</td><td><select id="pl-h"><option value="250">250 m up, 55 m/s</option><option value="196">196 m up, 48 m/s (the lowest and slowest it flies)</option><option value="380">380 m up, 62 m/s</option></select> <button id="pl-old">Old</button><button id="pl-new" class="pick">New</button><button id="pl-stop">Stop</button></td></tr>
+<tr><td class="k">Jet 喷气机</td><td><button id="jt-old">Old</button><button id="jt-new" class="pick">New</button><small>straight over you, the loudest pass it makes</small></td></tr>
+<tr><td class="k">Now</td><td><span id="pl-read"></span></td></tr>
+</tbody></table>
+
+<h2>Fast sweep 快速滑过</h2>
+<p>Move the mouse quickly across the 30 buttons, or press a sweep: 30 hover sounds in 1.2 s, as the site sends them (spaced to 45 ms, quieter when they come thick and fast).</p>
+<div class="sweep"><button id="sw-old">Sweep, old</button><button id="sw-new">Sweep, new (bank)</button></div>
+<div class="grid" id="grid"></div>
+
+<script type="module">
+import * as OLD from './js/walk/sound.js?old';
+import * as NEW from './js/walk/sound.js?new';
+
+// Listening boost: every connection to a destination goes through one gain plus a safety clipper per context,
+// so old and new are raised by the same amount. Site sounds are mixed very quiet and are hard to hear on laptop speakers.
+// The safety stage is a waveshaper, linear below 0.7 and soft-clipped above; a compressor would add make-up gain and change relative levels.
+const CLIP = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1, m = Math.abs(x); return Math.sign(x) * (m < .7 ? m : .7 + .3 * Math.tanh((m - .7) / .3)); });
+const boosts = [], dB = () => +document.getElementById('boost').value, conn = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (d, ...r) {
+  if (!(d instanceof AudioDestinationNode)) return conn.call(this, d, ...r);
+  const c = d.context; if (!c.__boost) { const g = c.createGain(), l = c.createWaveShaper(); g.gain.value = 10 ** (dB() / 20); l.curve = CLIP; conn.call(g, l); conn.call(l, d); c.__boost = g; boosts.push(g); }
+  return conn.call(this, c.__boost, ...r);
+};
+const showBoost = () => { document.getElementById('boost-v').textContent = `+${dB()} dB`; boosts.forEach(g => g.gain.value = 10 ** (dB() / 20)); };
+document.getElementById('boost').oninput = showBoost; showBoost();
+// Test tone: 1 kHz, 0.4 s, -20 dBFS, not boosted. If this is silent, the problem is the speaker or the browser, not the sounds.
+document.getElementById('tone').onclick = () => { const t = new (window.AudioContext || window.webkitAudioContext)(), o = t.createOscillator(), g = t.createGain(); o.frequency.value = 1000; g.gain.value = .1; o.connect(g); conn.call(g, t.destination); o.start(); o.stop(t.currentTime + .4); o.onended = () => t.close(); };
+
+const $ = id => document.getElementById(id), index = await fetch('tools/audio/cand/index.json', { cache: 'no-cache' }).then(r => r.json());
+const KINDS = [
+  ['pass', '滑过', 'hover, slider, typing, map drag', [['hover', () => OLD.ui('hover')], ['slider', () => OLD.ui('tick', .5)], ['key', () => OLD.ui('key')], ['drag', () => OLD.ui('drag')]]],
+  ['pick', '选中', 'press a button', [['tap', () => OLD.ui('tap')]]],
+  ['open', '打开', 'open a panel, switch on', [['open', () => OLD.ui('open')]]],
+  ['close', '关闭', 'close a panel, switch off', [['close', () => OLD.ui('close')]]],
+  ['page', '翻页', 'campus book, menu pages, next tour stop', [['was open', () => OLD.ui('open')], ['was tap', () => OLD.ui('tap')]]],
+  ['arrive', '到达', 'tour stop, next step of a job', [['step', () => OLD.play.step()]]],
+  ['shutter', '快门', 'photo', [['shutter', () => OLD.play.shutter()]]],
+  ['begin', '开始', 'start walking, start a job', [['go', () => OLD.ui('go')], ['job', () => OLD.play.job()]]],
+];
+
+// candidates play in their own context, through the site's master gain and limiter
+let C, master; const bufs = {};
+function ctx() {
+  if (C) return C; C = new (window.AudioContext || window.webkitAudioContext)(); const lim = C.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; lim.attack.value = .004; lim.release.value = .25;
+  master = C.createGain(); master.gain.value = .6; master.connect(lim); lim.connect(C.destination); return C;
+}
+async function cand(group, id) {
+  ctx(); if (C.state !== 'running') await C.resume();
+  const b = bufs[id] ||= await fetch(`tools/audio/cand/${group}/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no)));
+  const s = C.createBufferSource(), g = C.createGain(); s.buffer = b; s.playbackRate.value = group === 'crowd' ? 1 : 1 + (Math.random() * 2 - 1) * (id.startsWith('arrive') ? .01 : .03); g.gain.value = index[group].cand[id].gain ?? 1; s.connect(g); g.connect(master); s.start();
+}
+function wake() { OLD.start(); NEW.start(); NEW.preload('ui'); ctx(); C.resume(); }
+document.addEventListener('pointerdown', wake, { capture: true });
+setInterval(() => { $('status').textContent = `Audio: ${OLD.live() ? 'on' : 'click to start'} · new bank: ${JSON.stringify(NEW.banks())}`; }, 500);
+
+const U = index.ui;
+for (const [k, zh, what, old] of KINDS) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><span class="k">${k}</span> <span class="zh">${zh}</span><small>${what}</small></td><td></td><td></td>`;
+  for (const [label, f] of old) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => setTimeout(f, 30); tr.children[1].append(b); }
+  for (let i = 0; i < 3; i++) {
+    const c = U.cand[`${k}-${i}`]; if (!c) continue; const b = document.createElement('button'); b.textContent = `${i + 1}. ${c.name}`; if (U.pick[k] === i) b.className = 'pick';
+    b.title = `${c.ms} ms, peak ${c.peak_db} dBFS, loudest 50 ms ${c.rms50_db} dBFS RMS, centroid ${c.centroid_hz} Hz`; b.onclick = () => cand('ui', `${k}-${i}`);
+    const w = document.createElement('div'); w.append(b); const s = document.createElement('small'); s.textContent = b.title; w.append(s); tr.children[2].append(w);
+  }
+  $('ui').tBodies[0].append(tr);
+}
+for (let i = 0; i < 30; i++) { const b = document.createElement('button'); b.textContent = i + 1; b.onpointerover = e => { if (e.pointerType === 'mouse') NEW.ui('hover'); }; $('grid').append(b); }
+const sweep = M => { for (let i = 0; i < 30; i++) setTimeout(() => M.ui('hover'), 30 + i * 40); };
+$('sw-old').onclick = () => sweep(OLD); $('sw-new').onclick = () => sweep(NEW);
+
+// crowd: NEW.update() every frame with a still, dry, calm noon and a made-up crowd
+let crowdOn = false, folk = [], talkT = 0, lastT = 0, CM = NEW;   // CM: the copy of sound.js playing the murmur, OLD (real-sounds-4 levels) or NEW
+function place() {
+  const n = +$('cr-n').value, dir = $('cr-dir').value; $('cr-n-v').textContent = n; folk = [];
+  for (let i = 0; i < n; i++) {
+    const r = dir === 'far' ? 40 + 50 * Math.random() : 3 + 60 * Math.random() ** 1.5, a = dir === 'left' ? -Math.PI / 2 + (Math.random() - .5) * 1.6 : dir === 'right' ? Math.PI / 2 + (Math.random() - .5) * 1.6 : Math.random() * 6.283;
+    const pos = { x: Math.sin(a) * r, z: -Math.cos(a) * r, y: 0 }, pair = Math.random() < .7; folk.push(pair ? { p: { pos }, unit: { M: [0, 1] }, g: 1 } : { p: { pos }, unit: { M: [0] } });
+  }
+}
+['cr-n', 'cr-dir'].forEach(k => $(k).oninput = place); place();
+function frame(ms) {
+  if (!crowdOn) return; requestAnimationFrame(frame); const t = ms / 1000, dt = Math.min(.1, t - (lastT || t)); lastT = t; const where = $('cr-room').value, room = where && where !== 'bus' ? where : undefined;
+  CM.update(t, dt, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: !!room, inside: !!where, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: folk, ear: [0, 0, 0, room ? 0 : undefined], room, talk: $('cr-talk').checked });
+  if (talkT > 0) { talkT -= dt; CM.heard(Math.max(0, 1 - 3 / 10.5) ** 1.3, .3); }
+  const m = CM.murmurs(); $('cr-read').textContent = m ? `${CM === OLD ? 'old' : 'new'} · near ${m.near} · far ${m.far} · pan ${m.pan} · step back ×${m.duck} · echo ${m.echo} · count ${m.heads}` : `crowd bank: ${CM.banks().crowd || 'not asked yet'}`;
+}
+// Stop also silences the calm-day wind under the murmur (the weather bus); the site's saved volume is put back untouched
+let wxV = null;
+function wxMute(m, M = CM) { const keep = localStorage.getItem('walk-vol-wx'); if (m) { if (wxV === null) wxV = M.volume(undefined, 'wx'); M.volume(0, 'wx'); } else if (wxV !== null) { M.volume(wxV, 'wx'); wxV = null; } keep === null ? localStorage.removeItem('walk-vol-wx') : localStorage.setItem('walk-vol-wx', keep); }
+const hushCrowd = M => { M.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] }); };
+const startCrowd = M => { if (crowdOn && CM === M) return; if (crowdOn) { hushCrowd(CM); wxMute(true, CM); } M.start(); CM = M; wxMute(false, M); if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
+$('cr-on').onclick = () => startCrowd(NEW); $('cr-old').onclick = () => startCrowd(OLD);
+$('cr-off').onclick = () => { crowdOn = false; hushCrowd(CM); wxMute(true, CM); };
+$('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = CM.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = CM.clip(u); } if (b) { CM.speak(b); talkT = b.duration + .2; } };
+$('cr-near').onclick = () => cand('crowd', 'near'); $('cr-far').onclick = () => cand('crowd', 'far');
+
+// birds and steps: through NEW.sample, the same functions the site calls
+const BIRDNAME = { cardinal: ['Northern Cardinal', '北美红雀'], mockingbird: ['Northern Mockingbird', '小嘲鸫'], grackle: ['Great-tailed Grackle', '大尾拟八哥'], bluejay: ['Blue Jay', '冠蓝鸦'], redwing: ['Red-winged Blackbird', '红翅黑鹂'], wren: ['Carolina Wren', '卡罗苇鹪鹩'], woodpecker: ['Red-bellied Woodpecker', '红腹啄木鸟'], wwdove: ['White-winged Dove', '白翅哀鸽'], mdove: ['Mourning Dove', '哀鸽'], sparrow: ['House Sparrow', '家麻雀'] };
+const calm = { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: .5, hour: 12, night: 0, season: 1, act: 1, road: 0, flag: null, mode: 'foot', speed: 1.4, moved: 0, fly: false };
+const ready = async k => { NEW.start(); NEW.preload(k); for (let i = 0; i < 80 && NEW.banks()[k] !== 'ready'; i++) await new Promise(r => setTimeout(r, 50)); return NEW.banks()[k] === 'ready'; };
+const birdAt = async (x, want, g = .03) => { if (await ready('birds')) NEW.sample.bird({ ...calm, ...x }, false, g, 0, want); };
+$('bi-old').onclick = () => OLD.sample ? OLD.sample.bird(calm, true) : OLD.play.bird();
+$('bi-tree').onclick = () => birdAt({ trees: 1 }); $('bi-open').onclick = () => birdAt({ trees: 0 }); $('bi-morn').onclick = () => birdAt({ hour: 7 }); $('bi-night').onclick = () => birdAt({ night: 1, hour: 23 }); $('bi-far').onclick = () => birdAt({}, undefined, .009);
+for (const [b, v] of Object.entries(index.birds?.cand || {})) {
+  const tr = document.createElement('tr'), [en, zh] = BIRDNAME[b] || [b, '']; tr.innerHTML = `<td><span class="k">${en}</span> <span class="zh">${zh}</span><small>${v.phrases_found} phrases found in ${new Set(v.cand.map(c => c.file)).size} recordings</small></td><td></td>`;
+  for (const c of v.cand) {
+    const bt = document.createElement('button'); bt.textContent = `${c.clip.split('-')[1]}. ${c.len} s`; if (c.bank) bt.className = 'pick';
+    bt.title = `${c.file} at ${c.at} s · ${c.licence}, ${c.by}, ${c.where || ''} · ${c.snr_db} dB over the quiet, ${c.iso_db} dB alone · centroid ${c.centroid_hz} Hz`;
+    bt.onclick = async () => { if (c.bank) return birdAt({}, c.clip); ctx(); if (C.state !== 'running') await C.resume(); const id = 'birds/' + c.clip, buf = bufs[id] ||= await fetch(`tools/audio/cand/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no))); const s = C.createBufferSource(), g = C.createGain(); s.buffer = buf; g.gain.value = .03 * NEW.sample.k().song * (c.gain ?? 1) * 1.9 * .8; s.connect(g); g.connect(master); s.start(); };
+    const w = document.createElement('div'); w.append(bt); const sm = document.createElement('small'); sm.innerHTML = `<a href="${c.url}" target="_blank">${c.licence} · ${c.by}</a>${c.bank ? '' : ' · spare'}`; w.append(sm); tr.children[1].append(w);
+  }
+  $('birds').tBodies[0].append(tr);
+}
+const GROUND = [['concrete', '水泥', 'pavement, bridges, covered ways', {}], ['grass', '草地', 'lawns', { grass: true }], ['leaves', '落叶', 'a lawn with dry leaves (autumn)', { grass: true, litter: .8 }], ['tile', '室内地砖', 'inside the buildings', { room: 'x', under: true, inside: true }], ['tile-old', '旧地砖', 'candidate: the first indoor steps (congusbongus tile)', null], ['brick', '砖', 'candidate only', null], ['wood', '木板', 'candidate only', null]];
+const walk = async (M, x, synth) => { const run = $('st-run').checked, s = { ...calm, ...x, speed: run ? 3 : 1.4, wet: $('st-wet').checked ? .8 : 0 }; if (!synth) await ready('steps'); for (let i = 0; i < 8; i++) setTimeout(() => M.sample ? M.sample.step(s, synth) : 0, 30 + i * (run ? 360 : 550)); };
+for (const [g, zh, what, x] of GROUND) {
+  const tr = document.createElement('tr'); tr.innerHTML = `<td><span class="k">${g}</span> <span class="zh">${zh}</span><small>${what}</small></td><td></td>`; const td = tr.children[1];
+  if (x) { const o = document.createElement('button'); o.textContent = 'Old'; o.onclick = () => walk(OLD, x, true); const n = document.createElement('button'); n.textContent = 'New'; n.className = 'pick'; n.onclick = () => walk(NEW, x, false); td.append(o, n); }
+  else { const n = document.createElement('button'); n.textContent = 'Candidate (8 steps, walking)'; n.onclick = async () => { ctx(); if (C.state !== 'running') await C.resume(); const id = 'steps/' + g, buf = bufs[id] ||= await fetch(`tools/audio/cand/${id}.mp3`).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => C.decodeAudioData(a, ok, no))); const s = C.createBufferSource(), gg = C.createGain(); s.buffer = buf; gg.gain.value = NEW.sample.k().step; s.connect(gg); gg.connect(master); s.start(); }; td.append(n); }
+  const v = index.steps?.cand?.[g]; if (v) { const sm = document.createElement('small'); sm.textContent = v.cand.map(c => c.file.split('/').slice(-2).join('/')).join(', '); td.append(sm); }
+  $('steps').tBodies[0].append(tr);
+}
+
+// planes: OLD is the same code with the levels of real-sounds-4 (sample.old), crowd included
+OLD.sample.old(true);
+let flight = null;
+const breeze = { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false };
+const land = () => { if (!flight) return; clearInterval(flight.id); flight.M.planes(null, null); flight = null; $('pl-read').textContent = ''; };
+const fly = (M, jet) => { land(); OLD.start(); NEW.start(); const t0 = performance.now(), [H, V] = jet ? [0, 235] : { 196: [196, 48], 380: [380, 62] }[$('pl-h').value] || [250, 55], X = jet ? 6000 : 1400; flight = { M, id: setInterval(() => {
+  const t = (performance.now() - t0) / 1000, x = -X + V * t; if (x > X) return land(); if (!(crowdOn && CM === M)) M.update(t, .05, breeze);
+  if (jet) { const r = Math.abs(x); M.planes(null, { near: 1 - r / 12000, r, pan: x / 3000 }); } else { const d = Math.hypot(x, H); M.planes({ d, pan: x / d, closing: -x / d * V }, null); }
+  const st = M.state(); $('pl-read').textContent = `${M === OLD ? 'old' : 'new'} ${jet ? 'jet' : 'small plane'} · ${t.toFixed(0)} s · ${Math.abs(jet ? x : Math.hypot(x, H)).toFixed(0)} m ${jet ? 'along its sky' : 'away'}${jet ? '' : ` · level ${st.plane}`}`; }, 50) }; };
+$('pl-old').onclick = () => fly(OLD); $('pl-new').onclick = () => fly(NEW); $('jt-old').onclick = () => fly(OLD, true); $('jt-new').onclick = () => fly(NEW, true); $('pl-stop').onclick = land;
+
+</script>
+</body>
+</html>
