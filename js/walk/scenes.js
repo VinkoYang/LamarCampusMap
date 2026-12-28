@@ -37,6 +37,8 @@ const mat = (color, x) => new THREE.MeshStandardMaterial({ color, roughness: .75
 function sphere(r, paint, c = '#ffffff') { const g = new THREE.IcosahedronGeometry(r, 12), P = g.attributes.position, C = new Float32Array(P.count * 3), k = new THREE.Color(); for (let i = 0; i < P.count; i++) { k.set(paint(P.getX(i) / r, P.getY(i) / r, P.getZ(i) / r) || c); k.toArray(C, 3 * i); } g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return new THREE.Mesh(g, mat('#ffffff', { vertexColors: true, roughness: .55 })); }
 const ICO = (() => { const t = 1.618, l = Math.hypot(1, t), o = []; for (const a of [-1, 1]) for (const b of [-t, t]) o.push([0, a, b], [a, b, 0], [b, 0, a]); return o.map(v => v.map(q => q / l)); })();
 const rod = (r, c, r2 = r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, 1, 10).translate(0, .5, 0), mat(c)); return m; };      // stands on its origin, one metre long
+// one of each kind of thing people play with, for the picture that is drawn while the page loads
+export const samples = () => [sphere(.1, () => null), rod(.01, '#ffffff')].map(o => { o.castShadow = o.receiveShadow = true; return o; });
 const span = (m, a, b, l) => { const d = V().copy(b).sub(a), n = d.length() || 1; m.position.copy(a); m.quaternion.setFromUnitVectors(UP, d.divideScalar(n)); m.scale.set(1, l || n, 1); };
 const THINGS = {
   kick: () => sphere(.11, (x, y, z) => ICO.some(v => v[0] * x + v[1] * y + v[2] * z > .945) && '#1c1f22', '#f3f3ef'),
