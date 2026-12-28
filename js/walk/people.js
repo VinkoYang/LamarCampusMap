@@ -5,11 +5,11 @@ import { stair, climb } from './feet.js';
 import { file, texture } from './load.js'; import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
-let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null, small = false;
+let meta, clips = {}, parents, NJ, assets = new Map(), base, mats = null, small = 0;
 
-// small: pictures of people at half size, and only the graphics chip keeps them. For phones
-const half = t => { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(t.image, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
-export async function loadPeople(url, world, low) { small = !!low;
+// small: pictures of people at half size, or a quarter after a crash, and only the graphics chip keeps them. For phones
+const half = t => { const c = document.createElement('canvas'); c.width = t.image.width >> small; c.height = t.image.height >> small; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(t.image, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t; };
+export async function loadPeople(url, world, low, frail) { small = frail ? 2 : low ? 1 : 0;
   base = url; let buf; [meta, buf] = await Promise.all([file(url + 'people.json', 'json'), file(url + 'anim.bin', 'arrayBuffer')]);
   parents = meta.parents; NJ = meta.joints.length; meta.joints.forEach((n, i) => { J[n] = i; });
   for (const c of meta.clips) clips[c.name] = { ...c, P: new Float32Array(buf, c.at, c.frames * 3), Q: new Int16Array(buf, c.at + c.frames * 12, c.frames * NJ * 4) };

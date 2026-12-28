@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { KINDS, kindOf, paintOf, zero, done } from './vehicles.js';
 import { Kit, kitMaterial } from './kit.js'; import { CarLights } from './carlights.js';
+import { once } from './once.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color();
 const STEP = 1.5, B = 2.3;                                    // path sampling in metres, comfortable braking in m/s²
@@ -141,7 +142,7 @@ export class Traffic {
   coming(x, z, ux, uz, w = 9) { for (const v of this.all || []) { if (v.v < .9) continue; const dx = v.x - x, dz = v.z - z; if (dx * dx + dz * dz > 4900) continue; for (let t = 0; t < 4.6; t += .4) { const X = dx + v.ux * v.v * t, Z = dz + v.uz * v.v * t, a = X * ux + Z * uz, b = Math.abs(X * uz - Z * ux); if (a > -3 && a < w && b < v.hl + 1) return true; } } return false; }
 }
 function label(mesh, kind, sign, hl, hw) {
-  const T = (w, h, px, f) => { const c = document.createElement('canvas'); c.width = w * px; c.height = h * px; f(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }, add = (t, w, h, x, y, z, ry, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new (o.lit ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ map: t, transparent: !o.lit, roughness: .5, depthWrite: !!o.lit, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(x, y, z); m.rotation.y = ry; mesh.add(m); };
+  const T = (w, h, px, f) => { const c = document.createElement('canvas'); c.width = w * px; c.height = h * px; f(c.getContext('2d'), c.width, c.height); const t = once(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }, add = (t, w, h, x, y, z, ry, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new (o.lit ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ map: t, transparent: !o.lit, roughness: .5, depthWrite: !!o.lit, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(x, y, z); m.rotation.y = ry; mesh.add(m); };
   const led = (w, h) => T(w, h, 260, (x, W, H) => { x.fillStyle = '#131415'; x.fillRect(0, 0, W, H); x.fillStyle = '#ffb648'; x.font = `700 ${H * .74}px "Segoe UI", Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(sign, W / 2, H * .54, W * .94); x.fillStyle = 'rgba(10,10,10,.35)'; for (let i = 0; i < W; i += 5) x.fillRect(i, 0, 1, H); });
   if (kind === 'zip') {
     add(led(1.8, .25), 1.8, .25, hl + .016, 2.62, 0, Math.PI / 2, { lit: 1 }); add(led(.98, .17), .98, .17, 1.33, 2.44, hw + .008, 0, { lit: 1 });

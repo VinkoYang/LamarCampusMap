@@ -2,9 +2,10 @@
 // Hydrant model: Poly Haven "Fire Hydrant" (CC0), reduced by tools/build_nature.py.
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js';
+import { once } from './once.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), INK = '#1b1c1e';
-const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = once(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const star = (g, x, y, r, a = -Math.PI / 2) => { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .382 : r, b = a + i * Math.PI / 5; g.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); } g.fill(); };
 const FLAGS = {
   us: g => { for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#fff' : '#B31942'; g.fillRect(0, i * 24, 593, 24.5); } g.fillStyle = '#0A3161'; g.fillRect(0, 0, 237, 168); g.fillStyle = '#fff'; for (let r = 0; r < 9; r++) for (let c = 0; c < (r % 2 ? 5 : 6); c++) star(g, 19.8 + (r % 2 ? 19.8 : 0) + c * 39.5, 16.8 + r * 16.8, 9.6); },

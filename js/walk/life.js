@@ -83,7 +83,7 @@ export class Life {
   }
   // ── fireflies: each blinks for itself, slowly drifting low over the grass ──
   fireflies(n) {
-    const g = new THREE.BufferGeometry(); this.ffP = new THREE.BufferAttribute(new Float32Array(n * 3), 3); const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random(); g.setAttribute('position', this.ffP); g.setAttribute('r', new THREE.BufferAttribute(r, 1));
+    const g = new THREE.BufferGeometry(); this.ffP = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage); const r = new Float32Array(n); for (let i = 0; i < n; i++) r[i] = Math.random(); g.setAttribute('position', this.ffP); g.setAttribute('r', new THREE.BufferAttribute(r, 1));
     this.ffM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: this.w.u.time, k: { value: 0 }, px: { value: 800 } }, vertexShader: 'attribute float r; uniform float t, k, px; varying float a; void main(){ vec3 q = position + vec3(sin(t * .5 + r * 40.) * .7, sin(t * .8 + r * 70.) * .35, cos(t * .45 + r * 55.) * .7); float c = fract(t * (.16 + .1 * r) + r * 17.); a = k * smoothstep(0., .06, c) * smoothstep(.30, .10, c); vec4 v = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * v; gl_PointSize = a < .01 ? 0. : clamp(px * .16 / -v.z, 5., 34.); if (a < .01) gl_Position = vec4(0., 0., 2., 1.); }', fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord - .5) * 2.; float g = exp(-d * d * 14.) * 3.2 + exp(-d * d * 3.5) * .7; gl_FragColor = vec4(vec3(.78, 1., .22) * g * a * (1. - smoothstep(.8, 1., d)), 1.); }' });
     this.ff = new THREE.Points(g, this.ffM); this.ff.frustumCulled = false; this.ff.visible = false; this.group.add(this.ff);
   }

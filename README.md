@@ -85,11 +85,21 @@ python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif    
 素材来源(都是 CC0):车模按美国常见车型自建,校车和 ZIP 公交也是自建;草、树皮、树叶枝条、消防栓来自 Poly Haven(树的主干和枝条由 `tools/build_trees.py` 在 Blender 里长出来);单车自建。
 
 
-文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(基础在 skybase,2026-12-24 起和安全应用各用各的)、surface 脚下的铺装和平台高度、lighter 减少绘制量、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(全部实时合成,没有录音)、post 画面处理、i18n 中英文、bridges 桥和高速、fields 球场、campus 标志牌灯光池塘、halls 校长楼食堂 Welcome Center、gladys 石油小镇、rooms 室内、interiors 室内登记、cherry 和 setzer 两栋室内、stairs 折叠楼梯、inside 从门外看室内、window 从室内看校园、plan 室内小地图、crossings 斑马线和标志、carlights 车灯、shelters 候车亭、active 瑜伽和健身、studies 课程和活动、versions 版本、planes 飞机、guide 介绍和 11 站、quests 任务内容、game 任务和手册、outfit 服装配饰、hear 旁听交谈)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 20 MB)。
+文件:`walk.html`、`css/walk.css`、`js/walk/`(main 交互、world 场景、weather 天气和光(基础在 skybase,2026-12-24 起和安全应用各用各的)、surface 脚下的铺装和平台高度、lighter 减少绘制量、skypanel 天气面板、trees 树、bikes 单车、buildings 和 looks 外墙、covered 长廊、solid 碰撞和台阶、nature 草木落叶动物、fixtures 路灯旗杆停车牌消防栓、vehicles 车模、kit 共用零件、streets 路面和车、people 人物、crowd 行人、traffic 车流和校车、props 长椅路灯单车、sound 声音(鸟、脚步、界面、人群是录音或模型算的,在 `data/sound/`;天气、车、飞机实时合成)、credits 致谢页、fingers 手机多指、loadsize 加载进度的文件大小(由工具写)、once 用完就放掉的数据、post 画面处理、i18n 中英文、bridges 桥和高速、fields 球场、campus 标志牌灯光池塘、halls 校长楼食堂 Welcome Center、gladys 石油小镇、rooms 室内、interiors 室内登记、cherry 和 setzer 两栋室内、stairs 折叠楼梯、inside 从门外看室内、window 从室内看校园、plan 室内小地图、crossings 斑马线和标志、carlights 车灯、shelters 候车亭、active 瑜伽和健身、studies 课程和活动、versions 版本、planes 飞机、guide 介绍和 11 站、quests 任务内容、game 任务和手册、outfit 服装配饰、hear 旁听交谈)、`js/vendor/`(three.js 0.188,MIT)、`data/walk/`(约 20 MB)。
 
 ## 交接:分支 `walk-3d-orbs`(2026-12-25)
 
 开发说明以项目文件夹里的 `01_plan/2026-12-24 全景魔球与实景对齐开发说明.md` 为准。下面「做完的」是 orbs-3(已并入 main 的 V0.22);7 个点照照片重对是 orbs-4;A 级其余部分是 orbs-5;回归检查和候车亭标志是 orbs-6;这些都在 V0.26 里。
+
+**V0.37:phone-memory、touch-fixes、credits-page、real-sounds(2026-12-28)**
+
+- 手机省内存:图书馆前从 836 MB 到约 570 MB(电脑上按手机尺寸量)。iPhone 16 Pro 上走 5 分钟没有闪退。
+- 手机:跑步时能同时点跳跃等按钮;双指不再放大网页;入口按钮显示加载进度;断网后自己接着加载。
+- 门:不画室内时门里是透光,走近才画真室内,不再是黑的。
+- 声音:鸟、脚步、界面、人群换成录音;去掉树叶声;不下雨没有风声;飞机、人群、汽车调小(汽车降 14 dB,45 m 外没有声音);进楼和进魔球后室外的声音停。
+- 致谢页:每个文件的来源在 `docs/credits/`,页面从 `files.json` 读。
+- 发布前最后一步跑 `node tools/loadsize.mjs`,不然加载百分比会偏。
+- 没做完:汽车还是电子合成音,等换成录音;画面发灰、脚下的阴影、上楼梯的动作在别的分支。
 
 **V0.36:fewer-draws,画得更少、跑得更快(2026-12-26)**
 
