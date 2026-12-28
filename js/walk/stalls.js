@@ -6,7 +6,7 @@
 //   a fence      put behind every picture. A page that is free, with the fence not reached, waits for the graphics chip
 const STOP = 200, BEAT = 20, SLOW = 60, BACK = 1500;      // BACK: what went to the chip this long before a stop may still be the cause of it
 const now = () => performance.now(), MB = b => (b / 1048576).toFixed(b < 1e7 ? 1 : 0), clock = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
-const NAMES = { script: 'the page\'s own script', browser: 'the browser, outside the script', chip: 'the graphics chip', nobody: 'no work found, no new picture asked for', away: 'page not in front' };
+const NAMES = { script: 'the page\'s own script', browser: 'the browser, outside the script', chip: 'the graphics chip', nobody: 'unknown, nobody was at work', away: 'page not in front' };
 
 export function watch({ R, st, where, parts, panel, cold }) {
   const gl = R.getContext(), undo = [], list = [], stack = [], T0 = now(); let sums = new Map(), known = 0, sent = [], arrived = [], last = 0, first = true, turn = 0;
@@ -25,9 +25,9 @@ export function watch({ R, st, where, parts, panel, cold }) {
   // work the page waits for without being busy with it, such as unpacking a picture
   const slow = (o, k, name) => { const f = o[k]; if (!f) return; const g = function (...a) { const id = {}; under.set(id, { name, t: now() }); const p = f.apply(this, a), end = () => under.delete(id); p.then(end, end); return p; }; o[k] = g; undo.push(() => { if (o[k] === g) o[k] = f; }); };
 
-  // ── what goes to the graphics chip ──
+  // ── what goes to the graphics chip ── (pictures of 64 x 64 and less are the joints of the people, sent for every picture)
   const px = s => [s?.width || 0, s?.height || 0];
-  for (const k of ['texImage2D', 'texSubImage2D']) wrap(gl, k, 'handing over pictures', a => { const s = a[a.length - 1], [w, h] = k === 'texSubImage2D' ? a.length > 7 ? [a[4], a[5]] : px(s) : a.length > 6 ? [a[3], a[4]] : px(s); if (s) give('picture', w * h * 4, `${w} x ${h}`); });
+  for (const k of ['texImage2D', 'texSubImage2D']) wrap(gl, k, 'handing over pictures', a => { const s = a[a.length - 1], [w, h] = k === 'texSubImage2D' ? a.length > 7 ? [a[4], a[5]] : px(s) : a.length > 6 ? [a[3], a[4]] : px(s); if (s && w * h > 4096) give('picture', w * h * 4, `${w} x ${h}`); });
   for (const k of ['texImage3D', 'texSubImage3D', 'generateMipmap', 'copyTexSubImage2D', 'texStorage2D', 'renderbufferStorageMultisample']) wrap(gl, k, 'handing over pictures');
   for (const k of ['bufferData', 'bufferSubData']) wrap(gl, k, 'handing over shapes', a => { const b = k === 'bufferData' ? a[1] : a[2], n = typeof b === 'number' ? b : a[4] ? a[4] * (b.BYTES_PER_ELEMENT || 1) : b?.byteLength || 0; if (n > 65536) give('shape', n); });
   // the question whether a shader is done stops the page until it is; what the page was doing then says who could not wait
@@ -104,7 +104,7 @@ export function watch({ R, st, where, parts, panel, cold }) {
   { const f = R.setAnimationLoop; R.setAnimationLoop = g => { last = 0; f.call(R, loop(g)); }; undo.push(() => { R.setAnimationLoop = f; }); }
 
   // ── what the visitor sees ──
-  const line = s => `${s.gap} ms at ${clock(s.at)}, ${s.where}${s.touched ? `, after a tap on "${s.touched}"` : ''}\n  Held up by ${NAMES[s.why]}. Script ${s.script}, browser ${s.browser}, chip ${s.chip} ms, scale ${s.scale}.${s.jobs.length && s.why === 'script' ? `\n  Script: ${s.jobs.join(', ')}.${s.longest ? ` Longest wait: ${s.longest}.` : ''}` : ''}${s.handed.length ? `\n  To the chip just before: ${s.handed.join('; ')}.` : ''}${s.fresh.length ? `\n  New: ${s.fresh.slice(0, 3).join('; ')}.` : ''}${s.under.length ? `\n  Under way: ${s.under.join(', ')}.` : ''}${s.files.length ? `\n  Arrived: ${s.files.slice(0, 3).join(', ')}${s.files.length > 3 ? ` and ${s.files.length - 3} more` : ''}.` : ''}${s.sweep ? '\n  Old memory was swept.' : ''}`;
+  const line = s => `${s.gap} ms at ${clock(s.at)}, ${s.where}${s.touched ? `, after a tap on "${s.touched}"` : ''}\n  Cause: ${NAMES[s.why]}. Script ${s.script}, browser ${s.browser}, chip ${s.chip} ms, scale ${s.scale}.${s.jobs.length && s.why === 'script' ? `\n  Script: ${s.jobs.join(', ')}.${s.longest ? ` Longest wait: ${s.longest}.` : ''}` : ''}${s.handed.length ? `\n  To the chip just before: ${s.handed.join('; ')}.` : ''}${s.fresh.length ? `\n  New: ${s.fresh.slice(0, 3).join('; ')}.` : ''}${s.under.length ? `\n  Under way: ${s.under.join(', ')}.` : ''}${s.files.length ? `\n  Arrived: ${s.files.slice(0, 3).join(', ')}${s.files.length > 3 ? ` and ${s.files.length - 3} more` : ''}.` : ''}${s.sweep ? '\n  Old memory was swept.' : ''}`;
   function text(L = list, most = 6) {
     const M = L.filter(s => s.why !== 'away'), head = `Stops over ${STOP} ms: ${M.length} in ${clock((now() - T0) / 1000)}.`; if (!M.length) return head;
     const by = Object.keys(NAMES).map(k => [k, M.filter(s => s.why === k)]).filter(([, m]) => m.length).map(([k, m]) => `${m.length} x ${NAMES[k]}, ${m.reduce((n, s) => n + s.gap, 0)} ms`);
