@@ -35,6 +35,7 @@ import { openPad, stairAt } from './covered.js';
 import * as sound from './sound.js';
 import * as chat from './chat.js';
 import { t, zh, apply, help, turnText } from './i18n.js';
+import { fingers } from './fingers.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -683,7 +684,7 @@ view.addEventListener('pointermove', e => {
   else if (e.pointerId === lookId) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.m += Math.abs(dx) + Math.abs(dy); turn(dx, dy, e.pointerType === 'mouse' ? .0032 : .0052); }
 });
 const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0, 0]; $('stick').classList.remove('far', 'ready'); if (ready && e.type === 'pointerup') lock(true); else $('stick').style.display = 'none'; ready = false; } if (e.pointerId === lookId) { if (e.type === 'pointerup' && drag.m < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== view && !st.photo) view.requestPointerLock?.()?.catch?.(() => {}); lookId = null; drag = null; view.classList.remove('held'); } };
-view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift); fingers(() => st.playing);
 view.addEventListener('wheel', e => { const k = Math.exp(e.deltaY * .0011); if (st.photo) { st.photo.fov = Math.min(95, Math.max(12, st.photo.fov * k)); $('ph-zoom').value = 107 - st.photo.fov; } else if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * k)); else { st.zoom = Math.min(11, Math.max(1.4, st.zoom * k)); if (!st.third && e.deltaY > 0) view3(true); else if (st.third && st.zoom < 1.45 && e.deltaY < 0) { view3(false); st.zoom = 2.2; } } }, { passive: true });
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
 $('b-fly').onclick = toggleFly; $('b-view').onclick = () => view3(); $('b-moves').onclick = () => wheel(); $('b-run').onclick = () => { st.sprint = !st.sprint; $('b-run').setAttribute('aria-pressed', st.sprint); }; $('b-jump').onclick = () => { st.keys.add('Space'); setTimeout(() => st.keys.delete('Space'), 120); };

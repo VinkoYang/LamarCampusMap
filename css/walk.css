@@ -90,7 +90,7 @@ body:not(.loading) .load, body:not(.loading) #load-text { display: none; } #load
 .src { font-size: 12px; color: var(--mute); margin-top: 14px; } .src a { color: inherit; }
 #gate.off { opacity: 0; pointer-events: none; }
 body.linked #gate { transition: none; } body.linked :is(.ready, .more, .keys, .src, .pick-who, .lang) { display: none; }
-#gate .dev { margin: -6px 0 14px; font-weight: 700; } #menu .dev { margin: .7rem 0 0; font-size: .82rem; text-align: center; }
+#gate .dev { margin: -6px 0 14px; font-weight: 700; } #gate .dev a { color: inherit; } #menu .dev { margin: .7rem 0 0; font-size: .82rem; text-align: center; }
 body.gate > :not(#view):not(#gate):not(#toast), body.loading > :not(#view):not(#gate), body.photo > :not(#view):not(#toast):not(#photo-bar):not(#stick) { visibility: hidden; }
 #gate { pointer-events: none; } #gate:not(.off) .plate, #gate:not(.off) .pick-who { pointer-events: auto; } body.loading #gate, body.linked #gate:not(.off) { background: var(--ink); } body.loading:not(.linked) #gate { background: var(--ink) url(../img/walk/poster.webp) center / cover; }
 .instead { margin-top: 6px; font-size: 14px; } .instead a { color: var(--red); } body:not(.loading) .instead { display: none; }
@@ -186,3 +186,7 @@ body.inphoto > :not(#view):not(#pano):not(#toast) { visibility: hidden; }
 #pano .ways button { position: absolute; top: 58%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; max-width: 200px; text-shadow: 0 1px 4px #000; } #pano .ways i { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #0E6E78; border: 3px solid #fff; font: 700 26px/1 var(--body); text-shadow: none; } #pano .ways em { font: 700 14px/1.2 var(--body); } #pano .ways button:hover i { background: #0a525a; }
 @media (max-width: 600px) { #act b { white-space: nowrap; } #pano .row button { padding: 12px 11px; font-size: 14px; } #pano .who b { font-size: 20px; } }
 @media (max-width: 520px) { #menu-in .row { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); } #menu-in .row > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+/* fingers on the buttons over the picture never move or enlarge the page; the sheets scroll but do not grow. The first page is left alone */
+#bar, #mini, #mini-r, #compass, #tools, #trip, #job, #near, #prompt, #b-end, #b-pass, #talk, #wheel, #stick, #pads, #photo-bar, #lesson, #toast, #pano, #map { touch-action: none; }
+#hits, #sky, #card, #log, #menu, #job, #map .side { touch-action: pan-x pan-y; }
+.enlarged #view, .enlarged #bar, .enlarged #mini, .enlarged #tools, .enlarged #prompt, .enlarged #near, .enlarged #pads { touch-action: pinch-zoom; }
