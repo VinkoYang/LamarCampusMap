@@ -201,6 +201,7 @@ export function update(t, dt, s) {
   lvl('ear', blow * ((s.fly ? .35 : 0) + Math.min(.16, s.speed * .009))); lvl('wheel', s.mode === 'bike' ? Math.min(.05, s.speed * .008) : s.mode === 'bus' ? .06 : 0);
   if (s.mode === 'foot' && s.speed > .4 && !s.fly) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; if (on('steps')) step(s); } }
 }
+const CAR = .18;      // 14 dB under what it was until V0.36 (.9), and nothing beyond 45 m: the PI found the cars far too loud. Recordings are to take their place
 // Engines: five voices follow the nearest running cars. Firing rate rises with speed inside each gear; tyres hiss with speed; pitch shifts as a car passes.
 let voices = [], air = {};
 // firing rate at idle, rise with speed, level, brightness, second tone (times the first) and its level, diesel clatter, lope of a big V8
@@ -212,9 +213,9 @@ export function motors(list) {
   if (!A || (!off && A.state !== 'running')) return; if (!voices.length) voices = Array.from({ length: 5 }, voice); const now = A.currentTime, set = (a, v, T = .08) => a.setTargetAtTime(v, now, T), use = new Set(list.map(c => c.id));
   for (const v of voices) if (v.id !== null && !use.has(v.id)) { v.id = null; set(v.g.gain, 0, .15); }
   for (const c of list) { let v = voices.find(v => v.id === c.id), fresh = false; if (!v) { v = voices.find(v => v.id === null); if (!v) continue; v.id = c.id; fresh = true; }
-    const [f0, k, lo, bright, two, low2, diesel, v8] = TYPE[c.kind] || TYPE.midsedan, odd = 1 + ((c.id * .618) % 1 - .5) * .12, near = 1 / (1 + (c.d / 7) ** 2) * clamp((75 - c.d) / 25), dop = clamp(1 - (c.closing || 0) / -343, .9, 1.1), T = fresh ? .001 : .08;
+    const [f0, k, lo, bright, two, low2, diesel, v8] = TYPE[c.kind] || TYPE.midsedan, odd = 1 + ((c.id * .618) % 1 - .5) * .12, near = 1 / (1 + (c.d / 7) ** 2) * clamp((45 - c.d) / 15), dop = clamp(1 - (c.closing || 0) / -343, .9, 1.1), T = fresh ? .001 : .08;
     let r = 0; const gears = [0, 5, 10, 16, 24, 40]; let i = 1; while (i < 5 && c.v > gears[i]) i++; r = i === 1 ? c.v / 5 : .42 + .58 * (c.v - gears[i - 1]) / (gears[i] - gears[i - 1]); const load = clamp(.35 + (c.acc || 0) * .5, .2, 1), f = f0 ? (f0 + f0 * k * .33 * r) * dop * odd : 1;
-    set(v.o.frequency, f, T); set(v.o2.frequency, f * (two || 1), T); set(v.sub.gain, low2 || 0, T); set(v.lp.frequency, f0 ? Math.min(6500, (480 + f * (9 + 18 * load * (.3 + r))) * bright) : 200, T); const e = f0 ? lo * 2.1 * (.5 + .5 * r + .5 * load) : 0; set(v.eg.gain, e, T); set(v.lope.frequency, f / 8, T); set(v.lg.gain, e * (v8 || 0) * (1 - .7 * r), T); set(v.cg.gain, (diesel || 0) * .055 * (.6 + .6 * load), T); set(v.tg.gain, .30 * clamp(c.v / 15) ** 1.3 * (1 + c.wet), T); set(v.bp.frequency, (950 + 75 * c.v) * (1 + .7 * c.wet), T); set(v.h.frequency, (300 + 95 * c.v) * dop, T); set(v.hg.gain, f0 ? 0 : .016 * lo * clamp(c.v / 3), T); set(v.p.pan, c.pan, T); set(v.g.gain, on('cars') ? near * .9 * (c.inside ? .5 : 1) : 0, fresh ? .2 : .08); }
+    set(v.o.frequency, f, T); set(v.o2.frequency, f * (two || 1), T); set(v.sub.gain, low2 || 0, T); set(v.lp.frequency, f0 ? Math.min(6500, (480 + f * (9 + 18 * load * (.3 + r))) * bright) : 200, T); const e = f0 ? lo * 2.1 * (.5 + .5 * r + .5 * load) : 0; set(v.eg.gain, e, T); set(v.lope.frequency, f / 8, T); set(v.lg.gain, e * (v8 || 0) * (1 - .7 * r), T); set(v.cg.gain, (diesel || 0) * .055 * (.6 + .6 * load), T); set(v.tg.gain, .30 * clamp(c.v / 15) ** 1.3 * (1 + c.wet), T); set(v.bp.frequency, (950 + 75 * c.v) * (1 + .7 * c.wet), T); set(v.h.frequency, (300 + 95 * c.v) * dop, T); set(v.hg.gain, f0 ? 0 : .016 * lo * clamp(c.v / 3), T); set(v.p.pan, c.pan, T); set(v.g.gain, on('cars') ? near * CAR * (c.inside ? .5 : 1) : 0, fresh ? .2 : .08); }
 }
 // Aircraft: a propeller drone for the small one, a slow rumble for the jet far above
 export function planes(prop, jet) {
