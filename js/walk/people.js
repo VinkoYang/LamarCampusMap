@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
 import { gestured } from './moves.js';
 import * as THREE from 'three'; import { twin } from './ownmat.js'; import { inLens } from './inlens.js';
-import { stair, climb, settle } from './feet.js'; import { footing } from './footing.js';
+import { stair, climb, settle } from './feet.js'; import { footing } from './footing.js'; import { track, untrack } from './footshade.js';
 import { file, texture } from './load.js'; import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
@@ -51,9 +51,9 @@ export class Person {
     this.skel = new THREE.Skeleton(bones, a.inv); this.mesh = new THREE.SkinnedMesh(a.g, this.indoors ? a.matIn ||= a.mat.map(twin) : a.mat); this.root = new THREE.Group(); this.root.add(this.mesh); this.mesh.bindMode = 'detached'; this.mesh.bind(this.skel, new THREE.Matrix4());
     for (const b of bones) { b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; } inLens(this.mesh, this); this.mesh.castShadow = true; this.mesh.receiveShadow = true; scene.add(this.root);
     this.q = Array.from({ length: NJ }, QN); this.w = Array.from({ length: NJ }, QN); this.p = Array.from({ length: NJ }, V); this.hip = V(); this.t = Math.random() * 9; this.layers = {}; this.phase = Math.random(); this.kh = a.off[0].y / clips[a.sex + '_idle_breathe_01'].hip;
-    this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0;
+    this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0; track(this);
   }
-  dispose() { this.root.removeFromParent(); this.skel.dispose(); this.own?.dispose(); }
+  dispose() { untrack(this); this.root.removeFromParent(); this.skel.dispose(); this.own?.dispose(); }
   dress(seed, who) { return dress(this, seed, mats, meta.joints, who); }
   hold(k) { hold(this, k, mats); }
   do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.7, cheer: 3, clap: 3.2, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7, dance: 12 }[act] || 2; }
