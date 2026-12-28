@@ -4,7 +4,7 @@
 <body>
 <h1>B3 sound measurements</h1>
 <p>Renders the site's own <code>js/walk/sound.js</code> in an OfflineAudioContext (48 kHz, master 0.6, weather 0.8, campus 0.8, its limiter), as the site plays it, and prints RMS levels in dBFS. Not loaded by the site. Open from the local server (<code>python -m http.server 8765 --bind 127.0.0.1</code>, then http://127.0.0.1:8765/tools/audio/measure.html) and press Run; the numbers also land in <code>window.RESULT</code>.</p>
-<button id="run">Run all</button> <span id="st"></span>
+<button id="run">Run all</button> <button id="r3">Round 3 (A-weighted)</button> <span id="st"></span>
 <pre id="out"></pre>
 <script type="module">
 const $ = id => document.getElementById(id), SR = 48000, DT = 1 / 30;
@@ -85,7 +85,62 @@ async function bands() {
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
   for (let len = 2; len <= n; len <<= 1) { const w = -2 * Math.PI / len; for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(w * k), s = Math.sin(w * k), a = i + k, b = a + len / 2, xr = re[b] * c - im[b] * s, xi = re[b] * s + im[b] * c; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; } } }
 
-window.RUN = { wind, plane, crowd, goIn, memory, bands, log };
+// ── round 3 (2026-12-28): A-weighted, layer by layer ──
+// A-weighting (IEC 61672) of a window: the 1 s power of the signal, times the share of its spectrum the ear hears (Hann-windowed 4096-point frames)
+const Aw = f => { const f2 = f * f, r = 12194 ** 2 * f2 * f2 / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)); return r * r * 10 ** .2; };
+const AW = (() => { const N = 4096, w = new Float64Array(N / 2); for (let k = 1; k < N / 2; k++) w[k] = Aw(k * SR / N); return w; })();
+function apow(buf, a, b) { const N = 4096, i0 = a * SR | 0, i1 = Math.min(buf.length, b * SR | 0), C = buf.numberOfChannels, han = i => .5 - .5 * Math.cos(2 * Math.PI * i / N); let all = 0, heard = 0;
+  for (let c = 0; c < C; c++) { const d = buf.getChannelData(c); for (let o = i0; o + N <= i1; o += N / 2) { const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = d[o + i] * han(i); fft(re, im); for (let k = 1; k < N / 2; k++) { const q = re[k] ** 2 + im[k] ** 2; all += q; heard += q * AW[k]; } } }
+  return all > 0 ? power(buf, a, b) * heard / all : 0; }
+const adb = (buf, a, b) => db(apow(buf, a, b));
+// the layers sound.js can play alone (sample.solo); 'all' is everything
+const LAYERS = { rain: ['air', 'body', 'hard', 'soft', 'leaf', 'roof'], wind: ['low', 'howl', 'ear', 'flap'], crowd: ['crowd'], birds: ['birds'], insects: ['cricket', 'cicada'], steps: ['steps'], traffic: ['road', 'spray', 'cars'], plane: ['plane'], jet: ['jet'], clank: ['clank'], drip: ['drip'] };
+const WX = { clear: { wind: 2.5, gust: .1 }, overcast: { wind: 4.5, gust: .2 }, gale: { wind: 15, gust: .8 }, snow: { wind: 2.2, gust: .1, snow: 1 }, drizzle: { rain: .2, wind: 3.5, gust: .2, wet: .5 }, rain: { rain: .55, wind: 5.5, gust: .3, wet: 1 } };
+const GAIT = { stand: {}, walk: { speed: 1.4, moved: 1.4 / 30 }, run: { speed: 4, moved: 4 / 30 }, fly: { fly: true, speed: 8, moved: 8 / 30 } };
+// one scene, seconds 4–12: x = update() fields, people N, cars, a plane overhead; solo = a layer list or null; returns A-weighted and raw dBFS
+// and the largest gain each bed reached after second 2
+async function scene(x, { N = 0, cars, plane, jet, solo = null, sec = 12 } = {}) {
+  const P = N ? folk(N, 1) : [], top = {};
+  const { buf } = await render(sec, (t, S) => { if (cars) S.motors(cars); if (plane || jet) S.planes(plane, jet); S.update(t, DT, calm({ people: P, ...x })); if (t > 2) for (const [k, v] of Object.entries(S.state().levels)) top[k] = Math.max(top[k] || 0, v); }, { banks: ['crowd', 'ui', 'birds', 'steps'], before: S => S.sample.solo(solo) });
+  return { A: r1(adb(buf, 4, sec)), raw: r1(rms(buf, 4, sec)), top };
+}
+async function layers(x, o = {}, which = Object.keys(LAYERS)) { const all = await scene(x, o), out = { all: all.A, 'all raw': all.raw }; for (const k of which) { const v = (await scene(x, { ...o, solo: LAYERS[k] })).A; if (v > -120) out[k] = v; } return out; }
+async function round3() {
+  const st = m => $('st').textContent = m, zero = ['low', 'howl', 'ear', 'flap', 'leaf'];
+  // a. no rain: every wind and leaf bed stays at 0, standing, walking, running (and flying on a clear day), under trees, by a flag
+  st('dry weather'); const D = {};
+  for (const w of ['clear', 'overcast', 'gale', 'snow']) for (const g of ['stand', 'walk', 'run', ...(w === 'clear' ? ['fly'] : [])]) { const r = await scene({ ...WX[w], ...GAIT[g], trees: .8, flag: [6, .3] }); D[`${w} ${g}`] = { windLeafMax: Math.max(...zero.map(k => r.top[k] ?? 0)), A: r.A }; }
+  log('a. dry: largest wind/leaf bed gain after 2 s, and A-weighted total', D);
+  // b. 5 a.m., clear, standing, no cars, no birds, nobody about; winter (today) and summer (crickets)
+  st('5 a.m.'); log('b. 5 a.m. clear, standing (A dBFS)', { winter: await layers({ ...WX.clear, hour: 5, night: 1, season: 3 }), summer: await layers({ ...WX.clear, hour: 5, night: 1, season: 1 }) });
+  // c. rain: rain and wind both heard
+  st('rain'); const Rn = {}; for (const w of ['drizzle', 'rain']) for (const g of ['stand', 'walk']) Rn[`${w} ${g}`] = await layers({ ...WX[w], ...GAIT[g], trees: .5, grass: false }, {}, ['rain', 'wind', 'steps']); log('c. rain (A dBFS)', Rn);
+  // d. clear noon in front of Setzer: 30 people, birds, trees, a road nearby, a flag 20 m off, layer by layer
+  st('noon'); const noon = { ...WX.clear, hour: 12, season: 3, act: .6, trees: .5, road: .3, flag: [20, .2] };
+  log('d. clear noon, 30 people (A dBFS)', await layers(noon, { N: 30 }));
+  // e. the crowd alone, N people about, clear noon; and the planes and traffic alone
+  st('crowd'); const C = {}; for (const N of [5, 10, 12, 15, 20, 25, 30, 40, 60, 80]) C[N] = (await scene({ ...WX.clear }, { N, solo: ['crowd'] })).A; log('e. crowd alone (A dBFS) by people within reach', C);
+  st('jet'); const J = []; { const { buf } = await render(78, (t, S) => { const x = -9000 + 235 * t, r = Math.abs(x); S.planes(null, { near: 1 - r / 12000, r, pan: x / 3000 }); S.update(t, DT, calm(WX.clear)); }, { before: S => S.sample.solo(['jet']) }); for (let k = 0; k < 77; k++) J.push(adb(buf, k, k + 1)); }
+  const P1 = []; { const { buf } = await render(100, (t, S) => { const x = -2600 + 55 * t, d = Math.hypot(x, 250); S.planes({ d, pan: x / d, closing: -x / d * 55 }, null); S.update(t, DT, calm(WX.clear)); }, { before: S => S.sample.solo(['plane']) }); for (let k = 0; k < 99; k++) P1.push(adb(buf, k, k + 1)); }
+  const T = {}; for (const rd of [.1, .3, .6, 1]) T['road ' + rd] = (await scene({ ...WX.clear, road: rd }, { solo: LAYERS.traffic })).A;
+  T['car 10 m at 9 m/s'] = (await scene({ ...WX.clear }, { cars: [{ id: 1, d: 10, pan: .3, v: 9, acc: 0, closing: 0, kind: 'midsedan', wet: 0 }], solo: LAYERS.traffic })).A;
+  log('f. jet straight over, loudest 1 s (A dBFS)', r1(Math.max(...J))); log('f. small plane 250 m over, loudest 1 s (A dBFS)', r1(Math.max(...P1))); log('f. traffic alone, clear (A dBFS)', T);
+  // g. going in and out of a room and an orb, dry and in the rain; A-weighted
+  st('in and out'); const G = {};
+  for (const w of ['clear', 'rain']) for (const how of ['room', 'orb']) { const P = folk(25, 1), car = [{ id: 1, d: 10, pan: .3, v: 9, acc: 0, closing: 0, kind: 'midsedan', wet: 0 }];
+    const { buf } = await render(22, (t, S) => { const out = t < 8 || t >= 15;
+      if (out) { S.motors(car); S.planes({ d: 250, pan: 0, closing: 0 }, { near: .9, r: 1200, pan: 0 }); S.update(t, DT, calm({ ...WX[w], road: .5, people: P })); return; }
+      if (how === 'orb') return S.rest();
+      S.motors([]); S.planes(); S.update(t, DT, calm({ ...WX[w], under: true, inside: true, people: [], ear: [0, 0, 0, 0], room: 'dade-phelan-building' })); }, { banks: ['crowd', 'ui', 'birds', 'steps'] });
+    G[`${w} ${how}`] = { outside: r1(adb(buf, 6, 8)), in1s: r1(adb(buf, 9, 10)), in3s: r1(adb(buf, 11, 12)), in6s: r1(adb(buf, 14, 15)), back3s: r1(adb(buf, 18, 19)), back6s: r1(adb(buf, 21, 22)) }; }
+  log('g. in at 8 s, out at 15 s (A dBFS)', G);
+  // h. the wind coming in and going out with the rain: rain .55 from 4 s to 10 s, the wind bed's gain sampled
+  st('rain fade'); const F = {}; await render(14, (t, S) => { const r = t >= 4 && t < 10 ? .55 : 0; S.update(t, DT, calm({ ...WX.rain, rain: r })); const k = Math.round(t * 10) / 10; if ([3.9, 4.5, 5, 6, 7, 9.9, 10.5, 11, 12, 13].includes(k)) F[k] = S.state().levels.low; });
+  log('h. wind bed gain, rain on at 4 s and off at 10 s', F); st('done');
+}
+window.RUN = { wind, plane, crowd, goIn, memory, bands, log, scene, layers, round3, adb };
+
+$('r3').onclick = async () => { $('out').textContent = ''; await round3(); };
 $('run').onclick = async () => {
   $('out').textContent = ''; const st = m => $('st').textContent = m;
   st('memory'); await memory();

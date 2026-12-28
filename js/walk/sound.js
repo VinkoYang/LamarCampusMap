@@ -28,10 +28,10 @@ export function start(ctx) {
   wx = node.gain(V.wx); shelter = node.filt('lowpass', 19000, .4); amb = node.gain(V.amb); hush = node.filt('lowpass', 19000, .4); const lift = node.gain(1.9); own = node.gain(1); wire(shelter, wx, out); wire(hush, lift, amb, out); own.connect(out); talkBus = lift;
   const f = node.filt;
   bed('air', 'white', shelter, f('highpass', 1100, .5), f('lowpass', 7500, .5)); bed('body', 'brown', shelter, f('lowpass', 520), f('highpass', 60)); bed('hard', 'hard', shelter, f('highpass', 1500, .5)); bed('soft', 'soft', shelter, f('lowpass', 3200, .5)); bed('leaf', 'soft', shelter, f('bandpass', 2300, .5)); bed('roof', 'roof', wx, f('lowpass', 2600, .5));
-  bed('low', 'brown', shelter, f('bandpass', 170, .6)); bed('howl', 'white', shelter, f('bandpass', 420, 5)); bed('rustle', 'white', shelter, f('bandpass', 3300, .5)); bed('flap', 'brown', shelter, f('bandpass', 420, 1.1));
+  bed('low', 'brown', shelter, f('bandpass', 170, .6)); bed('howl', 'white', shelter, f('bandpass', 420, 5)); bed('flap', 'brown', shelter, f('bandpass', 420, 1.1));
   bed('road', 'brown', hush, f('lowpass', 230, .7)); bed('spray', 'white', hush, f('bandpass', 2600, .6)); bed('cricket', 'night', hush); bed('cicada', 'cicada', hush, f('bandpass', 5600, 1.4)); bed('wheel', 'white', own, f('bandpass', 900, 1.2)); bed('ear', 'brown', own, f('bandpass', 480, .5));
 }
-const lvl = (k, v, T = .45) => L[k].g.gain.setTargetAtTime(v, A.currentTime, T), tune = (k, i, v, T = .5) => L[k].f[i].frequency.setTargetAtTime(v, A.currentTime, T);
+const lvl = (k, v, T = .45) => L[k].g.gain.setTargetAtTime(on(k) ? v : 0, A.currentTime, T), tune = (k, i, v, T = .5) => L[k].f[i].frequency.setTargetAtTime(v, A.currentTime, T);
 
 // ── events ──
 function hit(f, dur, g, type = 'lowpass', q = .8, to = own, at = 0, pan = 0) { const t = A.currentTime + at, s = A.createBufferSource(), v = node.gain(0); s.buffer = B.white; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + Math.min(.006, dur * .2)); v.gain.exponentialRampToValueAtTime(.0004, t + dur); wire(s, node.filt(type, f, q), v, ...(pan ? [node.pan(pan)] : []), to); s.start(t, R() * 3, dur + .05); }
@@ -92,8 +92,8 @@ function frozen() {   // called each frame while running: a clock that has not m
   const now = performance.now(); if (document.hidden) { tick = [0, 0]; return; }
   if (A.currentTime !== tick[0] || !tick[1]) tick = [A.currentTime, now]; else if (now - tick[1] > 1000) stuck = true;
 }
-let PLANE = .08, OLD = false;   // the small plane at its loudest; .16 until 2026-12-27, the PI found it too loud on an iPhone. OLD: the levels of real-sounds-4, for tools/audio/listen.html
-export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K, plane: PLANE }), plane: v => (PLANE = v), old: (v = true) => { OLD = v; },
+let PLANE = .08, OLD = false, SOLO = null; const on = k => !SOLO || SOLO.includes(k);   // the small plane at its loudest; .16 until 2026-12-27, the PI found it too loud on an iPhone. OLD: the levels of real-sounds-4, for tools/audio/listen.html
+export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K, plane: PLANE }), plane: v => (PLANE = v), old: (v = true) => { OLD = v; }, solo: v => (SOLO = v),
   rates: v => Object.assign(RATE, v), air: (k, v) => (AIR[k] = v), crowd: v => CROWD.splice(0, 4, ...v), bytes: () => Object.fromEntries(Object.entries(BANK).filter(([, v]) => v).map(([k, { b }]) => [k, { rate: b.sampleRate, ch: b.numberOfChannels, bytes: b.length * b.numberOfChannels * 4 }])) };   // for tools/audio/measure.html
 // interface: short, soft, its own small gain so that it never drowns the campus
 const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); }, page: () => hit(5200, .09, .03, 'highpass', .6) };
@@ -147,9 +147,9 @@ function shot(name, k, g, rate = 1, to = own, pan = 0, at = 0) {
 // Inside a building the room's own people make the near loop (Setzer louder and with an echo, the library almost silent) and the square outside
 // comes through the walls as a dull far loop. When someone talks to you, or a talk nearby can be heard, the murmur steps back.
 let CW = null, cwT = 0, cwOut = [0, 0];
-// Levels since 2026-12-27 (the PI found the murmur always there): 0.27 of before (−11 dB), and nothing until five people are within 60 m
-// on your floor, full from twenty: [near, far, from, full]. Inside a building the square outside no longer comes through the walls.
-const CROWD = [.03, .015, 5, 20], ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+// Levels since 2026-12-28 (on an iPhone the murmur was still the loudest sound that never stops): 0.11 of real-sounds-4 (−19 dB), and nothing
+// until twelve people are within 60 m on your floor, full from forty: [near, far, from, full]. [.03, .015, 5, 20] on 12-27. Inside a building the square outside no longer comes through the walls.
+const CROWD = [.012, .006, 12, 40], ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 function murmur() {
   const b = BANK.crowd; if (!b || !b.c.near || !b.c.far) return null; const sr = A.sampleRate, n = sr * 1.6 | 0, ir = A.createBuffer(2, n, sr), echo = A.createConvolver(), duck = node.gain(1), send = node.gain(0);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { y += (R() * 2 - 1 - y) * .35; d[i] = i < sr * .015 ? 0 : y * Math.exp(-6.9 * i / n); } }   // a dark tail, a different one in each ear
@@ -173,14 +173,14 @@ function crowd(dt, s) {
     const [kn, kf] = OLD ? [.11, .055] : CROWD, many = OLD ? 1 : ss(CROWD[2], CROWD[3], m);
     if (room) { const k = /setzer/.test(room) ? 1.6 : /library/.test(room) ? .08 : 1; gn = Math.min(.45, kn * Math.sqrt(a + .5 * b) * k) * many; gf = OLD ? (/library/.test(room) ? .08 : .3) * (cwOut[0] + cwOut[1]) : 0; fn = 6500; ff = 600; echo = /setzer/.test(room) ? .28 : /library/.test(room) ? .08 : .12; pf = 0; }
     else { gn = Math.min(.35, kn * Math.sqrt(a)) * many; gf = Math.min(.3, kf * Math.sqrt(b)) * many; cwOut = [gn, gf]; if (s.inside) { gn *= .5; gf *= .5; fn = ff = 700; } }     // inside on the bus: the windows are shut
-    const set = (p, v, T) => p.setTargetAtTime(v, now, T); set(CW.near.v.gain, gn * CW.near.g, 1.2); set(CW.far.v.gain, gf * CW.far.g, 1.2); set(CW.near.f.frequency, fn, .3); set(CW.far.f.frequency, ff, .3); set(CW.near.p.pan, clamp(pa * .9, -.8, .8), .8); set(CW.far.p.pan, clamp(pf * .6, -.5, .5), 1.2); set(CW.send.gain, echo, .5); }
+    const set = (p, v, T) => p.setTargetAtTime(v, now, T); if (!on('crowd')) gn = gf = 0; set(CW.near.v.gain, gn * CW.near.g, 1.2); set(CW.far.v.gain, gf * CW.far.g, 1.2); set(CW.near.f.frequency, fn, .3); set(CW.far.f.frequency, ff, .3); set(CW.near.p.pan, clamp(pa * .9, -.8, .8), .8); set(CW.far.p.pan, clamp(pf * .6, -.5, .5), 1.2); set(CW.send.gain, echo, .5); }
   const hv = said ? clamp(said.g.gain.value / 1.5) : 0, d = clamp(1 - .6 * hv - (s.talk ? .45 : 0), .3, 1); if (Math.abs(d - CW.d) > .02) { CW.d = d; CW.duck.gain.setTargetAtTime(d, now, .25); }
 }
 export const murmurs = () => CW && { near: +CW.near.v.gain.value.toFixed(4), far: +CW.far.v.gain.value.toFixed(4), pan: [+CW.near.p.pan.value.toFixed(2), +CW.far.p.pan.value.toFixed(2)], duck: +CW.duck.gain.value.toFixed(2), echo: +CW.send.gain.value.toFixed(2), heads: CW.n.map(v => +v.toFixed(2)) };
 
 // s: rain snow wet wind(m/s) gust · under inside · grass litter trees(0–1 leaf cover near you) · hour night season warm act(animals 0–1) · road flag[distance, pan] · mode speed moved fly
 // · people (the crowd near you, or the room's people inside) ear[x, z, yaw, y] room (building id inside) talk (someone is talking to you)
-let birdT = 1, dripT = 1, clankT = 1, stepS = 0;
+let birdT = 1, dripT = 1, clankT = 1, stepS = 0, gale = 0;
 export function update(t, dt, s) {
   if (!A || (!off && A.state !== 'running')) return; if (!off) frozen(); if (BANK.ui === undefined) { preload('ui'); preload('birds'); preload('steps'); } crowd(dt, s);
   const r = s.rain, heavy = clamp((r - .45) / .55), dull = s.inside ? 1 : s.under ? .72 : 0, open = 1 - dull, w = clamp(s.wind / 21, 0, 1.25), g = s.gust * clamp(s.wind / 9, .1, 1.3), paved = s.grass ? .25 : 1;
@@ -188,16 +188,18 @@ export function update(t, dt, s) {
   // rain: air, ground, leaves, canopy
   lvl('air', .16 * r ** .8 * (1 - .35 * dull)); lvl('body', .60 * r * heavy + .05 * r); lvl('hard', .55 * Math.min(1, r * 2.2) ** .8 * paved * (1 - .3 * heavy)); lvl('soft', .62 * r ** .7 * (1.05 - paved)); lvl('leaf', .75 * r ** .6 * s.trees); lvl('roof', s.under || s.inside ? .30 * r ** .75 : 0);
   // wind rises and falls with the same gusts that move the trees
-  const blow = s.room ? 0 : 1;   // inside a building there is no wind, and none in your ears
-  lvl('low', blow * (.09 + .95 * w ** 1.25) * (.55 + .75 * g) * (1 - .55 * clamp(s.snow))); tune('low', 0, 130 + 190 * w + 120 * g); lvl('howl', blow * .30 * clamp((s.wind - 7) / 12) ** 1.2 * (.3 + g)); tune('howl', 0, 330 + 24 * s.wind + 260 * g, .8); lvl('rustle', blow * (.012 + .16 * w) * (.35 + 1.1 * g) * s.trees);
+  // only while it rains (2026-12-28: on an iPhone the wind on a dry day was a rumble and the leaves a hiss, so the leaves are gone and the wind
+  // comes with the rain, in and out over about two seconds); none inside a building. The flag's halyard still clanks on a dry day.
+  gale += ((s.room ? 0 : clamp(r / .55) ** .5) - gale) * (1 - Math.exp(-dt / .7)); if (gale < 1e-4) gale = 0; const blow = gale;
+  lvl('low', blow * (.09 + .95 * w ** 1.25) * (.55 + .75 * g) * (1 - .55 * clamp(s.snow))); tune('low', 0, 130 + 190 * w + 120 * g); lvl('howl', blow * .30 * clamp((s.wind - 7) / 12) ** 1.2 * (.3 + g)); tune('howl', 0, 330 + 24 * s.wind + 260 * g, .8);
   const near = s.flag ? 1 / (1 + (s.flag[0] / 9) ** 2) : 0; lvl('flap', blow * .55 * near * clamp(s.wind / 9) * (.7 + .3 * Math.sin(t * 9 + 2 * Math.sin(t * 3.1))), .05);
-  if (near > .03 && (clankT -= dt * (.15 + 1.5 * clamp(s.wind / 10) * (.4 + g))) < 0) { clankT = rnd(.25, 1.7); clank(.035 * near * clamp(.25 + s.wind / 9), s.flag[1]); }
+  if (near > .03 && on('clank') && (clankT -= dt * (.15 + 1.5 * clamp(s.wind / 10) * (.4 + g))) < 0) { clankT = rnd(.25, 1.7); clank(.035 * near * clamp(.25 + s.wind / 9), s.flag[1]); }
   // campus
   const dry = 1 - clamp(r * 3), off1 = Math.abs(s.season - 1.15), summer = clamp(1.3 - Math.min(off1, 4 - off1)); lvl('road', .50 * s.road); lvl('spray', .16 * s.road * clamp(s.wet * 1.5)); lvl('cricket', .055 * s.night * summer * dry * (1 - clamp(s.wind / 14)) * (s.inside ? .2 : 1), 1.2); lvl('cicada', .05 * (1 - s.night) * clamp((summer - .55) * 2.4) * dry * s.trees * clamp((s.hour - 9) / 3), 1.5);
-  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06) { const g = rnd(.008, .042) * (.5 + .5 * sing), p = rnd(-.9, .9); song(g, p, s) || birds[R() * birds.length | 0](g, p); } }
-  if (r < .06 && s.wet > .12 && (dripT -= dt * (.5 + 3.2 * s.wet) * (.35 + .65 * Math.max(s.trees, s.under ? 1 : 0))) < 0) { dripT = rnd(.15, 1.3); drip(rnd(.01, .05), rnd(-.8, .8)); }
+  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06 && on('birds')) { const g = rnd(.008, .042) * (.5 + .5 * sing), p = rnd(-.9, .9); song(g, p, s) || birds[R() * birds.length | 0](g, p); } }
+  if (r < .06 && s.wet > .12 && on('drip') && (dripT -= dt * (.5 + 3.2 * s.wet) * (.35 + .65 * Math.max(s.trees, s.under ? 1 : 0))) < 0) { dripT = rnd(.15, 1.3); drip(rnd(.01, .05), rnd(-.8, .8)); }
   lvl('ear', blow * ((s.fly ? .35 : 0) + Math.min(.16, s.speed * .009))); lvl('wheel', s.mode === 'bike' ? Math.min(.05, s.speed * .008) : s.mode === 'bus' ? .06 : 0);
-  if (s.mode === 'foot' && s.speed > .4 && !s.fly) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; step(s); } }
+  if (s.mode === 'foot' && s.speed > .4 && !s.fly) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; if (on('steps')) step(s); } }
 }
 // Engines: five voices follow the nearest running cars. Firing rate rises with speed inside each gear; tyres hiss with speed; pitch shifts as a car passes.
 let voices = [], air = {};
@@ -212,18 +214,19 @@ export function motors(list) {
   for (const c of list) { let v = voices.find(v => v.id === c.id), fresh = false; if (!v) { v = voices.find(v => v.id === null); if (!v) continue; v.id = c.id; fresh = true; }
     const [f0, k, lo, bright, two, low2, diesel, v8] = TYPE[c.kind] || TYPE.midsedan, odd = 1 + ((c.id * .618) % 1 - .5) * .12, near = 1 / (1 + (c.d / 7) ** 2) * clamp((75 - c.d) / 25), dop = clamp(1 - (c.closing || 0) / -343, .9, 1.1), T = fresh ? .001 : .08;
     let r = 0; const gears = [0, 5, 10, 16, 24, 40]; let i = 1; while (i < 5 && c.v > gears[i]) i++; r = i === 1 ? c.v / 5 : .42 + .58 * (c.v - gears[i - 1]) / (gears[i] - gears[i - 1]); const load = clamp(.35 + (c.acc || 0) * .5, .2, 1), f = f0 ? (f0 + f0 * k * .33 * r) * dop * odd : 1;
-    set(v.o.frequency, f, T); set(v.o2.frequency, f * (two || 1), T); set(v.sub.gain, low2 || 0, T); set(v.lp.frequency, f0 ? Math.min(6500, (480 + f * (9 + 18 * load * (.3 + r))) * bright) : 200, T); const e = f0 ? lo * 2.1 * (.5 + .5 * r + .5 * load) : 0; set(v.eg.gain, e, T); set(v.lope.frequency, f / 8, T); set(v.lg.gain, e * (v8 || 0) * (1 - .7 * r), T); set(v.cg.gain, (diesel || 0) * .055 * (.6 + .6 * load), T); set(v.tg.gain, .30 * clamp(c.v / 15) ** 1.3 * (1 + c.wet), T); set(v.bp.frequency, (950 + 75 * c.v) * (1 + .7 * c.wet), T); set(v.h.frequency, (300 + 95 * c.v) * dop, T); set(v.hg.gain, f0 ? 0 : .016 * lo * clamp(c.v / 3), T); set(v.p.pan, c.pan, T); set(v.g.gain, near * .9 * (c.inside ? .5 : 1), fresh ? .2 : .08); }
+    set(v.o.frequency, f, T); set(v.o2.frequency, f * (two || 1), T); set(v.sub.gain, low2 || 0, T); set(v.lp.frequency, f0 ? Math.min(6500, (480 + f * (9 + 18 * load * (.3 + r))) * bright) : 200, T); const e = f0 ? lo * 2.1 * (.5 + .5 * r + .5 * load) : 0; set(v.eg.gain, e, T); set(v.lope.frequency, f / 8, T); set(v.lg.gain, e * (v8 || 0) * (1 - .7 * r), T); set(v.cg.gain, (diesel || 0) * .055 * (.6 + .6 * load), T); set(v.tg.gain, .30 * clamp(c.v / 15) ** 1.3 * (1 + c.wet), T); set(v.bp.frequency, (950 + 75 * c.v) * (1 + .7 * c.wet), T); set(v.h.frequency, (300 + 95 * c.v) * dop, T); set(v.hg.gain, f0 ? 0 : .016 * lo * clamp(c.v / 3), T); set(v.p.pan, c.pan, T); set(v.g.gain, on('cars') ? near * .9 * (c.inside ? .5 : 1) : 0, fresh ? .2 : .08); }
 }
 // Aircraft: a propeller drone for the small one, a slow rumble for the jet far above
 export function planes(prop, jet) {
   if (!A || (!off && A.state !== 'running')) return; if (!air.g) { const g = node.gain(0), pn = node.pan(0), lp = node.filt('lowpass', 900, .6), am = node.gain(.7), o = A.createOscillator(), o2 = A.createOscillator(), l = A.createOscillator(), lg = node.gain(.25), n = A.createBufferSource(), nl = node.filt('lowpass', 700), ng = node.gain(.5); o.type = o2.type = 'sawtooth'; o.frequency.value = 78; o2.frequency.value = 79.3; l.frequency.value = 26; n.buffer = B.brown; n.loop = true; n.loopEnd = B.brown.end; wire(l, lg, am.gain); o.connect(lp); o2.connect(lp); wire(lp, am, g); wire(n, nl, ng, g); wire(g, pn, hush); const jg = node.gain(0), jp = node.pan(0), jl = node.filt('lowpass', 260); n.connect(jl); wire(jl, jg, jp, hush); for (const x of [o, o2, l]) x.start(); n.start(); air = { g, pn, o, o2, jg, jp, lp }; }
-  const now = A.currentTime, set = (a, v, T = .3) => a.setTargetAtTime(v, now, T); set(air.g.gain, prop ? prop1(prop.d) : 0); if (prop) { const k = clamp(1 + prop.closing / 343, .75, 1.3); set(air.o.frequency, 78 * k); set(air.o2.frequency, 79.3 * k); set(air.pn.pan, prop.pan); set(air.lp.frequency, 1500 / (1 + prop.d / 500) + 180); }
-  set(air.jg.gain, jet ? jet1(jet) : 0, 1.5); if (jet) set(air.jp.pan, jet.pan);
+  const now = A.currentTime, set = (a, v, T = .3) => a.setTargetAtTime(v, now, T); set(air.g.gain, prop && on('plane') ? prop1(prop.d) : 0); if (prop) { const k = clamp(1 + prop.closing / 343, .75, 1.3); set(air.o.frequency, 78 * k); set(air.o2.frequency, 79.3 * k); set(air.pn.pan, prop.pan); set(air.lp.frequency, 1500 / (1 + prop.d / 500) + 180); }
+  set(air.jg.gain, jet && on('jet') ? jet1(jet) : 0, 1.5); if (jet) set(air.jp.pan, jet.pan);
 }
 // How loud the planes are with distance. Until 2026-12-27 (OLD) the small one was PLANE / (1 + (d/330)²), heard from 2.3 km and over the wind
 // for about 25 s, and the jet .16 times its nearness, over 100 s. Now both fall off with the square of that curve and fade to nothing:
-// the small plane by 600 m, the jet by 3.5 km along its sky (r, planes.js ears). [loudest, half-way distance, fade from, silent at]
-const AIR = { prop: [.036, 260, 420, 600], jet: [.055, 1300, 2500, 3500] }, fall = ([k, h, a, b], d) => k / (1 + (d / h) ** 2) ** 2 * (1 - ss(a, b, d));
+// the small plane by 600 m, the jet by 3.5 km along its sky (r, planes.js ears). The jet .055 until 2026-12-28: with no wind under it, its
+// rumble was -54 dBFS A-weighted overhead; now -61. [loudest, half-way distance, fade from, silent at]
+const AIR = { prop: [.036, 260, 420, 600], jet: [.025, 1300, 2500, 3500] }, fall = ([k, h, a, b], d) => k / (1 + (d / h) ** 2) ** 2 * (1 - ss(a, b, d));
 const prop1 = d => OLD ? PLANE / (1 + (d / 330) ** 2) : fall(AIR.prop, d), jet1 = j => OLD ? .16 * j.near : fall(AIR.jet, j.r ?? (1 - j.near) * 12000);
 // Inside a photo orb the campus stands still: everything it was making fades out (the orb's own clicks still play)
 export function rest() {
