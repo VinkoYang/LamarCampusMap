@@ -113,7 +113,7 @@ async function boot() {
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
   await stage('picture'); props.update(0, .016, st.p, 0); lighter.gather(); once.thin(W.group, W.group.userData.walls); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
-  body.classList.add('gate'); body.classList.remove('loading'); stage('ready'); performance.mark('ready'); gate(); behind(); inside.lobbies();
+  body.classList.add('gate'); body.classList.remove('loading'); stage('ready'); performance.mark('ready'); gate(); behind();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame); if (Q.has('test')) speedTest();
 }
 // behind the start page, a little at a time: the people of the crowd, and the rooms that take long to build
