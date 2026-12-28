@@ -117,7 +117,7 @@
     // thirty seconds without anything new: offer to start over, while the loading goes on
     var last = '', still = 0, watch = setInterval(function () {
       if (!document.body.classList.contains('loading')) return clearInterval(watch);
-      var now = [performance.getEntriesByType('resource').length, window.campusBytes, stage].join(); if (now !== last) { last = now; still = 0; } else still++;
+      var now = [Object.keys(got).length, window.campusBytes, stage].join()      /* a try that failed is nothing new */; if (now !== last) { last = now; still = 0; } else still++;
       again.hidden = still < 30;
     }, 1000);
     // The button fills up while the campus loads: the files by their bytes, then the building by its steps. js/walk/loadsize.js, written by

@@ -1,6 +1,6 @@
 // Downloads that survive a weak connection. A first visit takes over a hundred files; without this, one that breaks off stops the whole campus.
 // A file that breaks off, or stands still while nothing else arrives either, is asked for again.
-const PAUSE = [500, 1500, 4000], QUIET = 15;      // ms before each new try; seconds without a single byte
+const PAUSE = [500, 1500, 4000], QUIET = 15, LONG = 180000;      // ms before each new try, the last one again and again for LONG ms; seconds without a single byte
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // Seconds since anything arrived, for all downloads together: with many at once, one may wait long for its turn. Counted in ticks, so a phone that was locked does not come back to a timeout.
@@ -21,7 +21,7 @@ async function once(url, kind) {
 // kind: json, arrayBuffer or blob. A file that is not there is not asked for again
 export async function file(url, kind) {
   const p = early.get(url); if (p) { early.delete(url); return p; }
-  for (let i = 0; ; i++) try { return await once(url, kind); } catch (e) { if (e.gone || i >= PAUSE.length) throw e; await wait(PAUSE[i]); }
+  const t0 = performance.now(); for (let i = 0; ; i++) try { return await once(url, kind); } catch (e) { if (e.gone || performance.now() - t0 > LONG) throw e; await wait(PAUSE[Math.min(i, PAUSE.length - 1)]); }      // a line that was dead for a minute goes on where it stopped
 }
 // begins with a file that is needed later on; the next one to ask for it gets it
 const early = new Map(); export function soon(url, kind) { const p = file(url, kind); p.catch(() => {}); early.set(url, p); }
