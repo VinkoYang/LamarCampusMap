@@ -51,9 +51,10 @@ export class Inside {
   lobbies() { new THREE.TextureLoader().load('img/walk/lobbies.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; peek.uLob.value = t; peek.uLobK.value = 1; }); }
   // an open door for a way in. m: room → world; e: the way out in the room { x, z, face }
   open(d, m, e, wood) {
-    const W = this.w; this.walls ||= W.group.userData.walls || W.group.children.find(o => o.isMesh && o.geometry.attributes.wl); a.set(e.x, 1.2, e.z).applyMatrix4(m); c.set(-Math.sin(e.face), 0, -Math.cos(e.face)).transformDirection(m);
+    const W = this.w; const walls = W.group.userData.walls || (this.walls ||= W.group.children.find(o => o.isMesh && o.geometry.attributes.wl));      // in pieces by the time a late building asks
+    a.set(e.x, 1.2, e.z).applyMatrix4(m); c.set(-Math.sin(e.face), 0, -Math.cos(e.face)).transformDirection(m);
     // where the facade stands: the last wall within three metres on the way out
-    const ray = new THREE.Raycaster(a, c, 0, 9), hits = () => { const H = d.at ? [] : ray.intersectObject(this.walls), near = H.filter(h => h.distance < 3.6); return near[near.length - 1] || H[0]; }; let H = hits();
+    const ray = new THREE.Raycaster(a, c, 0, 9), hits = () => { const H = d.at ? [] : ray.intersectObject(walls, false), near = H.filter(h => h.distance < 3.6); return near[near.length - 1] || H[0]; }; let H = hits();
     if (H) { const f = H.face.normal.clone(); f.y = 0; f.normalize(); if (f.dot(c) < 0) f.negate(); if (f.dot(c) < .97) { c.copy(f); H = hits() || H; } else c.copy(f); } d.way = e; b.copy(d.at || (H ? H.point : a.clone().addScaledVector(c, 1))); const y = d.y ?? Math.max(W.stand(b.x + c.x * .8, b.z + c.z * .8), W.height(b.x, b.z)), ry = Math.atan2(c.x, c.z), o = wood ? { w: 1.15, h: 2.24, wood } : { w: 1.9, h: 2.3 };
     d.hit = { x: b.x, z: b.z, nx: c.x, nz: c.z }; d.x = b.x + c.x * 1.7; d.z = b.z + c.z * 1.7;
     const k = new Kit(), g = [], L = leaves(k, g, [b.x + c.x * .03, y, b.z + c.z * .03], ry, o); for (const l of L) W.solid.line(...l, .05, y - 1, y + 2);

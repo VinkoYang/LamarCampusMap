@@ -17,10 +17,10 @@ export function over(t) { const c = t.image; if (!on || !c?.width) return; if (c
 // The same for shapes that never change: the page's own copy goes as soon as the chip has one. What is still read later keeps it:
 // walls, where doors are looked for, and whatever is marked with read
 export function thin(root, ...not) {
-  if (!on) return; const no = new Set(not.map(o => o?.geometry || o));
+  if (!on) return; const no = new Set(not.map(o => o?.geometry || o)), keep = new Set([...no].flatMap(g => [g?.attributes?.position, g?.index]));      // the walls are drawn in pieces that share their points: without them, a building whose rooms arrive late would not find its own front
   root.traverse(o => {
     const g = o.geometry; if (!(o.isMesh || o.isLine || o.isPoints) || o.isSkinnedMesh || !g || no.has(g)) return; if (!g.boundingSphere) g.computeBoundingSphere();
-    for (const a of [...Object.values(g.attributes), g.index]) if (a && !a.read && !a.isInterleavedBufferAttribute && !a.isInstancedBufferAttribute && a.usage === 35044 && !a.version) a.onUpload(drop);
+    for (const a of [...Object.values(g.attributes), g.index]) if (a && !a.read && !keep.has(a) && !a.isInterleavedBufferAttribute && !a.isInstancedBufferAttribute && a.usage === 35044 && !a.version) a.onUpload(drop);
   });
 }
 function drop() { this.array = new this.array.constructor(0); }
