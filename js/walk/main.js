@@ -31,7 +31,7 @@ import { Game } from './game.js';
 import { Hear } from './hear.js';
 import { INTRO, SPOTS, tx } from './guide.js';
 import { Fleet } from './vehicles.js';
-import { openPad, stairAt } from './covered.js';
+import { openPad } from './covered.js'; import { stairSpeed } from './treads.js';
 import * as sound from './sound.js';
 import * as chat from './chat.js';
 import { t, zh, apply, help, turnText } from './i18n.js';
@@ -300,9 +300,9 @@ function gravity(dt) {
   if (K('Space') && !st.air && !st.dip) { st.dip = .10; st.keys.delete('Space'); } if (st.dip && (st.dip = Math.max(0, st.dip - dt)) === 0) { st.vy = 4.3; st.air = true; } const g = W.floor(st.p.x, st.p.z, st.p.y);
   if (st.air || st.p.y > g + .5) { st.air = true; st.vy -= 12 * dt; st.p.y += st.vy * dt; if (st.p.y <= g) { st.p.y = g; st.air = false; st.vy = 0; sound.play.land(); } } else st.p.y += (g - st.p.y) * Math.min(1, dt * 14);
 }
-const onStairs = run => st.mode === 'foot' && !rooms?.now && stairAt(W, st.p.x, -st.p.z, .15) ? run ? 1.9 : 1 : 0;      // one tread a step, two when running
+const onStairs = run => st.mode === 'foot' ? stairSpeed(W, st.p, run) : 0;      // one tread a step, two when running
 function autoWalk(dt, v) {
-  const top = onStairs(true); if (top) v = Math.min(v, top);   const r = st.route; r.s = Math.min(r.length, r.s + v * dt); st.v = v; st.moved = v * dt; st.bob += v * dt; const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 7)));
+  const top = onStairs(false); if (top) v = Math.min(v, top);   const r = st.route; r.s = Math.min(r.length, r.s + v * dt); st.v = v; st.moved = v * dt; st.bob += v * dt; const [x, z] = W.toXZ(pointAlong(r.coords, r.cum, r.s)), [ax, az] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + 7)));
   if (Math.hypot(ax - x, az - z) > 1) { st.face = turnTo(st.face, Math.atan2(ax - x, az - z), dt * 5); if (!drag && document.pointerLockElement !== view) { st.yaw = turnTo(st.yaw, Math.atan2(x - ax, z - az), dt * 1.8); st.pitch += (-.03 - st.pitch) * Math.min(1, dt); } } const [hx, hz] = W.toXZ(pointAlong(r.coords, r.cum, Math.min(r.length, r.s + .8))), [kx, kz] = W.toXZ(pointAlong(r.coords, r.cum, Math.max(0, r.s - .8))), hl = Math.hypot(hx - kx, hz - kz) || 1, ux = (hx - kx) / hl, uz = (hz - kz) / hl, o = W.dodge(x, z, ux, uz, 0, v * .8, .32); r.o = (r.o || 0) + Math.max(-3 * dt, Math.min(3 * dt, o - (r.o || 0))); st.p.x = x - uz * r.o; st.p.z = z + ux * r.o;
 }
 
