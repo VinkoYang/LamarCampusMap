@@ -2,7 +2,7 @@
 import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 import { curve } from './traffic.js';
-import { stairAt } from './covered.js'; import { captured, play, shake, shakeT, eating } from './moves.js'; import { joints } from './people.js';
+import { stairAt } from './covered.js'; import { careful } from './treads.js'; import { captured, play, shake, shakeT, eating } from './moves.js'; import { joints } from './people.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 // share of the full crowd by hour: made up, there is no count of people behind it
@@ -126,7 +126,7 @@ export class Crowd {
       } else if (!c.talk) p.speed = 0;
       if (c.talk) { p.speed *= .8; const y = ang(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw); if (c.role !== 'sit' && c.aim === undefined) p.yaw += y * Math.min(1, D * 4); if (c.aim !== undefined) p.yaw += ang(c.aim - p.yaw) * Math.min(1, D * 5); }
       const pal = u.M.length > 1 && u.kind !== 'dance' ? (u.kind === 'show' ? u.M[c === u.M[0] ? 1 + ((u.T / 4 | 0) % (u.M.length - 1)) : 0] : c === sp ? u.M[((u.who || 0) + 1) % u.M.length] : sp) : null; p.lookAt = c.talk || e < 1.8 || this.notice(c, u, P, e, D) ? P : pal && (u.role !== 'walk' || !u.quiet) ? pal.p.pos : talk && !c.talk ? P : null;
-      if (p.pose?.call) { if (c.talk) { p.pose = null; c.say = null; } else p.clock += D; } p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (e > 9 && (a < -6 || (W.q.low && Math.abs((p.pos.x - cam.position.x) * cam.dz - (p.pos.z - cam.position.z) * cam.dx) > Math.max(0, a) * cam.wide + 5))) { p.root.visible = false; continue; } } p.root.visible = true; p.careful = e < 30 && !W.q.low; p.update(D);
+      if (p.pose?.call) { if (c.talk) { p.pose = null; c.say = null; } else p.clock += D; } p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (e > 9 && (a < -6 || (W.q.low && Math.abs((p.pos.x - cam.position.x) * cam.dz - (p.pos.z - cam.position.z) * cam.dx) > Math.max(0, a) * cam.wide + 5))) { p.root.visible = false; continue; } } p.root.visible = true; p.careful = W.q.low ? careful(W, p, cam, tick) : e < 30; p.update(D);
     }
   }
   // two who have just stopped to talk: some shake hands or give a high five first. They step to the distance at which the captured hands meet
