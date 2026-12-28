@@ -1,11 +1,11 @@
 // The rooms seen from the street. While you are near a building you can enter, its room is drawn from your place into a picture, and
 // the glass of the facade and the open doorways show that picture. Also here: the open doors themselves, and the light inside the rooms.
 import * as THREE from 'three';
-import { Kit, kitMaterial } from './kit.js'; import { room as warm } from './warm.js';
+import { Kit, kitMaterial } from './kit.js'; import { room as warm } from './warm.js'; import { LOBBIES } from './lobbies.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), inv = new THREE.Matrix4(), N = 24, FAR = 75, DARK = '#26282a';
-// what the facade shader and the doorways read
-export const peek = { uInT: { value: null }, uInD: { value: null }, uInK: { value: 0 }, uInM: { value: new THREE.Matrix4() }, uInP: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uInQ: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uInN: { value: 0 }, uInZ: { value: new THREE.Vector2(.12, 7000) }, uInB: { value: 1 }, uInR: { value: new THREE.Vector2(1, 1) } };
+// what the facade shader and the doorways read. uInV: from the world to the picture, as it was when the picture was drawn
+export const peek = { uInT: { value: null }, uInD: { value: null }, uInK: { value: 0 }, uInM: { value: new THREE.Matrix4() }, uInP: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uInQ: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uInN: { value: 0 }, uInZ: { value: new THREE.Vector2(.12, 7000) }, uInB: { value: 1 }, uInR: { value: new THREE.Vector2(1, 1) }, uInV: { value: new THREE.Matrix4() }, uLob: { value: null }, uLobK: { value: 0 } };
 
 // two leaves (or one of boards) swung out of an opening w wide; z = 0 is the wall, +z the street
 export function leaves(k, glass, at, ry, { w = 1.9, h = 2.3, wood = null } = {}) {
@@ -31,14 +31,24 @@ export function passage(R, d, color) {
   for (const i of [0, 1]) q(v(A[i], 0), v(B[i], 0), v(B[i], T), v(A[i], T)); q(v(A[0], T), v(A[1], T), v(B[1], T), v(B[0], T)); mesh(color); q(v(A[0], .003), v(A[1], .003), v(B[1], .003), v(B[0], .003)); mesh('#8d8f8e'); roomLeaves(R, f.x, f.z, Math.atan2(n.x, n.z));
 }
 
-const HOLE = { vertexShader: 'varying vec2 vQ; void main(){ vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `uniform sampler2D uInT; uniform vec2 uInR; uniform float uInK, uInB, on, uNight; varying vec2 vQ;
-  void main(){ vec3 c = mix(vec3(.05, .048, .042), vec3(.42, .33, .22), uNight * .8) * (.6 + .5 * vQ.y); if (on > .5) { vec4 t = texture2D(uInT, gl_FragCoord.xy / uInR); c = mix(c, t.rgb * uInB, uInK * t.a); } gl_FragColor = vec4(c, 1.);
+// An open doorway. Three things may be in it, one over the other: warm light, the small picture of this lobby that was taken once by
+// tools/shoot_lobbies.mjs, and the room itself while it is drawn. The small picture hangs DEEP metres behind the door, so it moves as you walk by.
+export const DEEP = 3.5, TALL = 4.04, WIDE = 5.05, EYE = 1.6;
+const HOLE = { vertexShader: `uniform mat4 uInV; varying vec2 vQ; varying vec3 vP, vD; varying vec4 vS; void main(){ vQ = uv; vP = position; vD = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vS = uInV * modelMatrix * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, fragmentShader: `uniform sampler2D uInT, uLob; uniform vec4 uTile; uniform float uInK, uInB, uLobK, uMid, on, uNight; varying vec2 vQ; varying vec3 vP, vD; varying vec4 vS;
+  void main(){ vec3 c = mix(vec3(.40, .34, .26), vec3(.42, .33, .22), uNight * .8) * (.6 + .5 * vQ.y);
+    if (uTile.z > 0.) { vec2 q = vP.xy + vD.xy * (float(${DEEP}) / max(.25, -vD.z)); q = clamp(.5 + vec2(q.x, q.y - uMid) / vec2(${WIDE}, ${TALL}), .01, .99); c = mix(c, texture2D(uLob, uTile.xy + q * uTile.zw).rgb * uInB, uLobK); }
+    if (on > .5) { vec4 t = texture2D(uInT, vS.xy / vS.w * .5 + .5); c = mix(c, t.rgb * uInB, uInK * t.a); } gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   }` };
 
+// where the picture of a building is on the sheet
+function tile(id) { const i = LOBBIES.ids.indexOf(id), { across: A, down: D } = LOBBIES; return i < 0 ? new THREE.Vector4() : new THREE.Vector4(i % A / A, 1 - (Math.floor(i / A) + 1) / D, 1 / A, 1 / D); }
+
 export class Inside {
   constructor(R, W, rooms) { this.R = R; this.w = W; this.rooms = rooms; this.cam = new THREE.PerspectiveCamera(); this.cam.matrixAutoUpdate = false; this.group = new THREE.Group(); W.group.add(this.group); this.doors = []; this.n = 0; this.size = new THREE.Vector2(); this.far = V().set(0, -4, 0); }
+  // the sheet of small pictures; called once the campus is up, so that nobody waits for it
+  lobbies() { new THREE.TextureLoader().load('img/walk/lobbies.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; peek.uLob.value = t; peek.uLobK.value = 1; }); }
   // an open door for a way in. m: room → world; e: the way out in the room { x, z, face }
   open(d, m, e, wood) {
     const W = this.w; this.walls ||= W.group.userData.walls || W.group.children.find(o => o.isMesh && o.geometry.attributes.wl); a.set(e.x, 1.2, e.z).applyMatrix4(m); c.set(-Math.sin(e.face), 0, -Math.cos(e.face)).transformDirection(m);
@@ -48,7 +58,7 @@ export class Inside {
     d.hit = { x: b.x, z: b.z, nx: c.x, nz: c.z }; d.x = b.x + c.x * 1.7; d.z = b.z + c.z * 1.7;
     const k = new Kit(), g = [], L = leaves(k, g, [b.x + c.x * .03, y, b.z + c.z * .03], ry, o); for (const l of L) W.solid.line(...l, .05, y - 1, y + 2);
     if (!wood && [-1, 0, 1].some(s => W.grassAt(b.x + c.x * 1.4 + c.z * s, b.z + c.z * 1.4 - c.x * s))) k.box(b.x + c.x * 1.1, y - .03, b.z + c.z * 1.1, 3.2, .12, 2.2, '#b9b5a9', 0, ry);      // a slab where the door would open on grass
-    const hole = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.ShaderMaterial({ ...HOLE, uniforms: { ...peek, on: { value: 0 }, uNight: W.u.night } })); hole.position.set(b.x + c.x * .03, y + o.h / 2, b.z + c.z * .03); hole.rotation.y = ry; d.hole = hole;
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.ShaderMaterial({ ...HOLE, uniforms: { ...peek, on: { value: 0 }, uNight: W.u.night, uTile: { value: tile(d.id) }, uMid: { value: EYE - o.h / 2 } } })); hole.position.set(b.x + c.x * .03, y + o.h / 2, b.z + c.z * .03); hole.rotation.y = ry; d.hole = hole;
     const s = new THREE.Mesh(k.geometry(), kitMaterial(W)); s.castShadow = s.receiveShadow = true; this.group.add(s, hole, ...g); this.doors.push(d); if (!wood) this.path(d);
   }
   // a paved way from the door to the nearest pavement, where the map has grass in front of it
@@ -60,27 +70,29 @@ export class Inside {
   }
   // the door you walk into, if any
   into(P, ux, uz) { for (const d of this.doors) { const h = d.hit, x = P.x - h.x, z = P.z - h.z, f = x * h.nx + z * h.nz; if (f > -.6 && f < .78 && Math.abs(x * h.nz - z * h.nx) < .8 && ux * h.nx + uz * h.nz < -.6) return d; } return null; }
-  // draws the closest room, if one is near and in view
+  // Draws the closest room, if one is near and in view. lean: a phone that falls behind gets the doorway only, in a smaller picture, every third time
   draw(time, dt, cam, night, dull, low) {
     let best = null, D = this.from ?? FAR; for (const d of this.doors) { const l = Math.hypot(d.x - cam.position.x, d.hole.position.y - cam.position.y, d.z - cam.position.z); if (l < D) { D = l; best = d; } } if (this.via) { best = this.via; D = 1; }      // somebody walks through this one now
     // a phone keeps one building, and changes over only when another is clearly closer: between two of them it would build for ever
     else if (low) { const k = d => d.key || d.id, had = Object.keys(this.rooms.made)[0] || Object.keys(this.rooms.half)[0]; if (had && (!best || k(best) !== had)) { let e = null, E = D + (best ? 8 : 15); for (const d of this.doors) if (k(d) === had) { const l = Math.hypot(d.x - cam.position.x, d.hole.position.y - cam.position.y, d.z - cam.position.z); if (l < E) { E = l; e = d; } } if (e) { best = e; D = E; } } this.rooms.keep(best && k(best)); }
-    const u = peek.uInK; let show = false; if (best && (this.via || this.rooms.ahead(best, 4))) { const o = this.rooms.build(best, this.me); this.n++; if (!o.warm) warm(o, this.target(low), this.guest); show = (o.ready || !!this.via) && D < (this.reach ?? FAR) && this.shot(o, best, cam, time, dt, night, dull, low); }
-    if (this.last !== best?.id) { u.value = 0; this.last = best?.id; for (const d of this.doors) d.hole.material.uniforms.on.value = d.id === best?.id ? 1 : 0; }
+    const u = peek.uInK; let show = false; if (best && (this.via || this.rooms.ahead(best, 4))) { const o = this.rooms.build(best, this.me); this.n++; if (!o.warm) warm(o, this.target(low), this.guest); if ((o.ready || !!this.via) && D < (this.reach ?? FAR)) { this.gone = (this.gone || 0) + dt; const now = `${best.id} ${this.lean ? best.n : ''}`; if (this.lean && this.n % 3 !== 1 && this.of === now) show = this.saw; else { show = this.saw = this.shot(o, best, cam, time, this.gone, night, dull, low); this.gone = 0; this.of = now; } } else this.of = null; }
+    const which = best && `${best.id} ${this.lean ? best.n : ''}`; if (this.last !== which) { u.value = 0; this.last = which; for (const d of this.doors) d.hole.material.uniforms.on.value = best && (this.lean ? d === best : d.id === best.id) ? 1 : 0; }
     u.value = show ? Math.min(1, u.value + dt * 2.5) * 1 : 0; if (show) u.value = Math.min(u.value, Math.max(0, Math.min(1, ((this.reach || FAR) - D) / (this.reach < 40 ? 6 : 12))));
   }
   // the picture the rooms are drawn into, as large as the screen asks for
   target(low) {
-    this.R.getDrawingBufferSize(this.size); const k = low ? .5 : .7, w = Math.max(2, this.size.x * k | 0), h = Math.max(2, this.size.y * k | 0);
+    this.R.getDrawingBufferSize(this.size); const k = this.lean ? .3 : low ? .5 : .7, w = Math.max(2, this.size.x * k | 0), h = Math.max(2, this.size.y * k | 0);
     if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: low ? 0 : 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); peek.uInT.value = this.rt.texture; peek.uInD.value = this.rt.depthTexture; } if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); return this.rt;
   }
   shot(o, d, cam, time, dt, night, dull, low) {
     const R = this.R, c2 = this.cam, m = o.m; if (!m) return false; c2.projectionMatrix.copy(cam.projectionMatrix); c2.projectionMatrixInverse.copy(cam.projectionMatrixInverse); inv.copy(m).invert(); c2.matrix.multiplyMatrices(inv, cam.matrixWorld); c2.matrixWorld.copy(c2.matrix); c2.matrixWorldAutoUpdate = false; c2.matrixWorldInverse.copy(c2.matrixWorld).invert(); a.setFromMatrixPosition(c2.matrixWorld);
     // panes that face you, and the part of the screen they take
     let n = 0, x0 = 1, y0 = 1, x1 = -1, y1 = -1; const vp = this.vp ||= new THREE.Matrix4(); vp.multiplyMatrices(c2.projectionMatrix, c2.matrixWorldInverse);
-    for (const g of o.glass) { if ((a.x - g.x) * g.nx + (a.z - g.z) * g.nz < .2 || n >= N) continue; const h = g.h || 2.6; let near = false, X0 = 1, Y0 = 1, X1 = -1, Y1 = -1; for (const s of [-1, 1]) for (const v of [-1, 1]) for (const f of [0, 5]) { b.set(g.x + g.nz * s * (g.w / 2 + .5) + g.nx * f, g.y + v * h, g.z - g.nx * s * (g.w / 2 + .5) + g.nz * f); const e = vp.elements, w = e[3] * b.x + e[7] * b.y + e[11] * b.z + e[15]; if (w < .1) { near = true; continue; } b.applyMatrix4(vp); X0 = Math.min(X0, b.x); X1 = Math.max(X1, b.x); Y0 = Math.min(Y0, b.y); Y1 = Math.max(Y1, b.y); }
+    if (!this.lean) for (const g of o.glass) { if ((a.x - g.x) * g.nx + (a.z - g.z) * g.nz < .2 || n >= N) continue; const h = g.h || 2.6; let near = false, X0 = 1, Y0 = 1, X1 = -1, Y1 = -1; for (const s of [-1, 1]) for (const v of [-1, 1]) for (const f of [0, 5]) { b.set(g.x + g.nz * s * (g.w / 2 + .5) + g.nx * f, g.y + v * h, g.z - g.nx * s * (g.w / 2 + .5) + g.nz * f); const e = vp.elements, w = e[3] * b.x + e[7] * b.y + e[11] * b.z + e[15]; if (w < .1) { near = true; continue; } b.applyMatrix4(vp); X0 = Math.min(X0, b.x); X1 = Math.max(X1, b.x); Y0 = Math.min(Y0, b.y); Y1 = Math.max(Y1, b.y); }
       if (near) { X0 = Y0 = -1; X1 = Y1 = 1; } if (X1 <= -1 || X0 >= 1 || Y1 <= -1 || Y0 >= 1) continue; x0 = Math.min(x0, X0); x1 = Math.max(x1, X1); y0 = Math.min(y0, Y0); y1 = Math.max(y1, Y1); peek.uInP.value[n].set(g.x, g.z, g.nx, g.nz); peek.uInQ.value[n++].set(g.w / 2 + .5, g.y, h); }
-    if (this.via) { x0 = y0 = -1; x1 = y1 = 1; } else if (!n) return false; peek.uInN.value = n; peek.uInM.value.copy(inv); peek.uInB.value = .8 + .25 * night; R.getDrawingBufferSize(this.size); peek.uInR.value.copy(this.size);
+    // the doorway alone, when that is all there is to draw or the door has no glass beside it
+    if (!n && !this.via) { const g = d.hole.geometry.parameters, e = vp.elements; let near = false; b.copy(cam.position); d.hole.worldToLocal(b); if (b.z < 0) return false; for (const s of [-1, 1]) for (const v of [-1, 1]) { b.set(s * g.width / 2, v * g.height / 2, 0); d.hole.localToWorld(b).applyMatrix4(inv); if (e[3] * b.x + e[7] * b.y + e[11] * b.z + e[15] < .1) { near = true; continue; } b.applyMatrix4(vp); x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x); y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y); } if (near) { x0 = y0 = -1; x1 = y1 = 1; } if (x1 <= -1 || x0 >= 1 || y1 <= -1 || y0 >= 1) return false; }
+    if (this.via) { x0 = y0 = -1; x1 = y1 = 1; } peek.uInN.value = n; peek.uInM.value.copy(inv); peek.uInB.value = .8 + .25 * night; R.getDrawingBufferSize(this.size); peek.uInR.value.copy(this.size); peek.uInV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     const { width: w, height: h } = this.target(low);
     const X = Math.max(0, Math.floor((Math.max(-1, x0) + 1) / 2 * w) - 2), Y = Math.max(0, Math.floor((Math.max(-1, y0) + 1) / 2 * h) - 2); this.rt.scissor.set(X, Y, Math.min(w - X, Math.ceil((Math.min(1, x1) + 1) / 2 * w) - X + 2), Math.min(h - Y, Math.ceil((Math.min(1, y1) + 1) / 2 * h) - Y + 2)); this.rt.scissorTest = true;
     // the room lives on: its people walk, and the lamps throw their shadows round the point you look at

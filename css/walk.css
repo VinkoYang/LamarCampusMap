@@ -44,6 +44,9 @@ kbd { font: 700 12px var(--body); border: 1px solid currentColor; border-radius:
 .year div { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 5px; } .year button { padding: 5px 0; color: var(--mute); text-align: left; } .year .on { color: var(--ink); font-weight: 700; }
 #names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #names div { position: absolute; left: 0; top: 0; white-space: nowrap; background: var(--paper); color: var(--ink); font: 700 13px var(--body); padding: 3px 8px; border-left: 4px solid var(--red); will-change: transform; }
+#door { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; background: var(--red); color: #fff; font: 700 14px var(--body); padding: 5px 11px; will-change: transform; }
+#door::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--red); }
+#door[hidden], .inphoto #door, .photo #door { display: none; }
 #names span { font-weight: 400; color: var(--mute); margin-left: 6px; }
 
 #prompt { position: fixed; z-index: 3; left: 50%; bottom: calc(26px + var(--b)); transform: translateX(-50%); max-width: calc(100vw - 32px); display: flex; gap: 4px; }

@@ -112,7 +112,7 @@ async function boot() {
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
   $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); once.thin(W.group, W.group.userData.walls); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
-  body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate(); behind();
+  body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate(); behind(); inside.lobbies();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame); if (Q.has('test')) speedTest();
 }
 // behind the start page, a little at a time: the people of the crowd, and the rooms that take long to build
@@ -186,15 +186,16 @@ function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) 
 
 // ── size and picture quality: follows the measured frame time ──
 const prMax = Math.min(devicePixelRatio, frail ? 1 : low ? 1.5 : 1.75), PMIN = Math.min(prMax, low ? .8 : .75);
-let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
+let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = 0, rest = 15, eased = false;      // thrift: 0 full, 1 of the rooms behind glass only the closest doorway, 2 fewer people and shadows drawn less often
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); cam.wide = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 1.15; if (sky?.snow) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
+const spare = n => { if (eased) { rest = Math.min(120, rest * 2); eased = false; } thrift = n; };      // back too early: wait twice as long the next time
 function pace(dt) {                    // judged on the mean of 40 frames: aim for 45 a second or better, first with fewer pixels, then with less to draw
   if (dt > .2 || st.test) return; sum += dt; if (++count < 40) return; const m = sum / count; sum = count = 0;
   if (m > (low ? .0235 : .029)) {
     calm = 0; dud = was && m > was * .95 ? dud + 1 : 0; was = m;
-    if (dud === 2) { pr = Math.min(prMax, pr / .74); thrift = Math.max(thrift, 1); fit(); return; }      // fewer pixels did not help, so give them back
-    if (dud < 2 && pr > PMIN) { pr = Math.max(PMIN, pr * .86); fit(); } else if (post) { post = null; fit(); } else if (thrift < 2) thrift++; else if (crowd.want > 45) crowd.count = 45; else if (low && crowd.want > 28) crowd.count = 28; else if (crowd.want > 16) crowd.count = 16; else if (low && crowd.want > 6) crowd.count = 6;
-  } else { was = 0; if (m > .0178 || ++calm < 15) return; calm = 0; if (pr < prMax) { pr = Math.min(prMax, pr * 1.1); fit(); } else if (crowd.want < CROWD[cfg.crowd]) crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); }
+    if (dud === 2) { pr = Math.min(prMax, pr / .74); if (!thrift) spare(1); fit(); return; }      // fewer pixels did not help, so give them back
+    if (dud < 2 && pr > PMIN) { pr = Math.max(PMIN, pr * .86); fit(); } else if (post) { post = null; fit(); } else if (thrift < 2) spare(thrift + 1); else if (crowd.want > 45) crowd.count = 45; else if (low && crowd.want > 28) crowd.count = 28; else if (crowd.want > 16) crowd.count = 16; else if (low && crowd.want > 6) crowd.count = 6;
+  } else { was = 0; if (m > .0178 || ++calm < (thrift ? rest : 15)) return; calm = 0; if (thrift) { thrift--; eased = true; } else if (pr < prMax) { pr = Math.min(prMax, pr * 1.1); fit(); } else if (crowd.want < CROWD[cfg.crowd]) crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); }
 }
 
 // ── moving ──
@@ -477,7 +478,7 @@ function look() {
     const D = rooms.near(P), g = game.act(P), O = orbs?.near(P), n = D && orbs?.count(D.id); if (g) a = g; else if (O && (!D || O.d < 1.6)) a = photoAct(O.o); else if (D) a = ['Go inside', () => pass(D, true), t(D.name) + (n ? zh() ? `，里面还有 ${n} 个实景照片` : `. ${n} more photos inside` : '')]; else if (join?.near(P)) a = join.act(P); else if (gladysTown.left <= 0 && Math.hypot(P.x - gladysTown.at[0], P.z - gladysTown.at[1]) < 8) a = ['Set off the gusher', () => { gladysTown.blow(); sound.play.gush(); game.event('gush'); }]; else if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
     else if (s) { const L = line.r.len, d = ((s.s - line.s) % L + L) % L, zip = line.kind === 'zip'; a = d > 160 ? [zip ? 'Call the city bus' : 'Call the shuttle', () => { traffic.call(line, s); toast(t('Hop on when it stops')); }, t(s.name)] : [zip ? 'The city bus is coming' : 'The shuttle is coming', () => toast(t('Hop on when it stops')), t(s.name)]; } else if (Math.hypot(P.x - QUAD[0], P.z - QUAD[1]) < 32 && W.grassAt(P.x, P.z)) a = ['Play frisbee', () => frisbee()];
   }
-  act = a; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
+  act = a; $('act').dataset.in = a?.[0] === 'Go inside' ? 1 : 0; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
   const on = p && !a && $('card').hidden && !talk && !st.photo; $('look').hidden = !on; if (on && $('look-name').textContent !== p.name) $('look-name').textContent = p.name; $('b-look').hidden = !(p && a);
 }
 const photoAct = o => [zh() ? '走进去看实景' : touch ? 'Enter photo' : 'Step inside the photo', () => orbs.enter(o), orbs.name(o), 1];
@@ -524,6 +525,13 @@ $('near').onclick = e => { const n = $('near'); if (n.classList.contains('min'))
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
+// From eight metres on a sign over an open door says that you can walk in, whatever the button below is for
+let atDoor = null; const doorAt = new THREE.Vector3();
+function doorSign() {
+  let d = null, D = 8; if (st.playing && !rooms.now && !st.fly && !st.photo && !st.pass && st.mode === 'foot' && !talk && !fr && $('act').dataset.in !== '1') for (const q of rooms.doors) { if (!q.hit || !q.hole) continue; const x = st.p.x - q.hit.x, z = st.p.z - q.hit.z, l = Math.hypot(x, z); if (l < D && x * q.hit.nx + z * q.hit.nz > 0) { D = l; d = q; } }
+  if (d) { doorAt.copy(d.hole.position); doorAt.y += d.hole.geometry.parameters.height / 2 + .3; doorAt.project(cam); if (doorAt.z > 1 || Math.abs(doorAt.x) > .95 || doorAt.y < -1) d = null; }
+  const e = $('door'); if (d !== atDoor) { atDoor = d; e.hidden = !d; if (d) e.textContent = t('Go inside'); } if (d) e.style.transform = `translate(${(doorAt.x + 1) / 2 * innerWidth | 0}px,${Math.max(120, (1 - doorAt.y) / 2 * innerHeight) | 0}px) translate(-50%,-100%)`;
+}
 function names() {
   const on = st.names || K('KeyN'); $('names').hidden = !on; if (!on) return;
   const L = []; for (const p of places.values()) { const [x, y] = p.b.c, d = Math.hypot(x - cam.position.x, -y - cam.position.z); if (d > (st.fly ? 900 : 380)) continue; v3.set(x, p.b.g + p.b.top + 2, -y).project(cam); if (v3.z < 1 && Math.abs(v3.x) < 1 && v3.y < 1.6 && v3.y > -1) L.push([d, p, (v3.x + 1) / 2 * innerWidth, Math.max(76, (1 - v3.y) / 2 * innerHeight)]); }
@@ -758,13 +766,13 @@ function frame(ms) {
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   if (orbs) { orbs.lens(); if (orbs.side) me.root.visible = false; orbs.update(time, dt, st.p, rooms.now, st.playing && st.mode === 'foot' && !stop && !st.fly && !st.photo && !st.pass && !st.auto && !talk && !fr && !join?.on && !game.job && !(game.touring >= 0)); }
-  if (rooms?.now) { const o = rooms.now; R.shadowMap.autoUpdate = true; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); orbs?.over(); if (shot) save(); return; }
-  cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
+  if (rooms?.now) { const o = rooms.now; doorSign(); R.shadowMap.autoUpdate = true; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); orbs?.over(); if (shot) save(); return; }
+  cam.updateMatrixWorld(); if (rooms) doorSign(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); life.update(time, dt, P, R.domElement.height); fixtures.update(time); shelters.update(); fields.glowing(cam.position); active?.update(time, dt, st.p, cam); doings?.update(time, dt, st.p, cam); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly, cam); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
-  if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
+  if (inside) { inside.me = me.id; inside.guest = me; inside.lean = low && !!thrift && !inside.via; inside.reach = !low || inside.via ? 75 : thrift || frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
   inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
