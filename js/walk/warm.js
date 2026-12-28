@@ -9,7 +9,7 @@ const eye = new THREE.PerspectiveCamera(); let R = null, line = Promise.resolve(
 export const use = r => { R = r; };
 // pictures, one per frame; resolves when the last of them is over
 export function feed(list) { if (!R) return line; for (const t of list) line = line.then(async () => { const im = t.image; await im?.decode?.().catch(() => {}); if (t.image) R.initTexture(t); await wait(12); }).catch(() => {}); return line; }
-const maps = s => { const L = new Set(); s.traverse(o => { for (const m of [o.material].flat()) for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap']) if (m?.[k]?.image) L.add(m[k]); }); return [...L]; };
+export const maps = s => { const L = new Set(); s.traverse(o => { for (const m of [o.material].flat()) for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap']) if (m?.[k]?.image) L.add(m[k]); }); return [...L]; };
 
 // builds the programs for what the visitor sees: straight to the screen, or into a picture that is worked on afterwards, which takes other ones
 let deep = null; function made(...a) { const was = R.getRenderTarget(); R.setRenderTarget(deep); try { return R.compileAsync(...a); } finally { R.setRenderTarget(was); } }

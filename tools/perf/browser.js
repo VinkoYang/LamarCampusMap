@@ -1,6 +1,6 @@
 // A Chrome of its own for the checks in this folder: serves the repository, opens a clean profile in the background, runs code in the
 // page. For development only: walk.html never loads this file. Used by regress.js and same.js; perf.js has its own, with a real window.
-import { createServer } from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';
 
 export const wait = s => new Promise(r => setTimeout(r, s * 1000)), root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', geojson: 'application/json', webmanifest: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', jpg: 'image/jpeg', mp3: 'audio/mpeg' };
@@ -8,15 +8,17 @@ const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 // The same dice in every run, so that two versions of the page can be laid side by side: cars, clothes and paths come out alike
 const DICE = `(() => { let a = 20261225; window.dice = s => { a = s >>> 0; }; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();`;
 
-// from: the folder to serve; dice: false for true chance; more: extra Chrome switches; change(path, text): the served script, rewritten; first: a script of the check that runs before those of the page
+// pack: send files as GitHub Pages does, packed, and only when they have changed; from: the folder to serve; dice: false for true chance; more: extra Chrome switches; change(path, text): the served script or page, rewritten; first: a script of the check that runs before those of the page
 // three.js names each thing it makes by a throw of the dice; with its own row of numbers, one mesh more does not change who walks by
 const NAMES = '$1(window.idn = ((window.idn || 7) * 16807) % 2147483647) / 2147483647';
-export async function open({ from = root, size = [1920, 1080], dice = true, chrome, more = [], change, first = '' } = {}) {
-  const posts = new Map(), server = createServer((q, s) => {
+export async function open({ from = root, size = [1920, 1080], dice = true, chrome, more = [], change, first = '', pack } = {}) {
+  const posts = new Map(), kept = new Map(), server = createServer((q, s) => {
     if (q.method === 'POST') { const L = []; q.on('data', b => L.push(b)); q.on('end', () => { posts.set(q.url.slice(1), Buffer.concat(L)); s.end(); }); return; }
     const f = path.join(from, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(from) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { s.writeHead(404); return s.end(); }
-    if ((change || dice) && f.endsWith('.js')) { let t = fs.readFileSync(f, 'utf8'); if (dice && f.endsWith('three.core.js')) t = t.replace(/(const d[0-3] = )Math\.random\(\)/g, NAMES); const b = Buffer.from(change ? change(path.relative(from, f), t) : t); s.writeHead(200, { 'Content-Type': TYPES.js, 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); return s.end(b); }
-    s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-cache' }); fs.createReadStream(f).pipe(s);
+    if (pack && !/\.(webp|png|jpg|mp3)$/.test(f)) { const z = kept.get(f) || zlib.gzipSync(dice && f.endsWith('three.core.js') ? fs.readFileSync(f, 'utf8').replace(/(const d[0-3] = )Math\.random\(\)/g, NAMES) : fs.readFileSync(f)); kept.set(f, z); const tag = `"${z.length}-${fs.statSync(f).mtimeMs}"`; if (q.headers['if-none-match'] === tag) { s.writeHead(304, { ETag: tag }); return s.end(); } s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Content-Encoding': 'gzip', 'Content-Length': z.length, ETag: tag, 'Cache-Control': 'no-cache' }); return s.end(z); }
+    if ((change || dice) && f.endsWith('.js') || change && f.endsWith('.html')) { let t = fs.readFileSync(f, 'utf8'); if (dice && f.endsWith('three.core.js')) t = t.replace(/(const d[0-3] = )Math\.random\(\)/g, NAMES); const b = Buffer.from(change ? change(path.relative(from, f), t) : t); s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()], 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); return s.end(b); }
+    const tag = `"${fs.statSync(f).size}-${fs.statSync(f).mtimeMs}"`; if (pack && q.headers['if-none-match'] === tag) { s.writeHead(304, { ETag: tag }); return s.end(); }
+    s.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-cache', ...(pack && { ETag: tag }) }); fs.createReadStream(f).pipe(s);
   });
   await new Promise((r, no) => server.once('error', no).listen(0, '127.0.0.1', r)); const port = server.address().port;
   const exe = [chrome, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(p => p && fs.existsSync(p)); if (!exe) throw new Error('Chrome not found: give its path with --chrome');
@@ -35,6 +37,6 @@ export async function open({ from = root, size = [1920, 1080], dice = true, chro
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('walk-seen', 1); } catch {} ${dice ? DICE : ''} ${first}` }); await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
     // opens a page and waits until the campus stands and somebody is on it
     const go = async url => { errors.length = 0; await send('Page.navigate', { url: 'about:blank' }); await wait(.5); await send('Page.navigate', { url: `http://127.0.0.1:${port}/${url}` }); let mute = 0; for (let i = 0; ; i++) { const up = await Promise.race([ask(`performance.getEntriesByName('ready').length > 0 && !!window.dbg?.st.playing`).catch(() => false), wait(5).then(() => 'mute')]); if (up === true) return; mute = up === 'mute' ? mute + 1 : 0; if (mute > 3) throw Object.assign(new Error('Chrome does not answer'), { mute: true }); if (i > 300 || errors.some(e => /^(SyntaxError|ReferenceError|TypeError)/.test(e)) && i > 6) { const at = await ask(`JSON.stringify([performance.getEntriesByType('mark').map(m => m.name + ' ' + (m.startTime | 0)).join(), document.getElementById('load-text')?.textContent, document.body?.className, performance.now() | 0, !!window.dbg?.st?.playing])`).catch(e => e.message); throw new Error(`${path.basename(from)} ${url} did not load, it stands at ${at}. ${errors[0] || ''}`); } await wait(.5); } };
-    return { ask, send, go, errors, posts, close };
+    return { ask, send, go, errors, posts, close, port, pid: child.pid };
   } catch (e) { await close(); throw e; }
 }

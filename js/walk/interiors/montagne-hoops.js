@@ -92,10 +92,9 @@ function kit(p, n, white) {
   white ? jersey(p, '#efede7', '#b5162a', '#efede7') : jersey(p, '#b5162a', '#f1efe9', '#efede7');
   p.body = pose; p.leap = spring; p.pose = p.last = 'ball'; p.poseK = 0; p.play = { arm: '', now: '', old: '', mix: 1, c: 0, a: 0, land: 0, b: V().set(-.3, .9, .4) };
 }
-// a basketball, 24 cm: two rings and two loops make its eight panels, black seams set into pebbled leather. One geometry and one material serve all of them
-let leather, sphere; export function ballLook() { for (const _ of ballMade()); return [sphere, leather]; }
+// a basketball, 24 cm: two rings and two loops make its eight panels, black seams set into pebbled leather. One geometry and one material serve all of them in a room; the next room makes its own, as the light of a room is worked into its materials
 export function* ballMade() {
-  if (leather) return; const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), D = g.createImageData(W, H), st = (a, b, x) => ez((x - a) / (b - a));
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), D = g.createImageData(W, H), st = (a, b, x) => ez((x - a) / (b - a));
   for (let j = 0; j < H; j++, j % 32 || (yield)) for (let i = 0; i < W; i++) {
     const v = (j + .5) / H * Math.PI, u = (i + .5) / W * 2 * Math.PI, x = -Math.cos(u) * Math.sin(v), y = Math.cos(v), z = Math.sin(u) * Math.sin(v), d = Math.min(Math.abs(z), Math.abs(x), Math.abs(Math.abs(x) - .70 + .22 * z * z) * 1.25);
     const seam = 1 - st(.018, .027, d), edge = 1 - .30 * (1 - st(.025, .075, d)), blot = 1 + .05 * Math.sin(x * 7 + y * 5) * Math.sin(z * 6 - y * 4) + (Math.random() - .5) * .07, k = 4 * (j * W + i); for (const [q, a, b] of [[0, 178, 26], [1, 84, 20], [2, 36, 18]]) D.data[k + q] = a * edge * blot * (1 - seam) + b * seam; D.data[k + 3] = 255;
@@ -105,12 +104,12 @@ export function* ballMade() {
   // pebbles, a small tile that repeats
   const e = document.createElement('canvas'); e.width = e.height = 128; const p = e.getContext('2d'); p.fillStyle = '#000'; p.fillRect(0, 0, 128, 128); for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const X = (a + .5 + (b % 2) * .5 + rnd(-.12, .12)) * 16, Y = (b + .5 + rnd(-.12, .12)) * 16; for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) { const f = p.createRadialGradient(X + ox, Y + oy, 1, X + ox, Y + oy, 8.5); f.addColorStop(0, '#fff'); f.addColorStop(.55, '#bbb'); f.addColorStop(1, 'rgba(0,0,0,0)'); p.fillStyle = f; p.fillRect(X + ox - 9, Y + oy - 9, 18, 18); } }
   const bump = new THREE.CanvasTexture(e); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(28, 14); bump.anisotropy = 8;
-  sphere = new THREE.SphereGeometry(BALL, 40, 28); leather = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: .62 });
+  return [new THREE.SphereGeometry(BALL, 40, 28), new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, roughness: .62 })];
 }
-function ballMesh() { const o = new THREE.Mesh(...ballLook()); o.castShadow = true; return o; }
+function ballMesh(look) { const o = new THREE.Mesh(...look); o.castShadow = true; return o; }
 
 class Group {
-  constructor(players, scene, side, hoop, y, bounds) { Object.assign(this, { L: players, side, hoop, y, bounds, state: 'bring', t: 0, T: 1, passes: 0 }); this.ball = ballMesh(); scene.add(this.ball); this.v = V(); this.a = V(); this.w = V(); this.h = players[0]; this.spread(); for (const p of players) { p.pos.set(p.to.x, y, p.to.z); p.yaw = this.aim(p, hoop); p.root.visible = true; } }
+  constructor(players, scene, side, hoop, y, bounds, look) { Object.assign(this, { L: players, side, hoop, y, bounds, state: 'bring', t: 0, T: 1, passes: 0 }); this.ball = ballMesh(look); scene.add(this.ball); this.v = V(); this.a = V(); this.w = V(); this.h = players[0]; this.spread(); for (const p of players) { p.pos.set(p.to.x, y, p.to.z); p.yaw = this.aim(p, hoop); p.root.visible = true; } }
   aim(p, q) { return Math.atan2(q.x - p.pos.x, q.z - p.pos.z); }
   // everybody gets a new place round the basket, not too close to the next one
   spread() { const got = this.user?.on ? [this.user.pos] : []; for (const p of this.L) { let b = null, B = -1; for (let i = 0; i < 14; i++) { const a = rnd(-1.35, 1.35), r = rnd(3.6, 7.3), q = { x: this.hoop.x - this.side * Math.cos(a) * r, z: Math.sin(a) * r }; const l = Math.min(9, ...got.map(o => Math.hypot(o.x - q.x, o.z - q.z))) - .12 * Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (l > B) { B = l; b = q; } } got.push(b); p.to = b; } }
@@ -157,7 +156,8 @@ class Group {
 // ── the visitor on the court: ask for the ball, dribble, pass, shoot. `on` = plays along with the others ──
 // ctx comes from main.js: { st, me, sound, toast, here() }. The arms are laid over the walk of the visitor only while this room is open
 const THREE_M = 6.75; class User {
-  constructor(groups, D) { Object.assign(this, { groups, D, on: false, want: null, g: null, phase: '', t: 0, beat: 0, off: 0, play: { arm: '', now: '', old: '', mix: 1, c: 0, a: 0, land: 0, b: V().set(-.3, .9, .4) } }); const b = this.button = document.createElement('button'); b.id = 'b-pass'; b.hidden = true; b.innerHTML = '<kbd>R</kbd><b>Pass</b>'; b.style.cssText = 'position:fixed;z-index:4;display:none;align-items:center;gap:12px;padding:11px 18px;background:#1b1716;color:#fff;border:0;font:700 20px/1.1 var(--display);transform:translateX(-50%)'; b.onclick = () => this.pass(); document.body.append(b); addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat && !this.button.hidden && !/INPUT|TEXTAREA/.test(e.target.tagName)) this.pass(); }); }
+  constructor(groups, D) { Object.assign(this, { groups, D, on: false, want: null, g: null, phase: '', t: 0, beat: 0, off: 0, play: { arm: '', now: '', old: '', mix: 1, c: 0, a: 0, land: 0, b: V().set(-.3, .9, .4) } }); const b = this.button = document.createElement('button'); b.id = 'b-pass'; b.hidden = true; b.innerHTML = '<kbd>R</kbd><b>Pass</b>'; b.style.cssText = 'position:fixed;z-index:4;display:none;align-items:center;gap:12px;padding:11px 18px;background:#1b1716;color:#fff;border:0;font:700 20px/1.1 var(--display);transform:translateX(-50%)'; b.onclick = () => this.pass(); document.body.append(b); addEventListener('keydown', this.key = e => { if (e.code === 'KeyR' && !e.repeat && !this.button.hidden && !/INPUT|TEXTAREA/.test(e.target.tagName)) this.pass(); }); }
+  gone() { this.unwire(); this.button.remove(); removeEventListener('keydown', this.key); }      // the building is given back: nothing on the page may hold on to it
   get pos() { return this.who ? this.who.pos : FAR; } get yaw() { return this.who?.yaw || 0; } get size() { return this.who?.size || 1; } set lookAt(q) {} set pace(v) {} set speed(v) {}
   get free() { return this.on && !this.g && !this.phase && !this.groups.some(q => q.mate === this && (q.state === 'pass' || q.state === 'tome')); }
   enter(ctx) { this.ctx = ctx; this.wire(); }
@@ -220,7 +220,7 @@ const FAR = V().set(1e4, 0, 1e4);
 // D: { y: level of the floor, x: distance of the two rings from the middle, ring: their height over the floor, bounds }
 export async function hoops(R, ids, me, low, D) {
   const pick = (k, L) => L.split(' ').map(n => `${k}ale_Adult_${n}`).filter(i => ids.includes(i) && i !== me), M = pick('M', '02 16 12 01 04'), F = pick('Fem', '12 03 14 17'), out = [];      // the ones in flat shoes
-  for (const [side, L, n, white] of [[1, M, low ? 2 : 4, true], [-1, F, low ? 2 : 3, false]]) { const g = []; for (let i = 0; i < n; i++) { const p = await Person.make(L[i % L.length], R.scene); p.root.visible = false; kit(p, [3, 11, 24, 5, 12, 21, 33][i + (side < 0 ? 4 : 0)], white); p.mesh.castShadow = !low; g.push(p); } out.push(new Group(g, R.scene, side, V().set(side * D.x, D.y + D.ring, 0), D.y, D.bounds)); }
+  for (const [side, L, n, white] of [[1, M, low ? 2 : 4, true], [-1, F, low ? 2 : 3, false]]) { const g = []; for (let i = 0; i < n; i++) { const p = await Person.make(L[i % L.length], R.scene); p.root.visible = false; kit(p, [3, 11, 24, 5, 12, 21, 33][i + (side < 0 ? 4 : 0)], white); p.mesh.castShadow = !low; g.push(p); } out.push(new Group(g, R.scene, side, V().set(side * D.x, D.y + D.ring, 0), D.y, D.bounds, R.ball)); }
   const user = new User(out, D), all = out.flatMap(g => g.L); for (const g of out) { g.user = user; g.all = all; }
   return { groups: out, user, update(dt, P) { dt = Math.min(dt, .05); user.watch(dt); for (const g of out) g.update(dt, P); }, hit: (x, z, y, from) => out.some(g => g.L.some(p => { const d = Math.hypot(p.pos.x - x, p.pos.z - z); return d < .5 && Math.abs(p.pos.y - y) < 1.5 && !(from && Math.hypot(p.pos.x - from.x, p.pos.z - from.z) < d + .001); })) };
 }

@@ -16,7 +16,7 @@ import { loadPeople, roster, everyone, outdoors, Person, joints, ahead } from '.
 import { Nature, loadNature, seasonOf } from './nature.js';
 import { Fixtures } from './fixtures.js';
 import { ridden } from './bikes.js';
-import { loadTrees } from './trees.js'; import { file } from './load.js';
+import { loadTrees } from './trees.js'; import { soon, file } from './load.js';
 import { Bridges } from './bridges.js';
 import { Fields } from './fields.js'; import { Plant } from './plant.js';
 import { Campus } from './campus.js';
@@ -25,7 +25,7 @@ import { Planes } from './planes.js'; import { Orbs } from './orbs.js';
 import { Props } from './props.js';
 import { Crowd } from './crowd.js';
 import { Parking } from './parking.js'; import { Traffic } from './traffic.js';
-import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import * as warm from './warm.js'; import { WhosWho } from './whoswho.js'; import { icon } from './icons.js'; import { StartList } from './startlist.js'; import { Plan } from './plan.js'; import { PlanMap } from './planmap.js'; import { Crossings } from './crossings.js'; import { Shelters } from './shelters.js'; import { Active } from './active.js'; import { Scenes } from './scenes.js'; import { JoinIn } from './joinin.js'; import { VERSION, VERSIONS } from './versions.js'; import { MORE } from './interiors.js';
+import { Rooms, Room, HALLS, TOWN, ways as townWay } from './rooms.js'; import { cherry, load as cherryPlan, ways as cherryWays } from './cherry.js'; import { ways as setzerWays } from './setzer.js'; import { Inside } from './inside.js'; import * as warm from './warm.js'; import * as once from './once.js'; import { WhosWho } from './whoswho.js'; import { icon } from './icons.js'; import { StartList } from './startlist.js'; import { Plan } from './plan.js'; import { PlanMap } from './planmap.js'; import { Crossings } from './crossings.js'; import { Shelters } from './shelters.js'; import { Active } from './active.js'; import { Scenes } from './scenes.js'; import { JoinIn } from './joinin.js'; import { VERSION, VERSIONS } from './versions.js'; import { MORE } from './interiors.js';
 import { Gladys } from './gladys.js';
 import { Game } from './game.js';
 import { Hear } from './hear.js';
@@ -35,16 +35,17 @@ import { openPad, stairAt } from './covered.js';
 import * as sound from './sound.js';
 import * as chat from './chat.js';
 import { t, zh, apply, help, turnText } from './i18n.js';
+import { fingers } from './fingers.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').trim();
 const keep = (k, v) => { if (v !== undefined) localStorage.setItem('walk-' + k, v); return localStorage.getItem('walk-' + k); };
 const touch = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
-// A phone that runs out of memory throws the page away and loads it again, over and over. The mark is taken off whenever the page is left in the usual way, so one that is still there means the last visit broke off: then a lighter campus
+// A phone that runs out of memory throws the page away and loads it again, over and over. The mark is taken off whenever the page is left in the usual way, so one that is still there means the last visit broke off: then a lighter campus. ?low&frail shows that one at once
 function fell() { const s = v => { try { v ? sessionStorage.setItem('walk-open', v) : sessionStorage.removeItem('walk-open'); } catch { /* private window */ } }; let was = null; try { was = sessionStorage.getItem('walk-open') || sessionStorage.getItem('walk-chip'); } catch { /* the same */ } const on = was ? 'light' : 'yes'; s(on); addEventListener('pagehide', () => s(was ? 'light' : '')); addEventListener('pageshow', () => s(on)); document.addEventListener('visibilitychange', () => s(document.hidden && !was ? '' : on)); return !!was; }
 const cfg = { q: keep('q') || 'auto', crowd: keep('crowd') || 'many', sens: +(keep('sens') || 1), third: true, tips: keep('tips') || 'on', voice: keep('voice') || 'on' };
-const low = Q.has('low') || (!Q.has('high') && (cfg.q === 'low' || (touch && cfg.q !== 'high'))), frail = low && fell(), CROWD = { none: 0, few: frail ? 8 : low ? 18 : 40, many: frail ? 16 : low ? 44 : 96 };
+const low = Q.has('low') || (!Q.has('high') && (cfg.q === 'low' || (touch && cfg.q !== 'high'))), frail = low && (fell() || Q.has('frail')), CROWD = { none: 0, few: frail ? 8 : low ? 18 : 40, many: frail ? 16 : low ? 44 : 96 };
 const STARTS = [['setzer-student-center', 'Setzer Student Center'], ['mary-john-gray-library', 'Gray Library'], ['cherry-engineering', 'Cherry Engineering'], ['nancy-and-ken-evans-welcome-center', 'Evans Welcome Center']];
 const WALKS = [['First day on campus', 'nancy-and-ken-evans-welcome-center', ['wimberly', 'setzer-student-center', 'mary-john-gray-library', 'brooks-shivers-dining-hall']], ['Engineering and science', 'cherry-engineering', ['lucas-engineering', 'maes', 'archer-building', 'hayes-biology', 'science-technology-building']],
   ['Arts and music', 'dishman-art-museum', ['art', 'james-m-jimmy-simmons-music-building', 'university-theatre-kvlu', 'communication']], ['Living and playing', 'sheila-umphrey-recreational-sports-center', ['brooks-shivers-dining-hall', 'gentry-hall-cardinal-village-i', 'combs-hall-cardinal-village-iii', 'wayne-a-reaud-building']]];
@@ -55,12 +56,12 @@ const RACKS = ['setzer-student-center', 'mary-john-gray-library', 'cherry-engine
 const EYE = 1.66, QUAD = [30, -318];
 
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); };
-let done = 0; const step = (p, n = 1) => p.then(v => { done += n; $('load-bar').style.width = `${Math.min(100, done / 14 * 100)}%`; return v; });
-const get = (u, k) => step(file(u, k));
-async function photo(u, srgb, max) {
+// A step of the loading: the button on the start page is told, see walk.html, and gets one picture's time to show it, as the work in between holds everything up
+const stage = n => { performance.mark('at-' + n); window.loadAt(n); return document.hidden ? null : new Promise(r => { const late = setTimeout(r, 100); requestAnimationFrame(() => { clearTimeout(late); setTimeout(r); }); }); };
+async function photo(u, srgb, max, side = 2048) {
   const b = await file(u, 'blob');
   // three does not flip ImageBitmaps, so flip here
-  const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: 2048, resizeHeight: 2048, resizeQuality: 'high' });
+  const o = { imageOrientation: 'flipY', colorSpaceConversion: 'none' }; if (low) Object.assign(o, { resizeWidth: side, resizeHeight: side, resizeQuality: 'high' });
   const x = new THREE.Texture(await createImageBitmap(b, o)); x.flipY = false; if (srgb) x.colorSpace = THREE.SRGBColorSpace;
   x.anisotropy = max; x.needsUpdate = true; return x;
 }
@@ -75,14 +76,15 @@ async function boot() {
   $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); R.setAnimationLoop(null); const go = () => { if (document.hidden) return; removeEventListener('visibilitychange', go, true); let at = Date.now(); try { at = +sessionStorage.getItem('walk-chip') || 0; sessionStorage.setItem('walk-chip', Date.now()); } catch { /* private window */ } if (Date.now() - at > 60000) location.reload(); else { body.classList.remove('gate'); body.classList.add('loading'); window.lost(); $('load-text').firstChild.textContent = 'The 3D picture stopped, most likely for lack of memory. Close other tabs and try again, or '; } }; addEventListener('visibilitychange', go, true); go(); });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .86;
   const an = Math.min(low ? 4 : 12, R.capabilities.getMaxAnisotropy());
-  const [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs, vh, vb, wood] = await Promise.all([get('data/walk/world.json', 'json'), get('data/walk/terrain.bin', 'arrayBuffer'), get('data/walk/trees.bin', 'arrayBuffer'),
-    step(photo('data/walk/ground.webp', true, an), 2), step(photo('data/walk/surface.webp', false, an), 2), get('data/graph.json', 'json'), get('data/content.json', 'json'), get('data/walk/streets.json', 'json'), get('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), get('data/walk/covered.json', 'json'), get('data/walk/vehicles.json', 'json'), get('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]), photos = await fetch('data/walk/panos.json').then(r => r.json()).then(d => d.panos).catch(() => []);
-  content = c.buildings; graph = new WalkGraph(g); streets = sh;
-  warm.use(R); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
-  W = new World(data, { low }); W.keep = photos.filter(p => !p.indoor && !p.of).map(p => [p.x, -p.y]); const natural = await loadNature('data/walk/').catch(() => null); W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); W.covered = roofs; W.buildBuildings(); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); newWalks(graph, W); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); W.buildTrees(trees, wood); scene.add(W.group);
+  soon('data/walk/people/people.json', 'json'); soon('data/walk/people/anim.bin', 'arrayBuffer'); const kit = loadNature('data/walk/').catch(() => null);      // needed later, but the line is free now
+  const marked = once.start(R, low, frail), [data, terrain, trees, ground, surf, g, c, sh, sb, dir, roofs, vh, vb, wood] = await Promise.all([file('data/walk/world.json', 'json'), file('data/walk/terrain.bin', 'arrayBuffer'), file('data/walk/trees.bin', 'arrayBuffer'),
+    photo('data/walk/ground.webp', true, an, frail ? 1024 : 2048), photo('data/walk/surface.webp', false, an), file('data/graph.json', 'json'), file('data/content.json', 'json'), file('data/walk/streets.json', 'json'), file('data/walk/streets.bin', 'arrayBuffer'), file('data/directory.json', 'json').catch(() => ({ units: [] })), file('data/walk/covered.json', 'json'), file('data/walk/vehicles.json', 'json'), file('data/walk/vehicles.bin', 'arrayBuffer'), loadTrees('data/walk/')]), photos = await fetch('data/walk/panos.json').then(r => r.json()).then(d => d.panos).catch(() => []);
+  await stage('ground'); content = c.buildings; graph = new WalkGraph(g); streets = sh;
+  await marked; warm.use(R); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, .12, 7000); cam.rotation.order = 'YXZ';
+  W = new World(data, { low, frail }); W.keep = photos.filter(p => !p.indoor && !p.of).map(p => [p.x, -p.y]); const natural = await kit; W.bark = natural?.bark; W.turfTop = natural?.top; W.setTerrain(terrain); W.setLawn(surf.image); W.buildGround(ground, surf); once.once(ground); once.once(surf); await stage('walls'); W.covered = roofs; W.buildBuildings(); await stage('streets'); W.fleet = new Fleet(W, vh, vb); W.setStreets(sh, sb); newWalks(graph, W); W.setWalks(graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...W.toXZ(graph.coord[e.a]), ...W.toXZ(graph.coord[e.b])])); await stage('trees'); W.buildTrees(trees, wood); scene.add(W.group);
   // the map's path node on the library plaza lies inside the new seat wall: walk round it
   { const [x, z] = [-13.2, -209.5], i = graph.coord.findIndex(q => { const [a, b] = W.toXZ(q); return Math.hypot(a + 14.4, b + 206.5) < .4; }); if (i >= 0) graph.coord[i] = W.toLngLat(x, z); }
-  graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
+  await stage('ways'); graph.setObstacles(W.b.map(b => { const r = []; for (let i = 0; i < b.ring.length; i += 2) r.push(W.toLngLat(b.ring[i], -b.ring[i + 1])); r.push(r[0]); return r; }));
   for (const b of W.b) if (b.id && b.name && !places.has(b.id)) {
     const k = content[b.id] || {}, units = (dir.units || []).filter(u => u.building === b.id);
     const inside = [...units.map(u => u.room ? `${u.name}, room ${u.room}` : u.name), ...(k.departments || []).filter(d => !units.some(u => norm(u.name).includes(norm(d)) || norm(d).includes(norm(u.name))))];
@@ -90,28 +92,28 @@ async function boot() {
   }
   // the 2D network does not know buildings that only the lidar shows: close links that run through them
   for (const e of graph.edges) if (e.kind === 5) { const [a, c] = W.toXZ(graph.coord[e.a]), [d, f] = W.toXZ(graph.coord[e.b]); for (let i = 0; i <= 8; i++) if (W.at(a + (d - a) * i / 8, c + (f - c) * i / 8)?.found) { e.cost = Infinity; break; } }
-  sky = new Sky(scene, W, low, R); panel = new SkyPanel($('sky'), sky, W, { hour: h => { st.tween = null; setTime(h); }, weather: w => { sky.to(w, 7); setTime(sky.hour); }, season: v => season(v), scene: goScene, now: () => { st.tween = null; setTime(central()); panel.setFlow(1); } }); apply($('sky')); nodesXZ = graph.coord.map(q => W.toXZ(q));
-  bridges = new Bridges(W); fields = new Fields(W, low); gladysTown = new Gladys(W); plant = new Plant(W, low); campus = new Campus(W, fields, sh.drive, sh, low); planes = new Planes(scene, W); props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
-  traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY); new Parking(W, traffic);
+  await stage('sky'); sky = new Sky(scene, W, low, R); panel = new SkyPanel($('sky'), sky, W, { hour: h => { st.tween = null; setTime(h); }, weather: w => { sky.to(w, 7); setTime(sky.hour); }, season: v => season(v), scene: goScene, now: () => { st.tween = null; setTime(central()); panel.setFlow(1); } }); apply($('sky')); nodesXZ = graph.coord.map(q => W.toXZ(q));
+  await stage('lawns'); bridges = new Bridges(W); fields = new Fields(W, low); gladysTown = new Gladys(W); plant = new Plant(W, low); await stage('campus'); campus = new Campus(W, fields, sh.drive, sh, low); await stage('props'); planes = new Planes(scene, W); props = new Props(W, nodesXZ, graph.edges, sh.lots, sh.drive, RACKS.map(id => places.get(id)).filter(Boolean).map(rackSpot).filter(Boolean));
+  await stage('traffic'); traffic = new Traffic(W, W.fleet, sh.drive, SHUTTLE.map(id => places.get(id)).filter(Boolean).map(p => ({ name: p.short, x: p.b.c[0], z: -p.b.c[1] })), CITY); new Parking(W, traffic);
   shelters = new Shelters(W, [...traffic.lines[0].stops, ...traffic.lines[1].stops.filter(s => s.at)], props.mat, props.benches); sky.cover?.(W); campus.cans(props.benches.filter(b => !b.shelter)); nature = new Nature(W, natural); fixtures = new Fixtures(W, natural, traffic, sh.drive, props.benches, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]])); props.more = fixtures.lamps; crossings = new Crossings(W, traffic, fixtures.mat); for (const v of traffic.lines) v.r.cross = crossings.along(v.r); nature.onFlush = d => sound.play.wings(1 / (1 + (d / 9) ** 2));
-  life = new Life(W, campus.beds); W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
+  await stage('life'); life = new Life(W, campus.beds); W.traffic = traffic; W.weekend = [0, 6].includes(new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })).getDay()); makeRoute(); makeMini(); if (!low && cfg.q !== 'medium') post = (await import('./post.js')).makePost(R, scene, cam); fit(); addEventListener('resize', fit);
   const n = central(), now = seasonOf(new Date()); season(now, true); setTime(n > 7.4 && n < 17 ? n : 15);
-  goTo(startAt); $('load-text').textContent = t('Loading people…');
-  await step(loadPeople('data/walk/people/', W, low)); await step(choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))));
-  closeWays(); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
-  outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
+  goTo(startAt); await stage('people');
+  await loadPeople('data/walk/people/', W, low, frail); await choose(Math.max(0, everyone().indexOf(keep('who') || 'Male_Adult_06'))); await stage('crowd');
+  once.rest(); await breath(20); await closeWays(); await breath(20); crowd = new Crowd(W, scene, outdoors(frail ? 8 : low ? 22 : 99), nodesXZ, graph.edges.filter(e => isFinite(e.cost)), props.benches, CROWD[cfg.crowd]); { const ok = new Set(crowd.ok); crowd.doors = [...new Set([...places.values()].flatMap(p => p.access.map(a => a[0])))].filter(i => ok.has(i)); crowd.front = [...places.values()].flatMap(p => p.access.map(([i, lng, lat]) => { const [x, z] = W.toXZ([lng, lat]); return { i, x, z }; })).filter(d => ok.has(d.i)); crowd.me = me?.id; crowd.life = life; } active = new Active(W, scene, joints); doings = new Scenes(W, scene, joints, crowd.ids).place(active.S.map(s => [s.x, s.z]));
+  await stage('doors'); outside = new Outside(R, scene, W); rooms = new Rooms(W, roster(), low); inside = new Inside(R, W, rooms); { const m = setzerWays.pose(W); for (const e of setzerWays.list) inside.open(rooms.door('setzer', 0, 0, 2.6, 'Setzer Student Center', HALLS.setzer, { n: e.n }), m, e); } for (const d of W.town || []) inside.open(rooms.door(d.id, d.x, d.z, 1.7, TOWN[d.id].name[0], HALLS[d.id], { at: new THREE.Vector3(...d.at), y: d.at[1] }), townWay(d), { x: 0, z: 4.5, face: Math.PI }, '#4e3a2b');
   cherryPlan().then(D => { const w = cherryWays(D), m = w.pose(W); for (const e of w.list) inside.open(rooms.door('cherry-engineering', 0, 0, 2.6, 'Cherry Engineering', low => cherry(Room, D, low), { n: e.n }), m, e); }).catch(() => {});
   for (const h of MORE) Promise.resolve(h.load?.()).then(D => { const m = h.pose(W, D); for (const e of h.list(D)) inside.open(rooms.door(h.id, 0, 0, 2.6, h.name, low => h.make(Room, D, low), { n: e.n, color: h.color }), m, e); }).catch(e => console.warn(h.id, e));
   ears = new Hear($('say'), sound); ears.on = cfg.voice === 'on'; game = new Game({ W, scene, st, sound, toast, blips, say, sky, zh, $, esc, places, ids: roster(), rooms: () => rooms, me: () => me, playing: () => st.playing && !st.fly, doings, join: () => join, hour: h => { panel.setFlow(0); st.tween = { a: sky.hour, d: ((h - sky.hour + 36) % 24) - 12, t: 0, yaw: null }; if (/rain|snow|drizzle/.test(sky.name)) sky.to('clear', 4); }, busy: () => !!talk || !$('menu').hidden || !$('map').hidden || !$('log').hidden || !st.playing, endTalk: closeTalk, endRoute, route: p => startRoute(null, [p]), begin: c => { closeCard(); talk = c; c.talk = true; st.v = 0; c.idle0 = c.p.idle; st.face = Math.atan2(c.p.pos.x - st.p.x, c.p.pos.z - st.p.z); }, point: (x, y, name) => ({ id: '', name, short: name, get access() { return nearNodes({ c: [x, y], ring: [x - .5, y - .5, x + .5, y - .5, x + .5, y + .5, x - .5, y + .5] }); } }) });
   join = new JoinIn({ clear: (x, z, yaw) => Math.min(...[.42, -.5, 1.4].map(q => clear(x, W.stand(x, z) + EYE, z, yaw, -.06, 4.6, q))), W, st, zh, toast, sound, me: () => me, doings: () => doings, event: (k, s, n) => game.doing(k, s, n), moving: () => K('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown') || Math.hypot(...st.stick) > .15, ready: () => { closeCard(); st.on = false; if (st.lock) lock(false); if (st.auto) { st.auto = false; syncTrip(); } if (!st.third) view3(true); } });
   W.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.material.map && o.geometry.attributes.position?.count > 300 && o.geometry.attributes.color && !o.material.transparent && !o.parent.position.lengthSq() && !o.rotation.y) W.slabs.add(o, .4, 1.2); });      // porches and low slabs
   tracks = new Tracks(W, traffic, graph.edges.filter(e => e.kind === 0 || e.kind === 1 || e.kind === 4).map(e => [...nodesXZ[e.a], ...nodesXZ[e.b]]), low);
-  lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (!low) { joinStill(W.group, lighter); lighter.gather(); new StillShade(W.group, sky.sun, lighter); } if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
+  await stage('order'); await breath(20); lighter = new Lighter(W.group, low); for (const g of [campus, fixtures, props, crossings, shelters]) g.group?.traverse(o => { if (o.isInstancedMesh && !campus.ducks.includes(o)) lighter.row(o); }); for (const o of W.group.children) if (o.userData.still) lighter.row(o); lighter.pack(scene, W.group); lighter.small(campus.group, fields.group, gladysTown.group, fixtures.group, props.group, inside.group, bridges.group); if (!low) { joinStill(W.group, lighter); lighter.gather(); new StillShade(W.group, sky.sun, lighter); } if (low) { quickNoise(scene); sky.dome.renderOrder = 2; sky.dome.material.depthTest = true; }
   orbs = new Orbs(photos, { W, R, scene, cam, st, low, touch, t, zh, toast, sound, root: $('pano'), calm: () => CALM.matches, hud: on => body.classList.toggle('inphoto', on), stop: () => { st.v = 0; st.stick = [0, 0]; st.on = false; if (st.lock) lock(false); st.keys.clear(); closeCard(); closeTalk(); wheel(false); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); sound.motors([]); },
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
-  $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
-  body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate(); behind();
+  await stage('picture'); props.update(0, .016, st.p, 0); lighter.gather(); once.thin(W.group, W.group.userData.walls); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
+  body.classList.add('gate'); body.classList.remove('loading'); stage('ready'); performance.mark('ready'); gate(); behind();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame); if (Q.has('test')) speedTest();
 }
 // behind the start page, a little at a time: the people of the crowd, and the rooms that take long to build
@@ -185,15 +187,16 @@ function turnYear(dt) { const u = W.u.season, d = ((st.year - u.value + 6) % 4) 
 
 // ── size and picture quality: follows the measured frame time ──
 const prMax = Math.min(devicePixelRatio, frail ? 1 : low ? 1.5 : 1.75), PMIN = Math.min(prMax, low ? .8 : .75);
-let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = frail ? 1 : 0;      // thrift: 0 full, 1 no rooms behind glass, 2 fewer people and shadows drawn less often
+let pr = prMax, sum = 0, count = 0, was = 0, dud = 0, calm = 0, thrift = 0, rest = 15, eased = false;      // thrift: 0 full, 1 of the rooms behind glass only the closest doorway, 2 fewer people and shadows drawn less often
 function fit() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); post?.size(innerWidth, innerHeight, pr); cam.aspect = innerWidth / innerHeight; cam.fov = innerWidth < innerHeight ? 74 : 60; cam.updateProjectionMatrix(); cam.wide = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 1.15; if (sky?.snow) sky.snow.material.uniforms.px.value = innerHeight * pr / 900; }
+const spare = n => { if (eased) { rest = Math.min(120, rest * 2); eased = false; } thrift = n; };      // back too early: wait twice as long the next time
 function pace(dt) {                    // judged on the mean of 40 frames: aim for 45 a second or better, first with fewer pixels, then with less to draw
   if (dt > .2 || st.test) return; sum += dt; if (++count < 40) return; const m = sum / count; sum = count = 0;
   if (m > (low ? .0235 : .029)) {
     calm = 0; dud = was && m > was * .95 ? dud + 1 : 0; was = m;
-    if (dud === 2) { pr = Math.min(prMax, pr / .74); thrift = Math.max(thrift, 1); fit(); return; }      // fewer pixels did not help, so give them back
-    if (dud < 2 && pr > PMIN) { pr = Math.max(PMIN, pr * .86); fit(); } else if (post) { post = null; fit(); } else if (thrift < 2) thrift++; else if (crowd.want > 45) crowd.count = 45; else if (low && crowd.want > 28) crowd.count = 28; else if (crowd.want > 16) crowd.count = 16; else if (low && crowd.want > 6) crowd.count = 6;
-  } else { was = 0; if (m > .0178 || ++calm < 15) return; calm = 0; if (pr < prMax) { pr = Math.min(prMax, pr * 1.1); fit(); } else if (crowd.want < CROWD[cfg.crowd]) crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); }
+    if (dud === 2) { pr = Math.min(prMax, pr / .74); if (!thrift) spare(1); fit(); return; }      // fewer pixels did not help, so give them back
+    if (dud < 2 && pr > PMIN) { pr = Math.max(PMIN, pr * .86); fit(); } else if (post) { post = null; fit(); } else if (thrift < 2) spare(thrift + 1); else if (crowd.want > 45) crowd.count = 45; else if (low && crowd.want > 28) crowd.count = 28; else if (crowd.want > 16) crowd.count = 16; else if (low && crowd.want > 6) crowd.count = 6;
+  } else { was = 0; if (m > .0178 || ++calm < (thrift ? rest : 15)) return; calm = 0; if (thrift) { thrift--; eased = true; } else if (pr < prMax) { pr = Math.min(prMax, pr * 1.1); fit(); } else if (crowd.want < CROWD[cfg.crowd]) crowd.count = Math.min(CROWD[cfg.crowd], crowd.want + 15); }
 }
 
 // ── moving ──
@@ -407,13 +410,17 @@ function makeRoute() {
 }
 // The 2D network knows no fences, planters or kerbs of this scene: a link is closed when its own line and the lines up to 2.4 m to either side all meet one.
 const obstructed = (x, z) => { const b = W.at(x, z, .45); return W.wet(x, z) || (b && !b.open && !openPad(W, x, -z)) || (W.solid.hit(x, z, .26) && W.solid.hit(x, z, .26, W.stand(x, z))); };
-function closeWays() {
-  for (const e of graph.edges) {
+async function closeWays() {
+  let t = performance.now(); for (const e of graph.edges) {
+    if (performance.now() - t > 40) { await breath(); t = performance.now(); }
     if (!isFinite(e.cost)) continue; const [a, b] = nodesXZ[e.a], [c, d] = nodesXZ[e.b], l = Math.hypot(c - a, d - b); if (l < .3) continue; const n = Math.ceil(l / .35), u = (d - b) / l, v = (a - c) / l;
     const hit = o => { for (let i = 0; i <= n; i++) if (obstructed(a + (c - a) * i / n + u * o, b + (d - b) * i / n + v * o)) return true; return false; };
     if ([0, .8, -.8, 1.6, -1.6, 2.4, -2.4].every(hit)) e.cost = Infinity;
   }
 }
+// Loading in one go leaves more rubbish behind than the campus itself weighs, and a browser sweeps only between two pieces of work
+// A browser lets a timer of a page in the background ring only once a second, a message comes at once: the many short breaks go by message
+const breath = ms => new Promise(r => { if (ms) return setTimeout(r, ms); const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 // ways round what stands in the way: made a little at a time behind the start page, or at once when a route is asked for first
 let mending = null, busy = null;
 const mend = ms => { mending ||= mendWays(graph, W, nodesXZ, obstructed); const T = performance.now() + ms; while (performance.now() < T) if (mending.next().done) return true; return false; };
@@ -472,7 +479,7 @@ function look() {
     const D = rooms.near(P), g = game.act(P), O = orbs?.near(P), n = D && orbs?.count(D.id); if (g) a = g; else if (O && (!D || O.d < 1.6)) a = photoAct(O.o); else if (D) a = ['Go inside', () => pass(D, true), t(D.name) + (n ? zh() ? `，里面还有 ${n} 个实景照片` : `. ${n} more photos inside` : '')]; else if (join?.near(P)) a = join.act(P); else if (gladysTown.left <= 0 && Math.hypot(P.x - gladysTown.at[0], P.z - gladysTown.at[1]) < 8) a = ['Set off the gusher', () => { gladysTown.blow(); sound.play.gush(); game.event('gush'); }]; else if (bus) a = [bus.kind === 'zip' ? 'Ride the city bus' : 'Ride the shuttle', () => { closeCard(); st.ride = bus; st.mode = 'bus'; me.root.visible = false; st.off = false; st.dist = 12; sound.play.door(); }]; else if (c) a = ['Talk', () => openTalk(c)]; else if (k) a = ['Ride the bicycle', () => mount(k)]; else if (h) a = ['Sit down', () => sit(h)];
     else if (s) { const L = line.r.len, d = ((s.s - line.s) % L + L) % L, zip = line.kind === 'zip'; a = d > 160 ? [zip ? 'Call the city bus' : 'Call the shuttle', () => { traffic.call(line, s); toast(t('Hop on when it stops')); }, t(s.name)] : [zip ? 'The city bus is coming' : 'The shuttle is coming', () => toast(t('Hop on when it stops')), t(s.name)]; } else if (Math.hypot(P.x - QUAD[0], P.z - QUAD[1]) < 32 && W.grassAt(P.x, P.z)) a = ['Play frisbee', () => frisbee()];
   }
-  act = a; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
+  act = a; $('act').dataset.in = a?.[0] === 'Go inside' ? 1 : 0; $('act').hidden = !a || !$('card').hidden; if (a) { const h = `<kbd>E</kbd><b>${esc(a[3] ? a[0] : t(a[0]))}</b>${a[2] ? `<span>${esc(a[2])}</span>` : ''}`; if ($('act').h !== h) $('act').innerHTML = $('act').h = h; }
   const on = p && !a && $('card').hidden && !talk && !st.photo; $('look').hidden = !on; if (on && $('look-name').textContent !== p.name) $('look-name').textContent = p.name; $('b-look').hidden = !(p && a);
 }
 const photoAct = o => [zh() ? '走进去看实景' : touch ? 'Enter photo' : 'Step inside the photo', () => orbs.enter(o), orbs.name(o), 1];
@@ -519,6 +526,13 @@ $('near').onclick = e => { const n = $('near'); if (n.classList.contains('min'))
 
 // ── names over buildings ──
 const tags = []; const v3 = new THREE.Vector3();
+// From eight metres on a sign over an open door says that you can walk in, whatever the button below is for
+let atDoor = null; const doorAt = new THREE.Vector3();
+function doorSign() {
+  let d = null, D = 8; if (st.playing && !rooms.now && !st.fly && !st.photo && !st.pass && st.mode === 'foot' && !talk && !fr && $('act').dataset.in !== '1') for (const q of rooms.doors) { if (!q.hit || !q.hole) continue; const x = st.p.x - q.hit.x, z = st.p.z - q.hit.z, l = Math.hypot(x, z); if (l < D && x * q.hit.nx + z * q.hit.nz > 0) { D = l; d = q; } }
+  if (d) { doorAt.copy(d.hole.position); doorAt.y += d.hole.geometry.parameters.height / 2 + .3; doorAt.project(cam); if (doorAt.z > 1 || Math.abs(doorAt.x) > .95 || doorAt.y < -1) d = null; }
+  const e = $('door'); if (d !== atDoor) { atDoor = d; e.hidden = !d; if (d) e.textContent = t('Go inside'); } if (d) e.style.transform = `translate(${(doorAt.x + 1) / 2 * innerWidth | 0}px,${Math.max(120, (1 - doorAt.y) / 2 * innerHeight) | 0}px) translate(-50%,-100%)`;
+}
 function names() {
   const on = st.names || K('KeyN'); $('names').hidden = !on; if (!on) return;
   const L = []; for (const p of places.values()) { const [x, y] = p.b.c, d = Math.hypot(x - cam.position.x, -y - cam.position.z); if (d > (st.fly ? 900 : 380)) continue; v3.set(x, p.b.g + p.b.top + 2, -y).project(cam); if (v3.z < 1 && Math.abs(v3.x) < 1 && v3.y < 1.6 && v3.y > -1) L.push([d, p, (v3.x + 1) / 2 * innerWidth, Math.max(76, (1 - v3.y) / 2 * innerHeight)]); }
@@ -679,7 +693,7 @@ view.addEventListener('pointermove', e => {
   else if (e.pointerId === lookId) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.m += Math.abs(dx) + Math.abs(dy); turn(dx, dy, e.pointerType === 'mouse' ? .0032 : .0052); }
 });
 const lift = e => { if (e.pointerId === stickId) { stickId = null; st.stick = [0, 0]; $('stick').classList.remove('far', 'ready'); if (ready && e.type === 'pointerup') lock(true); else $('stick').style.display = 'none'; ready = false; } if (e.pointerId === lookId) { if (e.type === 'pointerup' && drag.m < 4 && e.pointerType === 'mouse' && document.pointerLockElement !== view && !st.photo) view.requestPointerLock?.()?.catch?.(() => {}); lookId = null; drag = null; view.classList.remove('held'); } };
-view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift); fingers(() => st.playing);
 view.addEventListener('wheel', e => { const k = Math.exp(e.deltaY * .0011); if (st.photo) { st.photo.fov = Math.min(95, Math.max(12, st.photo.fov * k)); $('ph-zoom').value = 107 - st.photo.fov; } else if (st.fly) st.alt = Math.min(420, Math.max(22, st.alt * k)); else { st.zoom = Math.min(11, Math.max(1.4, st.zoom * k)); if (!st.third && e.deltaY > 0) view3(true); else if (st.third && st.zoom < 1.45 && e.deltaY < 0) { view3(false); st.zoom = 2.2; } } }, { passive: true });
 $('b-names').onclick = () => { st.names = !st.names; $('b-names').setAttribute('aria-pressed', st.names); };
 $('b-fly').onclick = toggleFly; $('b-view').onclick = () => view3(); $('b-moves').onclick = () => wheel(); $('b-run').onclick = () => { st.sprint = !st.sprint; $('b-run').setAttribute('aria-pressed', st.sprint); }; $('b-jump').onclick = () => { st.keys.add('Space'); setTimeout(() => st.keys.delete('Space'), 120); };
@@ -753,13 +767,13 @@ function frame(ms) {
   camera(dt, time); for (const L of traffic?.lines || []) L.inside.visible = st.mode === 'bus' && !st.third && L === st.ride; me.root.visible = st.mode !== 'bus' && !st.fly && (!!st.photo || !st.playing || st.dist > .75);
   if (dbgV) { const [x, y, h, yaw, pitch] = dbgV; st.p.set(x, W.stand(x, -y), -y); cam.position.set(x, W.stand(x, -y) + h, -y); cam.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0); me.root.visible = false; }
   if (orbs) { orbs.lens(); if (orbs.side) me.root.visible = false; orbs.update(time, dt, st.p, rooms.now, st.playing && st.mode === 'foot' && !stop && !st.fly && !st.photo && !st.pass && !st.auto && !talk && !fr && !join?.on && !game.job && !(game.touring >= 0)); }
-  if (rooms?.now) { const o = rooms.now; R.shadowMap.autoUpdate = true; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); orbs?.over(); if (shot) save(); return; }
-  cam.updateMatrixWorld(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
+  if (rooms?.now) { const o = rooms.now; doorSign(); R.shadowMap.autoUpdate = true; clockwork(dt); o.dull = (o.dull ?? 0) + ((/clear|high|partly/.test(sky.name) ? 0 : 1) - (o.dull ?? 0)) * Math.min(1, dt); o.update(time, dt, st.p, W.u.night.value); game.update(time, dt, st.p, cam); cam.updateMatrixWorld(); ears.update(dt, st.p, o.groups || [], cam, innerWidth, innerHeight, !!talk || !st.playing); if (st.playing) { hearIn(time, dt); if (tick % 4 === 0) drawMini(); if (tick % 8 === 0) look(); } const draw = () => { const seen = outside.draw(rooms, o, cam, (P, c) => alive(time, dt, P, c)); R.autoClear = !seen; if (seen) R.clearDepth(); R.render(o.scene, cam); R.autoClear = true; }; if (post) post.render(W.u.night.value, null, W, cam.position, draw); else draw(); orbs?.over(); if (shot) save(); return; }
+  cam.updateMatrixWorld(); if (rooms) doorSign(); cam.getWorldDirection(dir); cam.dx = dir.x; cam.dz = dir.z; const P = st.photo ? cam.position : st.p, wet = W.u.wet.value;
   clockwork(dt); W.weather = sky.name; W.placeTrees(P.x, P.z); props.update(time, dt, P, wet); turnYear(dt); nature.update(time, dt, P); life.update(time, dt, P, R.domElement.height); fixtures.update(time); shelters.update(); fields.glowing(cam.position); active?.update(time, dt, st.p, cam); doings?.update(time, dt, st.p, cam); crowd.update(time, dt, st.p, tick, time - (st.t0 ??= time) < 12, cam); traffic.update(dt, st.p, st.playing && st.mode !== 'bus' && !st.fly, cam); if (fr) playFrisbee(dt);
   sky.update(time, cam.position, cam); if (st.playing) hear(time, dt);
   W.u.hour.value = W.hour; planes.update(dt, cam.position, sky); plant.update(dt, cam.position.x, cam.position.z, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360))); gladysTown.update(dt, W.u.night.value); game?.update(time, dt, st.p, cam); listen(dt); campus.update(time, dt, cam.position);
   tracks.update(time, P, walkers()); lighter.update(P, st.fly || st.photo || dbgV ? cam.position.y - W.height(cam.position.x, cam.position.z) : 0); R.shadowMap.autoUpdate = true;
-  if (inside) { inside.me = me.id; inside.guest = me; inside.reach = !low || inside.via ? 75 : thrift ? 0 : 24; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
+  if (inside) { inside.me = me.id; inside.guest = me; inside.lean = low && !!thrift && !inside.via; inside.reach = !low || inside.via ? 75 : thrift || frail ? 12 : 24; inside.from = frail ? 24 : 75; inside.draw(time, dt, cam, W.u.night.value, /clear|high|partly/.test(sky.name) ? 0 : 1, low); }
   inView(cam, sky.sun, sky.ext, low); if (post) post.render(W.u.night.value, sky, W, cam.position); else { if (low) { R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = tick % (thrift > 1 ? 4 : 2) === 0 || !!dbgV; } R.render(scene, cam); } orbs?.over(); if (shot) save();
   if (!st.playing || st.photo) return; if (tick % 3 === 0) names(); if (tick % 8 === 0) look(); if (tick % 20 === 0) nearby(time); lesson?.update(dt, st, !$('wheel').hidden || (me.act && me.act !== 'cheer')); if (tick % 4 === 0) drawMini(); if (tick % 12 === 0) trip();
 }
