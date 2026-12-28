@@ -26,15 +26,16 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 </script>
 <p>Old = what the site plays now (synthesized). New = the candidates; the outlined one is what the bank holds now. Every new sound plays through the same master volume (0.6) and limiter as the site, a little higher or lower each time as on the site.</p>
 <p id="status">Click anything to start the audio.</p>
+<p><small>On an iPhone on the campus network: run <code>python -m http.server 8766 --bind 0.0.0.0</code> in the repo root on the office computer and open http://&lt;its address&gt;:8766/tools/audio/listen.html; set the boost to 0 to hear the site's own level. 8765 is the local-only server.</small></p>
 <p>Listening boost <input id="boost" type="range" min="0" max="30" step="1" value="20"> <b id="boost-v"></b> <small>(applies to old and new alike; the site itself plays at 0 dB)</small> <button id="tone">Test tone</button></p>
 
 <h2>Interface 界面音效</h2>
 <table id="ui"><thead><tr><th>Kind</th><th>Old</th><th>New candidates</th></tr></thead><tbody></tbody></table>
 
 <h2>Crowd 人群嘈杂声</h2>
-<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = nothing: the site had no murmur. A calm day's faint wind plays under it, as on the site; Stop silences it too.</p>
+<p>The murmur as the site plays it (sound.js, the real bank, Campus sounds volume 0.8), with made-up people placed around you. Old = the levels of real-sounds-4 (what the iPhone test on 12-27 played: always there, 25 people about −32 dBFS). New = 0.27 of that (−11 dB), and nothing until five people are within 60 m, full from twenty; inside, the square no longer comes through the walls. A calm day's faint wind plays under it, as on the site, and is the same in both; Stop silences it too.</p>
 <table id="crowd"><tbody>
-<tr><td class="k">Play</td><td><button id="cr-on">Start</button><button id="cr-off">Stop</button> <span id="cr-read"></span></td></tr>
+<tr><td class="k">Play</td><td><button id="cr-old">Start old</button><button id="cr-on" class="pick">Start new</button><button id="cr-off">Stop</button> <span id="cr-read"></span></td></tr>
 <tr><td class="k">People nearby 附近人数</td><td><input id="cr-n" type="range" min="0" max="80" step="1" value="25"> <b id="cr-n-v"></b><small>Spread 3–63 m from you, most within 30 m; seven in ten stand in pairs and talk (count 1), the rest walk alone (count ¼).</small></td></tr>
 <tr><td class="k">Where they are</td><td><select id="cr-dir"><option value="around">all around</option><option value="left">on your left</option><option value="right">on your right</option><option value="far">all far away (40–90 m)</option></select></td></tr>
 <tr><td class="k">Where you are</td><td><select id="cr-room"><option value="">outside</option><option value="bus">on the bus</option><option value="setzer">inside Setzer (louder, echo)</option><option value="mary-john-gray-library">inside the library (almost silent)</option><option value="dade-phelan-building">inside another building</option></select><small>Inside, the people are the room's own and the square outside comes through the walls as it sounded when you left it.</small></td></tr>
@@ -55,9 +56,11 @@ if (location.protocol === 'file:') document.write('<p style="background:#fee;pad
 </tbody></table>
 
 <h2>Plane 小飞机</h2>
-<p>The small plane flying over, as the site plays it (sound.js planes(), Campus sounds volume 0.8): 250 m up, 55 m/s, passing straight overhead from left to right, 30 s. Old = loudest 0.16; new = 0.08 (half, −6 dB). The jet high overhead is unchanged.</p>
+<p>The planes flying over, as the site plays them (sound.js planes(), Campus sounds volume 0.8). Old = real-sounds-4, what the iPhone test on 12-27 played: the small plane at 0.08 / (1 + (d/330)²), heard from 2.3 km off; the jet 0.16 times its nearness, about 100 s. New = both fall off much faster and fade to nothing (small plane silent from 600 m, the jet from 3.5 km along its sky): overhead under −40 dBFS, over a calm day's wind for at most 12 s. Each flight runs 1.4 km before and after (51 s for the small plane, 51 s for the jet); under it the calm-day wind plays as on the site.</p>
 <table id="plane"><tbody>
-<tr><td class="k">Fly over</td><td><button id="pl-old">Old</button><button id="pl-new">New</button><button id="pl-stop">Stop</button> <span id="pl-read"></span></td></tr>
+<tr><td class="k">Small plane 小飞机</td><td><select id="pl-h"><option value="250">250 m up, 55 m/s</option><option value="196">196 m up, 48 m/s (the lowest and slowest it flies)</option><option value="380">380 m up, 62 m/s</option></select> <button id="pl-old">Old</button><button id="pl-new" class="pick">New</button><button id="pl-stop">Stop</button></td></tr>
+<tr><td class="k">Jet 喷气机</td><td><button id="jt-old">Old</button><button id="jt-new" class="pick">New</button><small>straight over you, the loudest pass it makes</small></td></tr>
+<tr><td class="k">Now</td><td><span id="pl-read"></span></td></tr>
 </tbody></table>
 
 <h2>Fast sweep 快速滑过</h2>
@@ -128,7 +131,7 @@ const sweep = M => { for (let i = 0; i < 30; i++) setTimeout(() => M.ui('hover')
 $('sw-old').onclick = () => sweep(OLD); $('sw-new').onclick = () => sweep(NEW);
 
 // crowd: NEW.update() every frame with a still, dry, calm noon and a made-up crowd
-let crowdOn = false, folk = [], talkT = 0, lastT = 0;
+let crowdOn = false, folk = [], talkT = 0, lastT = 0, CM = NEW;   // CM: the copy of sound.js playing the murmur, OLD (real-sounds-4 levels) or NEW
 function place() {
   const n = +$('cr-n').value, dir = $('cr-dir').value; $('cr-n-v').textContent = n; folk = [];
   for (let i = 0; i < n; i++) {
@@ -139,16 +142,18 @@ function place() {
 ['cr-n', 'cr-dir'].forEach(k => $(k).oninput = place); place();
 function frame(ms) {
   if (!crowdOn) return; requestAnimationFrame(frame); const t = ms / 1000, dt = Math.min(.1, t - (lastT || t)); lastT = t; const where = $('cr-room').value, room = where && where !== 'bus' ? where : undefined;
-  NEW.update(t, dt, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: !!room, inside: !!where, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: folk, ear: [0, 0, 0, room ? 0 : undefined], room, talk: $('cr-talk').checked });
-  if (talkT > 0) { talkT -= dt; NEW.heard(Math.max(0, 1 - 3 / 10.5) ** 1.3, .3); }
-  const m = NEW.murmurs(); $('cr-read').textContent = m ? `near ${m.near} · far ${m.far} · pan ${m.pan} · step back ×${m.duck} · echo ${m.echo} · count ${m.heads}` : `crowd bank: ${NEW.banks().crowd || 'not asked yet'}`;
+  CM.update(t, dt, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: !!room, inside: !!where, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: folk, ear: [0, 0, 0, room ? 0 : undefined], room, talk: $('cr-talk').checked });
+  if (talkT > 0) { talkT -= dt; CM.heard(Math.max(0, 1 - 3 / 10.5) ** 1.3, .3); }
+  const m = CM.murmurs(); $('cr-read').textContent = m ? `${CM === OLD ? 'old' : 'new'} · near ${m.near} · far ${m.far} · pan ${m.pan} · step back ×${m.duck} · echo ${m.echo} · count ${m.heads}` : `crowd bank: ${CM.banks().crowd || 'not asked yet'}`;
 }
 // Stop also silences the calm-day wind under the murmur (the weather bus); the site's saved volume is put back untouched
 let wxV = null;
-function wxMute(m) { const keep = localStorage.getItem('walk-vol-wx'); if (m) { if (wxV === null) wxV = NEW.volume(undefined, 'wx'); NEW.volume(0, 'wx'); } else if (wxV !== null) { NEW.volume(wxV, 'wx'); wxV = null; } keep === null ? localStorage.removeItem('walk-vol-wx') : localStorage.setItem('walk-vol-wx', keep); }
-$('cr-on').onclick = () => { wxMute(false); if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
-$('cr-off').onclick = () => { crowdOn = false; NEW.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] });  wxMute(true); };
-$('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = NEW.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = NEW.clip(u); } if (b) { NEW.speak(b); talkT = b.duration + .2; } };
+function wxMute(m, M = CM) { const keep = localStorage.getItem('walk-vol-wx'); if (m) { if (wxV === null) wxV = M.volume(undefined, 'wx'); M.volume(0, 'wx'); } else if (wxV !== null) { M.volume(wxV, 'wx'); wxV = null; } keep === null ? localStorage.removeItem('walk-vol-wx') : localStorage.setItem('walk-vol-wx', keep); }
+const hushCrowd = M => { M.update(0, .3, { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false, people: [], ear: [0, 0, 0] }); };
+const startCrowd = M => { if (crowdOn && CM === M) return; if (crowdOn) { hushCrowd(CM); wxMute(true, CM); } M.start(); CM = M; wxMute(false, M); if (crowdOn) return; crowdOn = true; lastT = 0; requestAnimationFrame(frame); };
+$('cr-on').onclick = () => startCrowd(NEW); $('cr-old').onclick = () => startCrowd(OLD);
+$('cr-off').onclick = () => { crowdOn = false; hushCrowd(CM); wxMute(true, CM); };
+$('cr-say').onclick = async () => { const u = 'data/voice/en/t3-0-f.mp3'; let b = CM.clip(u); for (let i = 0; i < 50 && b === null; i++) { await new Promise(r => setTimeout(r, 60)); b = CM.clip(u); } if (b) { CM.speak(b); talkT = b.duration + .2; } };
 $('cr-near').onclick = () => cand('crowd', 'near'); $('cr-far').onclick = () => cand('crowd', 'far');
 
 // birds and steps: through NEW.sample, the same functions the site calls
@@ -178,14 +183,16 @@ for (const [g, zh, what, x] of GROUND) {
   $('steps').tBodies[0].append(tr);
 }
 
-// plane: the old level is the same code at 0.16
-OLD.sample.plane(.16);
+// planes: OLD is the same code with the levels of real-sounds-4 (sample.old), crowd included
+OLD.sample.old(true);
 let flight = null;
+const breeze = { rain: 0, snow: 0, wet: 0, wind: 0, gust: 0, under: false, inside: false, grass: false, litter: 0, trees: 0, hour: 12, night: 0, season: 0, act: 0, road: 0, flag: null, mode: 'foot', speed: 0, moved: 0, fly: false };
 const land = () => { if (!flight) return; clearInterval(flight.id); flight.M.planes(null, null); flight = null; $('pl-read').textContent = ''; };
-const fly = M => { land(); OLD.start(); NEW.start(); const t0 = performance.now(), H = 250, V = 55, X = 825; flight = { M, id: setInterval(() => {
-  const t = (performance.now() - t0) / 1000, x = -X + V * t; if (x > X) return land(); const d = Math.hypot(x, H);
-  M.planes({ d, pan: x / d, closing: -x / d * V }, null); $('pl-read').textContent = `${t.toFixed(0)} s · ${d.toFixed(0)} m away · level ${(M.sample.k().plane / (1 + (d / 330) ** 2)).toFixed(3)}`; }, 50) }; };
-$('pl-old').onclick = () => fly(OLD); $('pl-new').onclick = () => fly(NEW); $('pl-stop').onclick = land;
+const fly = (M, jet) => { land(); OLD.start(); NEW.start(); const t0 = performance.now(), [H, V] = jet ? [0, 235] : { 196: [196, 48], 380: [380, 62] }[$('pl-h').value] || [250, 55], X = jet ? 6000 : 1400; flight = { M, id: setInterval(() => {
+  const t = (performance.now() - t0) / 1000, x = -X + V * t; if (x > X) return land(); if (!(crowdOn && CM === M)) M.update(t, .05, breeze);
+  if (jet) { const r = Math.abs(x); M.planes(null, { near: 1 - r / 12000, r, pan: x / 3000 }); } else { const d = Math.hypot(x, H); M.planes({ d, pan: x / d, closing: -x / d * V }, null); }
+  const st = M.state(); $('pl-read').textContent = `${M === OLD ? 'old' : 'new'} ${jet ? 'jet' : 'small plane'} · ${t.toFixed(0)} s · ${Math.abs(jet ? x : Math.hypot(x, H)).toFixed(0)} m ${jet ? 'along its sky' : 'away'}${jet ? '' : ` · level ${st.plane}`}`; }, 50) }; };
+$('pl-old').onclick = () => fly(OLD); $('pl-new').onclick = () => fly(NEW); $('jt-old').onclick = () => fly(OLD, true); $('jt-new').onclick = () => fly(NEW, true); $('pl-stop').onclick = land;
 
 </script>
 </body>
