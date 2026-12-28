@@ -10,6 +10,7 @@ Every folder of outside material in this site, and the entry above that covers i
 | `data/directory.json` | where each office is | Map and terrain: department pages |
 | `data/indoor/` | Cherry floor plans | Buildings and interiors: Cherry Engineering Building |
 | `data/panos/`, `data/panos.json` | 360 photos | Photos |
+| `data/sound/` | interface sounds, footsteps, birds, crowd murmur | Recorded sounds |
 | `data/voice/en/` | spoken lines | Sounds and voices: Kokoro-82M |
 | `data/walk/terrain.bin`, `trees.bin`, `covered.json` | ground, trees, covered walkways | Map and terrain: USGS lidar |
 | `data/walk/world.json`, `streets.*` | buildings and streets of the 3D campus | Map and terrain: OpenStreetMap, USGS lidar, NAIP |

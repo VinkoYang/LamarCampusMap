@@ -1,6 +1,6 @@
 # Sounds and voices
 
-Sound effects are made in the browser by our own code. Spoken lines are made with the Kokoro-82M text-to-speech model (Apache-2.0).
+Most sound effects are made in the browser by our own code; the recorded ones are listed under Recorded sounds. Spoken lines are made with the Kokoro-82M text-to-speech model (Apache-2.0).
 
 | File | Content | Author | Source | Licence | What we changed | Used in | Checked |
 |---|---|---|---|---|---|---|---|

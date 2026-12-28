@@ -1,4 +1,6 @@
-# Audio sources
+# Recorded sounds
+
+Footsteps, birds and some button sounds are recordings from OpenGameArt, iNaturalist and Wikimedia Commons; the concrete and grass footsteps are CC BY 3.0 and credited under the table. The crowd murmur is made from our own Kokoro-82M readings.
 
 Every sound that comes from outside this project, and what was done to it. The sound banks in `data/sound/` are made by `tools/audio/build.py`; the raw recordings are not in the repository (they are downloaded to `04_data/audio_raw/` in the project folder).
 
@@ -43,3 +45,5 @@ The bird recordings were chosen from iNaturalist observations in Texas whose sou
 | mdove-inat-956537.m4a (6.18–9.6 s) | Mourning Dove | whiteoak, iNaturalist, W Washington St, Brownsville, TX, US | https://www.inaturalist.org/observations/205856996 | CC0 | phrase cut out, background spectrum subtracted, band-passed, faded, mono, level set | `data/sound/birds.mp3` mdove-1 | 2026-12-26 |
 | sparrow-inat-1888971.m4a (5.9–7.07 s) | House Sparrow | michelle_lopez, iNaturalist, County Road 202, Cameron, TX, US | https://www.inaturalist.org/observations/353660467 | CC0 | phrase cut out, background spectrum subtracted, band-passed, faded, mono, level set | `data/sound/birds.mp3` sparrow-1 | 2026-12-26 |
 | sparrow-inat-1100746.m4a (3.42–5.4 s) | House Sparrow | sherry_wynn, iNaturalist, Balcones District Park, Austin, TX, US | https://www.inaturalist.org/observations/223782301 | CC0 | phrase cut out, background spectrum subtracted, band-passed, faded, mono, level set | `data/sound/birds.mp3` sparrow-2 | 2026-12-26 |
+
+> "Footsteps on different surfaces" by congusbongus, https://opengameart.org/content/footsteps-on-different-surfaces, licensed under CC BY 3.0, https://creativecommons.org/licenses/by/3.0/. Concrete steps from footstep-concrete.wav by swuing, https://freesound.org/people/swuing/sounds/38873/; grass steps from footstep-grass.wav by swuing, https://freesound.org/people/swuing/sounds/38874/. Changed for this site: cut to single steps, 70 Hz high-pass, faded, mono, level set (`data/sound/steps.mp3`).
