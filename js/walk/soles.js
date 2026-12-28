@@ -22,9 +22,11 @@ export function soles(a, J) {
   }
   return a.soles = out;
 }
-// the sole points of foot s, relative to the ankle, in the body frame, for a foot turned to wf and toes bent by qt (their own rotation)
+// the sole points of foot s, relative to the ankle, in the body frame, for a foot turned to wf and toes bent by qt (their own rotation).
+// The vectors of out are used again: read them before the next call
 export function solePoints(p, J, s, wf, qt, out = []) {
-  const L = soles(p.a, J); if (!L) return null; const t = J[s + ' Toe0']; out.length = 0; if (t !== undefined) { Q.copy(wf).multiply(qt); B.copy(p.a.off[t]).applyQuaternion(wf); }
-  for (const o of L[s]) { const v = (out[out.length] = V()).copy(o.f).applyQuaternion(wf).multiplyScalar(o.wf); if (o.t) v.add(A.copy(o.t).applyQuaternion(Q).add(B).multiplyScalar(o.wt)); }
+  const L = soles(p.a, J); if (!L) return null; const t = J[s + ' Toe0']; if (t !== undefined) { Q.copy(wf).multiply(qt); B.copy(p.a.off[t]).applyQuaternion(wf); }
+  let i = 0; for (const o of L[s]) { const v = (out[i] ||= V()).copy(o.f).applyQuaternion(wf).multiplyScalar(o.wf); i++; if (o.t) v.add(A.copy(o.t).applyQuaternion(Q).add(B).multiplyScalar(o.wt)); }
+  out.length = i;
   return out;
 }

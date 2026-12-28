@@ -83,7 +83,8 @@ function ramp(K, world, F, u, s, n, z) {
 }
 // height of a ramp at a spot of the walk (x east, z south), or -Infinity: the walkers of the crowd stand on it too, not only the player
 export function rampAt(world, x, z) {
-  let h = -Infinity; for (const d of world.decks || []) { if (!d.ramp) continue; const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < 0 || t > 1) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; h = Math.max(h, d.a[1] + (d.b[1] - d.a[1]) * t); }
+  const D = world.decks || []; if (world.rampsOf !== D.length) { world.rampsOf = D.length; world.ramps = D.filter(d => d.ramp); }      // the ramps alone, found again only when decks are added
+  let h = -Infinity; for (const d of world.ramps) { const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < 0 || t > 1) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; h = Math.max(h, d.a[1] + (d.b[1] - d.a[1]) * t); }
   return h;
 }
 export function padAt(world, x, y) {      // height of a landing or its steps, or -Infinity
