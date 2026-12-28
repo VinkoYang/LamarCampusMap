@@ -79,7 +79,12 @@ function ramp(K, world, F, u, s, n, z) {
   let l = 3; for (let i = 0; i < 6; i++) l = Math.max(2, (z - K.ground(...F.at(u + s * l, n))) * 12); const p = (U, N, y) => { const q = F.at(U, N); return [q[0], y, -q[1]]; }, zb = K.ground(...F.at(u + s * l, n)) + .02, w = .8, c = [.50, .48, .43], d = [.36, .345, .31], q = (...a) => { K.tri(a, c); }, R = world.rails ||= [];
   s > 0 ? q(p(u, n + w, z), p(u + l, n + w, zb), p(u + l, n - w, zb), p(u, n - w, z)) : q(p(u - l, n + w, zb), p(u, n + w, z), p(u, n - w, z), p(u - l, n - w, zb));
   for (const e of [w, -w]) { K.tri([p(u, n + e, z), p(u + s * l, n + e, zb), p(u + s * l, n + e, zb - .6), p(u, n + e, z - 1.2)], d); const N = n + e * .94, a = F.at(u + s * .1, N), b = F.at(u + s * l, N); world.solid.line(a[0], -a[1], b[0], -b[1], .04).h = 1; for (const h of [.5, .92]) R.push([p(u, N, z + h), p(u + s * l, N, zb + h)]); for (let i = 0; i <= 4; i++) R.push([p(u + s * l * i / 4, N, z + (zb - z) * i / 4), p(u + s * l * i / 4, N, z + (zb - z) * i / 4 + .92)]); }
-  (world.decks ||= []).push({ a: p(u, n, z), b: p(u + s * (l + .3), n, zb - .02), w: 2 * w });
+  (world.decks ||= []).push({ a: p(u, n, z), b: p(u + s * (l + .3), n, zb - .02), w: 2 * w, ramp: 1 });
+}
+// height of a ramp at a spot of the walk (x east, z south), or -Infinity: the walkers of the crowd stand on it too, not only the player
+export function rampAt(world, x, z) {
+  let h = -Infinity; for (const d of world.decks || []) { if (!d.ramp) continue; const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < 0 || t > 1) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; h = Math.max(h, d.a[1] + (d.b[1] - d.a[1]) * t); }
+  return h;
 }
 export function padAt(world, x, y) {      // height of a landing or its steps, or -Infinity
   let h = -Infinity; for (const p of world.pads || []) {

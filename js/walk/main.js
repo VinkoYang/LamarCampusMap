@@ -31,7 +31,7 @@ import { Game } from './game.js';
 import { Hear } from './hear.js';
 import { INTRO, SPOTS, tx } from './guide.js';
 import { Fleet } from './vehicles.js';
-import { openPad } from './covered.js'; import { stairSpeed } from './treads.js'; import { footShade } from './footshade.js';
+import { openPad } from './covered.js'; import { stairSpeed } from './treads.js'; import { footShade } from './footshade.js'; import { floors } from './floors.js';
 import * as sound from './sound.js';
 import * as chat from './chat.js';
 import { t, zh, apply, help, turnText } from './i18n.js';
@@ -110,7 +110,7 @@ async function boot() {
   orbs = new Orbs(photos, { W, R, scene, cam, st, low, touch, t, zh, toast, sound, root: $('pano'), calm: () => CALM.matches, hud: on => body.classList.toggle('inphoto', on), stop: () => { st.v = 0; st.stick = [0, 0]; st.on = false; if (st.lock) lock(false); st.keys.clear(); closeCard(); closeTalk(); wheel(false); $('sky').hidden = true; $('b-sky').setAttribute('aria-pressed', false); sound.motors([]); },
     place: P => { st.face = st.yaw + Math.PI; st.v = 0; st.air = false; st.vy = 0; if (!rooms.now) W.placeTrees(P.x, P.z, true); me.pos.copy(P); me.yaw = st.face; $('view').focus({ preventScroll: true }); } });
   // so that turning round or walking later does not stop to build shaders; the lamps must exist first, as every program counts them
-  $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); once.thin(W.group, W.group.userData.walls); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
+  $('load-text').textContent = 'Getting the picture ready…'; props.update(0, .016, st.p, 0); lighter.gather(); floors(W); once.thin(W.group, W.group.userData.walls); await breath(20); await warm.campus(scene, cam, lighter, () => frame(performance.now()), () => { R.shadowMap.needsUpdate = true; if (post) post.render(W.u.night.value, sky, W, cam.position); else R.render(scene, cam); }, !!post); last = 0; performance.mark('warm');
   body.classList.add('gate'); body.classList.remove('loading'); performance.mark('ready'); gate(); behind();
   readHash(); addEventListener('hashchange', readHash); R.setAnimationLoop(frame); if (Q.has('test')) speedTest();
 }
