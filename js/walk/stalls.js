@@ -43,7 +43,7 @@ export function watch({ R, st, where, parts, people, panel, cold }) {
   // a program that is built is often only made ready for the chip when it draws for the first time, and once more for every kind of target
   { let p = null, target = null; const kinds = new WeakMap(), look = () => { if (!p) return; let s = kinds.get(p); if (!s) kinds.set(p, s = new Set()); const k = target ? target.kind ||= `t${++turn}` : 'screen'; if (!s.has(k)) { s.add(k); give(s.size === 1 ? 'first use' : 'new target', 1, p); } };
     const u = gl.useProgram, b = gl.bindFramebuffer; gl.useProgram = function (x) { p = x; look(); return u.call(gl, x); }; gl.bindFramebuffer = function (t, x) { if (t !== gl.READ_FRAMEBUFFER) { target = x; } return b.call(gl, t, x); }; undo.push(() => { delete gl.useProgram; delete gl.bindFramebuffer; }); }
-  wrap(R, 'render', s => s === parts().scene ? 'drawing the campus' : 'drawing a room'); wrap(R, 'compile', 'preparing shaders'); wrap(R, 'setSize', 'changing the picture size'); wrap(people, 'dress', 'dressing a person'); wrap(people, 'update', 'crowd'); wrap(R, 'initTexture', 'handing over pictures');
+  wrap(R, 'render', s => s === parts().scene ? 'drawing the campus' : 'drawing a room'); wrap(R, 'compile', 'preparing shaders'); wrap(R, 'setSize', 'changing the picture size'); wrap(people, 'sew', 'dressing a person'); wrap(people, 'update', 'crowd'); wrap(R, 'initTexture', 'handing over pictures');
   slow(HTMLImageElement.prototype, 'decode', 'unpacking a picture'); slow(window, 'createImageBitmap', 'unpacking a picture');
 
   // ── the parts of the campus, as soon as they are there ──
@@ -102,7 +102,7 @@ export function watch({ R, st, where, parts, people, panel, cold }) {
     const now2 = `${R.domElement.width} x ${R.domElement.height}`; if (now2 !== size) { if (size) give('size', 1, now2); size = now2; }
     last = t; sums = new Map(); known = 0; waited = { ms: 0 }; held = chip = lag = after = 0; reached = away = false; before = busy(); litter(t); if (sent.length && t - sent[0].t > 6000) sent = sent.filter(s => t - s.t < 3000);
   }
-  function loop(f) { return f && (ms => { begin(now()); timed('the campus', f, null, [ms]); const t = now(); if (t - beat > SLOW) held += t - beat; beat = t; if (fence) gl.deleteSync(fence); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = t; reached = false; beat = now(); lag = beat - t; after = 0; port.postMessage(0);      // in Safari even this waits for the chip's process
+  function loop(f) { return f && (ms => { begin(now()); timed('the rest of the campus', f, null, [ms]); const t = now(); if (t - beat > SLOW) held += t - beat; beat = t; if (fence) gl.deleteSync(fence); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = t; reached = false; beat = now(); lag = beat - t; after = 0; port.postMessage(0);      // in Safari even this waits for the chip's process
     }); }
   { const f = R.setAnimationLoop; R.setAnimationLoop = g => { last = 0; f.call(R, loop(g)); }; undo.push(() => { R.setAnimationLoop = f; }); }
 
@@ -120,5 +120,5 @@ export function watch({ R, st, where, parts, people, panel, cold }) {
     box = document.createElement('div'); box.id = 'stops-box'; box.hidden = true; box.setAttribute('role', 'status'); box.style.cssText = 'visibility:visible;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top, 0px));z-index:99;background:#faf8f3;color:#17191c;font:12.5px/1.38 system-ui;padding:12px;border-top:6px solid #c8202f;white-space:pre-wrap;max-height:86vh;overflow:auto'; box.append(document.createTextNode(''), Object.assign(document.createElement('div'), { textContent: '\nTake a screenshot of this box. Tap it to close.' }));
     pill.onclick = e => { e.stopPropagation(); box.hidden = !box.hidden; show(); }; box.onclick = () => { box.hidden = true; }; document.body.append(pill, box); undo.push(() => { pill.remove(); box.remove(); }); show();
   }
-  return { list, text, get since() { return (now() - T0) / 1000; }, stop() { clearInterval(timer); net?.disconnect(); if (fence) gl.deleteSync(fence); fence = null; last = 0; for (const f of undo.reverse()) f(); undo.length = 0; } };
+  return { list, text, timed, get since() { return (now() - T0) / 1000; }, stop() { clearInterval(timer); net?.disconnect(); if (fence) gl.deleteSync(fence); fence = null; last = 0; for (const f of undo.reverse()) f(); undo.length = 0; } };
 }

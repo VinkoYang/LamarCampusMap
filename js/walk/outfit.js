@@ -64,11 +64,14 @@ export function umbrella(p, J, open, kind, W) {
 const local = (a, j, m) => a.inv[j].clone().multiply(m);      // a place given in the standing body, carried by joint j
 function wear(p, J, k, g, m, shadow = true) { const o = new THREE.Mesh(g, matOf(p)); o.matrixAutoUpdate = false; o.castShadow = shadow; o.customDepthMaterial = flat; inLens(o, p); p.root.add(o); (p.worn ||= []).push({ o, j: J, m, phones: k === 'phones' }); return o; }
 
+// a shape that takes several steps; when two people wait for the same one, the first that is done counts
+function* cut(k, f) { if (G[k]) return G[k]; const q = yield* f(); yield; return G[k] ||= q.geometry(); }
+
 // two bands that lie on this body: up the chest, over the shoulder and down to the pack
-function straps(a, col) {
+function* straps(a, col) {
   const P = a.g.attributes.position, y0 = a.hip + .14, q = new Kit(), I = a.g.index.array, G0 = a.g.groups.find(g => g.materialIndex === 0), L = []; { const s = new Set(); for (let i = G0.start; i < G0.start + G0.count; i++) s.add(I[i]); for (const i of s) if (Math.abs(P.getX(i)) < .2 && P.getY(i) > a.hip) L.push([P.getX(i), P.getY(i), P.getZ(i)]); }
   for (const e of [-1, 1]) {
-    const near = (x, y) => L.filter(v => Math.abs(v[0] - x) < .03 && Math.abs(v[1] - y) < .035), top = Math.max(...L.filter(v => Math.abs(v[0] - e * .09) < .025 && v[2] < a.front && v[2] > a.back).map(v => v[1])), X = y => e * (.092 + .035 * Math.max(0, 1 - (y - y0) / .16)), pts = [];
+    yield; const near = (x, y) => L.filter(v => Math.abs(v[0] - x) < .03 && Math.abs(v[1] - y) < .035), top = Math.max(...L.filter(v => Math.abs(v[0] - e * .09) < .025 && v[2] < a.front && v[2] > a.back).map(v => v[1])), X = y => e * (.092 + .035 * Math.max(0, 1 - (y - y0) / .16)), pts = [];
     for (let k = 0; k <= 6; k++) { const y = y0 + (top - .05 - y0) * k / 6, n = near(X(y), y); pts.push([X(y), y, n.length ? Math.max(...n.map(v => v[2])) + .008 : null]); } for (const v of pts) v[2] ??= a.front * .8; const side = [e * .158, y0 - .03, a.back * .25]; pts.push([e * .09, top + .010, (pts[6][2] + a.back) / 2 + .02]); for (let k = 0; k < 2; k++) pts.push([e * .088, top - .05 - k * .1, a.back - .012]);
     for (let r = 0; r < 2; r++) for (let k = 1; k < 6; k++) pts[k][2] = Math.max(pts[k][2], (pts[k - 1][2] + pts[k + 1][2]) / 2);
     pts.unshift(side); const C = new THREE.CatmullRomCurve3(pts.map(v => new THREE.Vector3(...v))), n = 30, pos = [], idx = []; for (let k = 0; k <= n; k++) { const c = C.getPoint(k / n); pos.push(c.x - .018, c.y, c.z, c.x + .018, c.y, c.z); if (k < n) { const o = 2 * k; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o, o + 2, o + 1, o + 1, o + 2, o + 3); } }
@@ -78,16 +81,17 @@ function straps(a, col) {
 // give this person a look; the same number always gives the same look. who: extra wishes such as { pack: 0, cap: '#…', music: 1 }
 // bare legs, socks and long robes keep their own colours
 const BARE = /^(Female_Adult_02|Female_Party|Business_Female_03|Medical_Female_01|Sports_Male_0[23])/, ROBE = /^(Female_Adult_10|Male_Adult_(15|19|21)|Medical|Chef|Construction|Gardener)/;
-export function dress(p, seed, W, joints, who = {}) {
+// Written in steps, as a cap is cut to fit the head: Person.dress() takes them a few at a time, between pictures
+export function* dress(p, seed, W, joints, who = {}) {
   matOf(p, W); const a = p.a, r = rng(seed + 11), any = L => L[r() * L.length | 0]; for (let i = 0; i < 4; i++) r(); let top = who.top || (r() < .16 ? null : any(TOPS)), legs = who.legs || (r() < .22 ? null : any(LEGS)); if (ROBE.test(a.id)) top = legs = null; if (BARE.test(a.id)) legs = null; if (top || legs) { const n = who.polo && new THREE.Vector3().setFromMatrixPosition(a.inv[joints.indexOf('Neck')].clone().invert()), d = dyed(a, top, legs, n && { x: .088, y: n.y - .145, s: .085 }); p.mesh.material = [d, p.mesh.material[1], p.mesh.material[2]]; p.own = d; }
   const k = .955 + r() * .085; p.root.scale.setScalar(k); p.size = k; const H = joints.indexOf('Head'), S = joints.indexOf('Spine2'), B = a.skull, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), T = (x, y, z, sx = 1, sy = 1, sz = 1) => M4().makeScale(sx, sy, sz).setPosition(x, y, z);
   const u = r(), covered = /^(Female_Adult_10|Male_Adult_(15|18|19|21)|Delivery|Chef|Construction|Medical_Male_04)/.test(a.id), cap = covered ? null : who.cap ?? (a.bald && u < .34 ? any(['#a5131f', '#1f2328', '#e8e4da', '#23395d']) : null);
-  if (cap) wear(p, H, 'cap', geo('cap' + a.id + cap, () => fitCap(a, cap)), local(a, H, M4()));
-  else if (!covered && a.id !== 'Female_Adult_06' && (who.music || r() < .16)) { const [c, t] = PHONES[p.id.length + seed & 3]; wear(p, H, 'phones', geo('phones' + a.id + c, () => fitPhones(a, c, t)), local(a, H, M4())); }
+  if (cap) wear(p, H, 'cap', yield* cut('cap' + a.id + cap, () => fitCap(a, cap)), local(a, H, M4()));
+  else if (!covered && a.id !== 'Female_Adult_06' && (who.music || r() < .16)) { const [c, t] = PHONES[p.id.length + seed & 3]; wear(p, H, 'phones', yield* cut('phones' + a.id + c, () => fitPhones(a, c, t)), local(a, H, M4())); }
   if (who.specs || (!who.nospecs && r() < .26)) {
-    const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] ||= (({ frame, lens }) => ({ frame: frame.geometry(), lens }))(specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); const o = wear(p, H, 'lens', g.lens, at, false); o.material = lens ||= lensMat(); bothSides(o, glass[+!!p.indoors]); }
+    const L = STYLES.filter(q => !q.only || q.only === a.sex), sun = r() < .28, st = (typeof who.specs === 'string' && STYLES.find(q => q.n === who.specs)) || any(L.filter(q => !!q.sun === sun)), ink = any(st.inks), key = a.id + st.n + ink, g = G['sp' + key] || (({ frame, lens }) => G['sp' + key] ||= { frame: frame.geometry(), lens })(yield* specs(a, st, ink)), at = local(a, H, M4()); wear(p, H, 'specs', g.frame, at, false); const o = wear(p, H, 'lens', g.lens, at, false); o.material = lens ||= lensMat(); bothSides(o, glass[+!!p.indoors]); }
   if (who.pack ?? r() < .42) { const col = any(PACKS); wear(p, S, 'pack', geo('pack' + col, () => { const q = new Kit(); q.add(new THREE.CapsuleGeometry(.13, .16, 4, 12), M4().makeScale(1.12, 1.22, .62), col, 0).box(0, -.075, -.085, .20, .17, .05, col, 0).box(0, -.005, -.112, .14, .008, .006, '#c9c9c4', 0); return q; }), local(a, S, T(0, a.hip + .30, a.back - .062)));
-    wear(p, S, 'straps', geo('st' + a.id + col, () => straps(a, col)), local(a, S, M4())); }
+    wear(p, S, 'straps', yield* cut('st' + a.id + col, () => straps(a, col)), local(a, S, M4())); }
   return p;
 }
 // something in the hands: 'book', 'phone', 'cup', 'mic' or null

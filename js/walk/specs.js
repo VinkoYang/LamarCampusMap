@@ -26,10 +26,11 @@ function outline(s) {
   const o = []; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), k = Math.sin(a), f = v => Math.sign(v) * Math.abs(v) ** (2 / s.p); let x = f(c) * s.w / 2, y = f(k) * s.h / 2; x *= 1 + (s.top - 1) * (y / s.h * 2); if (s.lift && y > 0) y += s.lift * Math.max(0, x / s.w * 2) ** 2 * (y / s.h * 2); if (s.drop && y < 0) { x += s.w * s.drop * .35 * (-y / s.h * 2); x *= 1 - s.drop * (-y / s.h * 2); } o.push([x, y]); }
   return o;
 }
-export function specs(a, s, ink) {
+// in steps, like the caps: at every yield the picture may go on
+export function* specs(a, s, ink) {
   if (a.sex === 'f') s = { ...s, w: s.w * .94, h: s.h * .94 };
   const m = a.face_ ||= measure(a), o = outline(s), gap = Math.max(m.ex, s.w / 2 + .0085), z0 = Math.max(m.face + .0075, m.nose + .0015), oy = s.drop ? -.003 : -.0005, q = new Kit();
-  const bend = (x, y, z = 0) => V(x, m.ey + y, z0 + z - 2.6 * x * x + y * .10);      // the front follows the face a little and leans in at the cheeks
+  yield; const bend = (x, y, z = 0) => V(x, m.ey + y, z0 + z - 2.6 * x * x + y * .10);      // the front follows the face a little and leans in at the cheeks
   const ring = e => {      // a rounded bar swept around the lens, thicker along the brow
     const p = [], idx = [], K = 8; for (let i = 0; i < N; i++) { const A = o[(i + N - 1) % N], B = o[(i + 1) % N], c = o[i], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (B[1] - A[1]) / l, ny = -(B[0] - A[0]) / l, up = Math.max(0, ny) ** 1.5, r = s.t / 2 + s.brow * up / 2, dp = (s.d + s.brow * up * .4) / 2 * 1.2; for (let k = 0; k < K; k++) { const t = k / K * 6.2832, g = Math.cos(t) * r + r * .8, v = bend(e * (gap + c[0] + nx * g), oy + c[1] + ny * g, Math.sin(t) * dp); p.push(v.x, v.y, v.z); } }
     for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const A = i * K + k, B = i * K + (k + 1) % K, C = ((i + 1) % N) * K + k, D = ((i + 1) % N) * K + (k + 1) % K; e > 0 ? idx.push(A, B, C, B, D, C) : idx.push(A, C, B, B, C, D); }
@@ -39,14 +40,14 @@ export function specs(a, s, ink) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
   const M = () => new THREE.Matrix4(), steel = s.metal ? ink : s.n === 'browline' ? '#b9b4a6' : '#c9cbcc', ix = Math.min(...o.map(p => p[0])), ox = Math.max(...o.map(p => p[0])), yt = s.h * (s.metal ? .20 : .26);
   for (const e of [-1, 1]) {
-    q.add(ring(e), M(), ink, 0); const hx = gap + ox + s.t * .9, h = bend(e * (hx + .0012), oy + yt, -.001), E = m.ear[e], y = h.y, away = z => Math.max(m.side(e, z, .012, y, .010) + .0022, 0), z1 = h.z - .012, zm = (z1 + E[1]) / 2, X = Math.max(E[0] - .012, away(E[1] + .012));
+    yield; q.add(ring(e), M(), ink, 0); const hx = gap + ox + s.t * .9, h = bend(e * (hx + .0012), oy + yt, -.001), E = m.ear[e], y = h.y, away = z => Math.max(m.side(e, z, .012, y, .010) + .0022, 0), z1 = h.z - .012, zm = (z1 + E[1]) / 2, X = Math.max(E[0] - .012, away(E[1] + .012));
     q.box(e * hx, y, h.z, .005, Math.max(.0028, s.arm * .95), .0036, ink, 0); q.ball(e * (hx - .0012), y, h.z + .0022, .0007, '#d5d6d3', 0);
     q.add(bar([h, V(e * Math.max(hx + .0018, away(z1)), y, z1), V(e * Math.max((hx + X) / 2, away(zm)), y + .001, zm), V(e * X, y + .001, E[1] + .010), V(e * (X - .001), y - .006, E[1] - .006), V(e * (X - .004), y - .030, E[1] - .018)], s.metal ? .0014 : .0024, s.arm), M(), ink, 0);
     if (s.t < .0026) { const c = bend(e * (gap + ix + .001), oy - .004, -.003), k = V(e * .0085, c.y - .0035, Math.max(c.z - .006, m.nose - .008)); q.add(bar([c, V((c.x + k.x) / 2, c.y - .001, c.z - .004), k], .0007, .0007), M(), steel, 0); q.add(new THREE.SphereGeometry(1, 8, 6), M().makeScale(.0014, .0042, .0026).setPosition(k.x, k.y, k.z), '#dfe3e2', 0); }
   }
-  const b = (y, r, w) => { const x = gap + ix - s.t * .4; q.add(bar([bend(-x, oy + y, 0), bend(-x * .45, oy + y + r, .0012), bend(x * .45, oy + y + r, .0012), bend(x, oy + y, 0)], w, w * (s.metal ? 1 : 1.35)), M(), s.n === 'browline' ? steel : ink, 0); }; b(s.h * .10, .0022, Math.max(.0013, s.t * .9)); if (s.drop) b(s.h * .40, .0004, .0012);
+  yield; const b = (y, r, w) => { const x = gap + ix - s.t * .4; q.add(bar([bend(-x, oy + y, 0), bend(-x * .45, oy + y + r, .0012), bend(x * .45, oy + y + r, .0012), bend(x, oy + y, 0)], w, w * (s.metal ? 1 : 1.35)), M(), s.n === 'browline' ? steel : ink, 0); }; b(s.h * .10, .0022, Math.max(.0013, s.t * .9)); if (s.drop) b(s.h * .40, .0004, .0012);
   // the lenses: a fan in the same bent surface, tinted from the top down
-  const p = [], c = [], n = [], idx = []; for (const e of [-1, 1]) { const at = p.length / 3, put = (x, y) => { const v = bend(e * (gap + x), oy + y, .0002), k = Math.max(0, Math.min(1, .5 + y / s.h)); p.push(v.x, v.y, v.z); const w = V(5.2 * v.x + e * x * 9, y * 9 - .1, 1).normalize(); n.push(w.x, w.y, w.z); for (let i = 0; i < 4; i++) c.push(s.lens[1][i] + (s.lens[0][i] - s.lens[1][i]) * k); }; put(0, 0); for (const [x, y] of o) put(x, y); for (let i = 0; i < N; i++) { const A = at + 1 + i, B = at + 1 + (i + 1) % N; e > 0 ? idx.push(at, A, B) : idx.push(at, B, A); } }
+  yield; const p = [], c = [], n = [], idx = []; for (const e of [-1, 1]) { const at = p.length / 3, put = (x, y) => { const v = bend(e * (gap + x), oy + y, .0002), k = Math.max(0, Math.min(1, .5 + y / s.h)); p.push(v.x, v.y, v.z); const w = V(5.2 * v.x + e * x * 9, y * 9 - .1, 1).normalize(); n.push(w.x, w.y, w.z); for (let i = 0; i < 4; i++) c.push(s.lens[1][i] + (s.lens[0][i] - s.lens[1][i]) * k); }; put(0, 0); for (const [x, y] of o) put(x, y); for (let i = 0; i < N; i++) { const A = at + 1 + i, B = at + 1 + (i + 1) % N; e > 0 ? idx.push(at, A, B) : idx.push(at, B, A); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); g.setIndex(idx); return { frame: q, lens: g };
 }
 export const lensMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: .12, metalness: 0, side: THREE.DoubleSide });

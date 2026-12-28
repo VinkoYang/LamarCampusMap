@@ -54,7 +54,9 @@ export class Person {
     this.pos = this.root.position; this.yaw = 0; this.speed = 0; this.act = null; this.actT = 0; this.pose = null; this.poseK = 0; this.lift = 0;
   }
   dispose() { this.root.removeFromParent(); this.skel.dispose(); this.own?.dispose(); }
-  dress(seed, who) { return dress(this, seed, mats, meta.joints, who); }
+  // a look for this person. Out of sight until the last piece is on: 3 ms of it at a time, as cutting a cap at one go stopped a phone for .4 s
+  async dress(seed, who) { const see = this.root.visible, it = dress(this, seed, mats, meta.joints, who); this.root.visible = false; try { while (!this.sew(it)) await new Promise(r => setTimeout(r, 12)); } finally { this.root.visible = see; } return this; }
+  sew(it) { const t = performance.now(); do { if (it.next().done) return true; } while (performance.now() - t < 3); return false; }
   hold(k) { hold(this, k, mats); }
   do(act, dur) { this.act = act; this.actT = 0; this.actD = dur || { wave: 2.7, cheer: 3, clap: 3.2, point: 2.6, selfie: 4, throw: .9, nod: 1.4, reach: .9, catch: .7, dance: 12 }[act] || 2; }
   sample(name, phase, w) {
