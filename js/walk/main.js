@@ -36,6 +36,7 @@ import * as sound from './sound.js';
 import * as chat from './chat.js';
 import { t, zh, apply, help, turnText } from './i18n.js';
 import { fingers } from './fingers.js';
+import { pinch, nextRange, metres } from './pinch.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -574,14 +575,16 @@ const blips = [];       // { x, z, icon, color, edge } set by the game; edge one
 const dots = [];         // photo orbs on the small map, for a tap on one
 const RANGE_IN = [15, 30, 60]; let spanIn = 30;
 const RANGE = [90, 180, 360], span = { foot: 90, ride: 180, fly: 360 }, way = () => st.fly ? 'fly' : st.mode === 'bike' || st.mode === 'bus' ? 'ride' : 'foot'; let seenR = 90;      // metres from the middle to the rim, remembered for walking, riding and flying
-function zoomMini() { if (rooms?.now) { spanIn = RANGE_IN[(RANGE_IN.indexOf(spanIn) + 1) % 3]; return; } const k = way(); span[k] = RANGE[(RANGE.indexOf(span[k]) + 1) % 3]; }
+function zoomMini() { if (rooms?.now) { spanIn = nextRange(RANGE_IN, spanIn); return; } const k = way(); span[k] = nextRange(RANGE, span[k]); }
+// two fingers on the small map: any range in between, at once (pinch.js)
+function pinchMini(k) { if (rooms?.now) seenR = spanIn = Math.min(90, Math.max(10, spanIn / k)); else { const w = way(); seenR = span[w] = Math.min(400, Math.max(40, span[w] / k)); } drawMini(); }
 $('mini-r').onclick = zoomMini;
 function drawMini() {
   if (rooms?.now) {
-    const o = rooms.now, p = sheetOf(o), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${want} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
+    const o = rooms.now, p = sheetOf(o), c = $('mini'), full = c.classList.contains('open'), S = full ? 900 : MS, want = spanIn, label = `${p.sheet.length > 1 ? `Floor ${p.level(st.p.y) + 1}${full ? '' : ', '}` : ''}${full ? p.sheet.length > 1 ? '' : 'Plan' : `${metres(want)} m`}`; if (c.width !== S) c.width = c.height = S; seenR += (want - seenR) * .4; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
     p.draw(mini, S, st.p, st.yaw, seenR, st.third ? st.yaw - st.face + Math.PI : 0, arrow, (x, y, r, f, s) => { x += S / 2; y += S / 2; mini.beginPath(); mini.arc(x, y, r, 0, 6.3); mini.fillStyle = f; mini.fill(); mini.lineWidth = 3; mini.strokeStyle = '#fff'; mini.stroke(); mini.fillStyle = '#fff'; mini.font = `800 ${r * 1.45 | 0}px "Big Shoulders Display", sans-serif`; mini.fillText(s, x, y + 1); }, full && planMap.frame([mapC, MK]), game?.indoors(sheetOf)); return;
   } if ($('mini').width !== MS) $('mini').width = $('mini').height = MS;
-  const want = span[way()], label = `${want} m`; seenR += (want - seenR) * .3; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
+  const want = span[way()], label = `${metres(want)} m`; seenR += (want - seenR) * .3; if ($('mini-r').textContent !== label) $('mini-r').textContent = label;
   const z = MR / seenR / MK, px = (st.p.x + 1000) * MK, py = (st.p.z + 1000) * MK, m = mini;
   m.setTransform(1, 0, 0, 1, 0, 0); m.fillStyle = MAPC.land; m.fillRect(0, 0, MS, MS); m.translate(MR, MR); m.rotate(st.yaw); m.scale(z, z); m.translate(-px, -py); m.drawImage(mapC, 0, 0);
   if (st.route) { m.lineJoin = m.lineCap = 'round'; for (const [w, f] of [[11, '#fff'], [7, '#C8102E']]) { m.strokeStyle = f; m.lineWidth = w / z; poly2(m, st.route.xz ||= st.route.coords.map(q => W.toXZ(q)), MK); m.stroke(); } }
@@ -612,14 +615,18 @@ function drawMap() {
   if (mv.pin) { const x = X(mv.pin[0]), y = Y(mv.pin[1]); c.fillStyle = '#C8102E'; c.strokeStyle = '#fff'; c.lineWidth = 3 * D; c.beginPath(); c.arc(x, y - 22 * D, 11 * D, Math.PI * .85, Math.PI * .15); c.lineTo(x, y); c.closePath(); c.stroke(); c.fill(); }
   { const p = onMap(); c.translate(X(p.x), Y(p.z)); arrow(c, Math.PI - p.face, D); }
 }
-big.addEventListener('pointerdown', e => { mv.d = { x: e.clientX, y: e.clientY, m: 0 }; big.setPointerCapture(e.pointerId); });
-big.addEventListener('pointermove', e => { if (!mv.d) return; const dx = e.clientX - mv.d.x, dy = e.clientY - mv.d.y; mv.d.x = e.clientX; mv.d.y = e.clientY; mv.d.m += Math.abs(dx) + Math.abs(dy); if (mv.d.m - (mv.d.s || 0) > 46) { mv.d.s = mv.d.m; sound.ui('drag'); } mv.x -= dx / mv.z; mv.y -= dy / mv.z; drawMap(); });
-big.addEventListener('pointerup', e => { const m = mv.d?.m; mv.d = null; if (m > 5) return; const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; { const o = orbs?.all.filter(o => o.m && !o.indoor).map(o => [Math.hypot(o.X - x, o.Z - z) * mv.z, o]).sort((a, b) => a[0] - b[0])[0]; if (o?.[0] < (touch ? 16 : 10)) { visit(o[1]); showMap(false); if (!st.playing) play(); return; } } let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (body.classList.contains('picking')) { if (q && D < 1) goTo(q.id); else land(x, z); showMap(false); play(); return; } if (q && D < 6) { mv.pin = null; $('map-go').hidden = true; card(q); } else { mv.pin = [x, z]; $('card').hidden = true; $('map-go').hidden = false; } drawMap(); });
+// one finger drags, two pinch about the point between them (pinch.js); the range is the same as the wheel's
+let dragged = 0; pinch(big, { move: (dx, dy) => { if ((dragged += Math.abs(dx) + Math.abs(dy)) > 46) { dragged = 0; sound.ui('drag'); } mv.x -= dx / mv.z; mv.y -= dy / mv.z; drawMap(); },
+  zoom: (k, cx, cy) => { const b = big.getBoundingClientRect(), ax = cx - b.left - b.width / 2, ay = cy - b.top - b.height / 2, wx = mv.x + ax / mv.z, wy = mv.y + ay / mv.z; mv.z = Math.min(5, Math.max(.3, mv.z * k)); mv.x = wx - ax / mv.z; mv.y = wy - ay / mv.z; if (k > 1 && backToPlan()) return; drawMap(); }, tap: e => mapTap(e) });
+function mapTap(e) { const b = big.getBoundingClientRect(), x = mv.x + (e.clientX - b.left - b.width / 2) / mv.z, z = mv.y + (e.clientY - b.top - b.height / 2) / mv.z; { const o = orbs?.all.filter(o => o.m && !o.indoor).map(o => [Math.hypot(o.X - x, o.Z - z) * mv.z, o]).sort((a, b) => a[0] - b[0])[0]; if (o?.[0] < (touch ? 16 : 10)) { visit(o[1]); showMap(false); if (!st.playing) play(); return; } } let q = null, D = 22; for (const p of places.values()) { const d = W.at(x, z) === p.b ? 0 : W.edge(p.b, x, z); if (d < D) { D = d; q = p; } } if (body.classList.contains('picking')) { if (q && D < 1) goTo(q.id); else land(x, z); showMap(false); play(); return; } if (q && D < 6) { mv.pin = null; $('map-go').hidden = true; card(q); } else { mv.pin = [x, z]; $('card').hidden = true; $('map-go').hidden = false; } drawMap(); }
 $('map-go').onclick = () => { const p = mv.pin; if (!p) return; land(...p); showMap(false); };
 big.addEventListener('wheel', e => { e.preventDefault(); mv.z = Math.min(5, Math.max(.3, mv.z * Math.exp(-e.deltaY * .0012))); if (e.deltaY < 0 && backToPlan()) return; drawMap(); }, { passive: false });
 // zoomed in on the building you are in: its floor plan again
 function backToPlan() { const o = roomNow(); if (!o) return false; const p = onMap(), r = sheetOf(o).mid[2], b = big.getBoundingClientRect(); if (mv.z < Math.min(4.7, Math.min(b.width, b.height) / 2.3 / r) || Math.hypot(p.x - mv.x, p.z - mv.y) > r + 60) return false; showMap(false); wide(true); drawMini(); return true; }
-$('mini').onclick = e => { if (planMap.ate) { planMap.ate = false; return; } if (rooms?.now) { if (!planMap.open) wide(true); return; } const b = $('mini').getBoundingClientRect(), x = (e.clientX - b.left) / b.width * MS, y = (e.clientY - b.top) / b.height * MS, o = st.playing && dots.find(q => Math.hypot(q[0] - x, q[1] - y) < 13); if (o) visit(o[2]); else showMap(); }; $('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); if (!backToPlan()) drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
+const miniFingers = pinch($('mini'), { ok: () => !planMap.open, zoom: pinchMini, tap: e => miniTap(e) });
+$('mini').onclick = e => { if (!miniFingers.eaten()) miniTap(e); };
+function miniTap(e) { if (planMap.ate) { planMap.ate = false; return; } if (rooms?.now) { if (!planMap.open) wide(true); return; } const b = $('mini').getBoundingClientRect(), x = (e.clientX - b.left) / b.width * MS, y = (e.clientY - b.top) / b.height * MS, o = st.playing && dots.find(q => Math.hypot(q[0] - x, q[1] - y) < 13); if (o) visit(o[2]); else showMap(); }
+$('b-map').onclick = () => showMap(); $('map-x').onclick = () => showMap(false); $('map-in').onclick = () => { mv.z = Math.min(5, mv.z * 1.4); if (!backToPlan()) drawMap(); }; $('map-out').onclick = () => { mv.z = Math.max(.3, mv.z / 1.4); drawMap(); };
 
 // ── search ──
 const q = $('q'), hits = $('hits'); let cur = 0;
