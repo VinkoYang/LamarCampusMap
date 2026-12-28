@@ -15,6 +15,13 @@ function gait(p, J, name) {
   for (let i = 0; i < 60; i++) { p.acc = 0; p.sample(name, i / 60, 1); p.fk(); for (const s of ['L', 'R']) { const q = p.p[J[s + ' Foot']], e = g[s], z = q.z - p.hip.z; if (z > e[0]) { e[0] = z; e[1] = i / 60; } if (z < e[2]) { e[2] = z; e[3] = i / 60; } g.ank = Math.min(g.ank, q.y); } }
   for (const s of ['L', 'R']) { const td = g[s][1], lo = g[s][3], sw = fr(td - lo); p.acc = 0; p.sample(name, td + (1 - sw) / 2, 1); p.fk(); g[s] = { td, lo, sw, flat: p.w[J[s + ' Foot']].clone() }; } return G[name] = g;
 }
+// the same, worked out once without disturbing the pose this person is in
+const gaitOf = (p, J, name) => G[name] || (() => { const q = p.q.map(a => a.clone()), h = p.hip.clone(), a = p.acc, r = gait(p, J, name); q.forEach((a, i) => p.q[i].copy(a)); p.hip.copy(h); p.acc = a; p.fk(); return r; })();
+// which feet are on the ground in the walk or run this person is in now: both when standing
+export function stance(p, J) {
+  if (p.speed <= .15 || !p.a.names) return { L: true, R: true }; const run = (p.layers.run || 0) > (p.layers.walk || 0), g = gaitOf(p, J, p.a.names[run ? 'run' : 'walk']), ph = fr(p.phase);
+  return { L: fr(ph - g.L.lo) >= g.L.sw, R: fr(ph - g.R.lo) >= g.R.sw };
+}
 // the stair under or just ahead of this person, and how long one full stride (two steps) is on it. One who does not place the feet is lifted
 export function stair(p, W) {
   const ok = !p.flat && !p.pose && p.poseK < .02, s = p.careful && ok ? stepAt(W, p.pos.x, p.pos.z, p.pos.y, .7, inRoom(p)) : null; p.stair = s; if (!s) { p.lifting = ok && !p.careful && !p.hop && !!stepAt(W, p.pos.x, p.pos.z, p.pos.y, .5, inRoom(p)); return 0; }
@@ -30,7 +37,7 @@ function fit(s, x, z, a, S, L0) {
 }
 export function climb(p, J, W, dt, name, stride) {
   const s = p.stair || p.stair0, k = p.ck = Math.max(0, Math.min(1, (p.ck || 0) + (p.stair ? dt : -dt) * 6)); if (p.stair) p.stair0 = p.stair; if (!k || !s) { p.ft = null; p.base = 0; return; }
-  const g = G[name] || (() => { const q = p.q.map(a => a.clone()), h = p.hip.clone(), a = p.acc, r = gait(p, J, name); q.forEach((a, i) => p.q[i].copy(a)); p.hip.copy(h); p.acc = a; p.fk(); return r; })();
+  const g = gaitOf(p, J, name);
   const L0 = soles(p.a, J), c = Math.cos(p.yaw), n = Math.sin(p.yaw), S = p.size || 1, go = p.speed > .15, ph = fr(p.phase), H = s.H, P = p.pos, Q = s.p, down = n * Q.uy + c * Q.ux, T = [];
   const world = (b, o) => [P.x + ((b.x + o.x) * c + (b.z + o.z) * n) * S, P.z + (-(b.x + o.x) * n + (b.z + o.z) * c) * S];      // a point of the body frame, on the walk
   for (const [f, m] of [['L', 1], ['R', -1]]) {
@@ -45,7 +52,7 @@ export function climb(p, J, W, dt, name, stride) {
     const wf = p.w[j].clone(); if (F.sw) wf.slerp(g[f].flat, .7);
     const wx = (F.x - P.x) / S, wz = (F.z - P.z) / S; T.push({ f, m, j, F, wf, t: V().set(wx * c - wz * n, 0, wx * n + wz * c), clip: p.w[j].clone() });
   }
-  // the hips ride on the two feet as on level ground (walking down, more on the lower one), then go down no more than 5 cm if a leg cannot reach
+  // the hips ride on the two feet as on level ground (walking down, more on the lower one. Going down ahead of the landing foot was tried: it looks like a crouch, so a front foot may hang a few cm for a few frames), then go down no more than 5 cm if a leg cannot reach
   const ya = T[0].F.y, yb = T[1].F.y, lo = Math.min(ya, yb), base = (down > 0 && p.bound < 2 ? (lo * 3 + ya + yb) / 5 : (ya + yb) / 2) - P.y; p.base = (p.base ?? base) + (base - (p.base ?? base)) * Math.min(1, dt * 10); p.hip.y += p.base / S * k; p.fk();
   // lean a little into the climb, less on the way down. Before the legs: the thighs hang from the spine
   const lean = (down < 0 ? .13 : .05) * k * Math.min(1, p.speed / .5); if (lean > .005) { p.twist('Spine', 1, 0, 0, lean); p.twist('Neck', 1, 0, 0, -lean * .6); }

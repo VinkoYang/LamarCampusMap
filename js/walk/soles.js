@@ -11,7 +11,7 @@ export function soles(a, J) {
     const f = J[s + ' Foot'], t = J[s + ' Toe0'], C = []; let lo = 9, z0 = 9, z1 = -9, xm = 0;
     for (let i = 0; i < si.count; i++) {
       let wf = 0, wt = 0; for (let k = 0; k < 4; k++) { const j = si.getComponent(i, k), w = sw.getComponent(i, k); if (j === f) wf += w; else if (t !== undefined && j === t) wt += w; }
-      if (wf + wt < .9) continue; C.push([i, wf / (wf + wt), wt / (wf + wt)]); lo = Math.min(lo, P[3 * i + 1]);
+      if (wf + wt < .6) continue; C.push([i, wf / (wf + wt), wt / (wf + wt)]); lo = Math.min(lo, P[3 * i + 1]);
     }
     const low = C.filter(c => P[3 * c[0] + 1] < lo + .03); for (const c of low) { const z = P[3 * c[0] + 2]; z0 = Math.min(z0, z); z1 = Math.max(z1, z); xm += P[3 * c[0]] / low.length; }
     const cell = new Map(); for (const c of low) { const i = c[0], k = Math.min(7, Math.floor((P[3 * i + 2] - z0) / (z1 - z0 + 1e-6) * 8)) * 2 + (P[3 * i] < xm ? 0 : 1), o = cell.get(k); if (!o || P[3 * i + 1] < P[3 * o[0] + 1]) cell.set(k, c); }

@@ -1,7 +1,7 @@
 // People: Microsoft Rocketbox avatars (MIT) on one small animation player, plus poses made in code.
 import { gestured } from './moves.js';
 import * as THREE from 'three'; import { twin } from './ownmat.js'; import { inLens } from './inlens.js';
-import { stair, climb, settle } from './feet.js';
+import { stair, climb, settle } from './feet.js'; import { footing } from './footing.js';
 import { file, texture } from './load.js'; import { feed } from './warm.js'; import { study, dress, hold, carry, umbrella } from './outfit.js';
 
 const J = {}, V = () => new THREE.Vector3(), QN = () => new THREE.Quaternion();
@@ -76,7 +76,7 @@ export class Person {
     let sum = 0; for (const k in want) { L[k] = (L[k] || 0) + (want[k] - (L[k] || 0)) * Math.min(1, dt * 7); if (L[k] < .01) L[k] = 0; sum += L[k]; }
     this.acc = 0; const T = this.t, loop = n => T / (clips[n].frames / clips[n].fps), names = this.a.names ||= Object.fromEntries(Object.entries(CLIP).map(([k, n]) => [k, clips[s + n] ? s + n : clips['f_' + n] ? 'f_' + n : 'm_' + n]));
     for (const k in L) if (L[k] > 0) this.sample(names[k], k === 'walk' || k === 'run' ? this.phase : loop(names[k]), L[k] / (sum || 1));
-    if (this.sitK !== undefined) this.poseK = this.sitK; else this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.stair || this.ck > 0) climb(this, J, mats, dt, bound ? names.run : names.walk, this.cyc || 1.3); else if (this.lifting) settle(this, J, mats); if (this.poseK > .01 && !(this.last === 'lawn' && this.mime?.sit(this.sitU))) this.body(this.last, this.poseK); if (this.hop && !this.mime?.hop(dt, v)) this.leap(dt, v);
+    if (this.sitK !== undefined) this.poseK = this.sitK; else this.poseK += ((this.pose ? 1 : 0) - this.poseK) * Math.min(1, dt * 6); if (this.pose) this.last = this.pose; this.fk(); if (this.stair || this.ck > 0) climb(this, J, mats, dt, bound ? names.run : names.walk, this.cyc || 1.3); else if (this.lifting) settle(this, J, mats); else footing(this, J, mats); if (this.poseK > .01 && !(this.last === 'lawn' && this.mime?.sit(this.sitU))) this.body(this.last, this.poseK); if (this.hop && !this.mime?.hop(dt, v)) this.leap(dt, v);
     if (this.act && this.mime?.act(dt)); else if (this.act === 'dance') { this.actT += dt; this.idle = this.actT < this.actD ? 'dance' : 'idle'; this.jig = true; if (this.actT >= this.actD) this.act = null; } else if (this.act) { this.actT += dt; const u = this.actT, D = this.actD, k = Math.min(1, u * 4, (D - u) * 4); if (u >= D) this.act = null; else if (k > 0) this.gesture(this.act, u, k); }
     if (this.jig && this.act !== 'dance') { this.jig = false; this.idle = 'idle'; } this.mime?.smooth(dt); if (this.lookAt) this.gaze(dt); else this.gz = (this.gz || 0) * (1 - Math.min(1, dt * 4));
     if (Math.abs(this.gz || 0) > .02) this.twist('Neck', 0, 1, 0, this.gz * .5), this.twist('Head', 0, 1, 0, this.gz * .5);
