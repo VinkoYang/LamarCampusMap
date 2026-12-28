@@ -92,10 +92,10 @@
     <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-t>walk</span> <kbd>Shift</kbd> <span data-t>run</span> <kbd>V</kbd> <span data-t>change view</span> <kbd>E</kbd> <span data-t>use</span></p>
     <p class="keys touch" data-t>Left thumb walks, right thumb looks around. Push up to the lock to keep running</p>
     <div class="ready">
-      <button id="explore"><b data-t>Explore freely</b><span data-t>No route, go anywhere</span></button>
+      <button id="explore" disabled><b data-t>Explore freely</b><span data-t>No route, go anywhere</span></button>
       <div class="from"><button id="from" aria-haspopup="listbox" aria-expanded="false" data-ic="pin"><span><small>Start from</small><b></b></span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button id="on-map" data-ic="map" title="Pick a spot on the map" aria-label="Pick a spot on the map"><span>Map</span></button><button id="b-walks" data-ic="route" aria-haspopup="dialog" aria-expanded="false"><span>Walks</span></button></div>
     </div>
-    <div class="load"><i id="load-bar"></i></div><p id="load-text" data-t>Loading the campus…</p><p id="again" hidden><button type="button">Try again</button></p><p class="instead"><a href="walk.html?pictures">See pictures instead</a></p>
+    <div id="load" role="progressbar" aria-label="Loading the campus" aria-valuemin="0" aria-valuemax="100"></div><p id="load-text"></p><p id="again" hidden><button type="button">Try again</button></p><p class="instead"><a href="walk.html?pictures">See pictures instead</a></p>
     <div class="more" id="more"><div class="in">
       <button class="shut" aria-label="Close"></button>
       <h3 data-t>Suggested walks</h3><div id="walks" class="walks"></div>
@@ -113,17 +113,41 @@
     window.can3d = !!gl && !!HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'); if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
     var text = document.getElementById('load-text'), again = document.getElementById('again'), store = function (v) { try { if (v) sessionStorage.setItem('walk-again', v); return +sessionStorage.getItem('walk-again') || 0; } catch (e) { return Date.now(); } };
     again.firstChild.onclick = function () { location.reload(); };
-    window.lost = function () { clearInterval(watch); text.innerHTML = 'The campus did not load. Check the connection and try again, or <a href="index.html" style="color:var(--red)">open the 2D map</a>.'; again.hidden = false; };
+    window.lost = function () { clearInterval(watch); document.body.classList.add('lost'); text.innerHTML = 'The campus did not load. Check the connection and try again, or <a href="index.html" style="color:var(--red)">open the 2D map</a>.'; again.hidden = false; };
     // thirty seconds without anything new: offer to start over, while the loading goes on
     var last = '', still = 0, watch = setInterval(function () {
       if (!document.body.classList.contains('loading')) return clearInterval(watch);
-      var now = [performance.getEntriesByType('resource').length, window.campusBytes, text.textContent].join(); if (now !== last) { last = now; still = 0; } else still++;
+      var now = [performance.getEntriesByType('resource').length, window.campusBytes, stage].join(); if (now !== last) { last = now; still = 0; } else still++;
       again.hidden = still < 30;
     }, 1000);
+    // The button fills up while the campus loads: the files by their bytes, then the building by its steps. js/walk/loadsize.js, written by
+    // tools/loadsize.mjs, knows how large every file is that you wait for; load.js says how much of one has come, the browser which are complete.
+    // STEPS: seconds each step takes on a phone, FILES: the part of the whole that is downloading. Both measured, see tools/perf/load.js.
+    var FILES = .35, STEPS = { ground: 1.4, walls: .7, streets: .3, trees: .2, ways: .2, sky: .4, lawns: .8, campus: 1.2, props: .8, traffic: .6, life: .2, people: .3, crowd: 1.7, doors: .4, order: 1.3, picture: 3.6 }, NAMES = Object.keys(STEPS), all = NAMES.reduce(function (a, k) { return a + STEPS[k]; }, 0);
+    var stage = '', since = 0, top = 0, got = {}, go = document.getElementById('explore'), load = document.getElementById('load'), big = go.children[0], small = go.children[1], words = [big.textContent, small.textContent], beat = 0, live = window.can3d && !/[?&]pictures\b/.test(location.search);
+    var had = null; try { had = localStorage.getItem('walk-had'); } catch (e) { /* private window */ }
+    // the same question as in main.js, which is not here yet: is this a phone?
+    var kind = function () { var q = null; try { q = localStorage.getItem('walk-q'); } catch (e) { /* the same */ } var a = location.search; return /[?&]low\b/.test(a) || !/[?&]high\b/.test(a) && (q === 'low' || matchMedia('(pointer: coarse)').matches && q !== 'high') ? 'low' : 'high'; }();
+    function show() {
+      var S = window.loadSize, files = S && S[kind], sum = 0, came = 0, i = NAMES.indexOf(stage), built = 0; if (files) for (var f in files) { sum += files[f][0]; came += files[f][0] * (i > NAMES.indexOf('people') ? 1 : Math.min(1, got[f] || 0)); }
+      for (var k = 0; k < i; k++) built += STEPS[NAMES[k]]; if (i >= 0) built += STEPS[stage] * .9 * (1 - Math.exp(-(performance.now() - since) / 550 / STEPS[stage]));      // within a step it goes on by the clock, and never as far as the end
+      top = Math.max(top, 100 * ((sum ? came / sum : 0) * FILES + built / all * (1 - FILES))); var n = Math.floor(top);
+      go.style.setProperty('--done', top / 100); var a = (i < 0 ? 'Loading' : 'Building the campus') + (files ? ' ' + n + '%' : '…'), b = files && i < 0 && had !== S.id ? (came / 1e6).toFixed(1) + ' of ' + Math.round(sum / 1e6) + ' MB' : '';
+      if (big.textContent !== a) { big.textContent = a; load.setAttribute('aria-valuenow', n); load.setAttribute('aria-valuetext', a); } if (small.textContent !== b) small.textContent = b;
+    }
+    window.loadGot = function (url, n) { var f = window.loadSize && window.loadSize[kind][url]; if (f) got[url] = Math.max(got[url] || 0, Math.min(.99, n / f[1])); };
+    window.loadAt = function (name) {
+      stage = name; since = performance.now(); if (name !== 'ready') return show();
+      clearInterval(beat); go.disabled = false; big.textContent = words[0]; small.textContent = words[1]; try { localStorage.setItem('walk-had', window.loadSize.id); } catch (e) { /* the same */ }
+    };
+    if (live) {
+      var base = new URL('.', location.href).href, z = document.createElement('script'); try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { if (e.name.indexOf(base) === 0 && (e.responseStatus || 200) < 400 && (e.decodedBodySize !== 0 || e.transferSize)) got[decodeURIComponent(e.name.slice(base.length).split('?')[0])] = 1; }); }).observe({ type: 'resource', buffered: true }); } catch (e) { /* then by the steps alone */ }
+      show(); beat = setInterval(show, 120); z.src = 'js/walk/loadsize.js'; z.async = true;
+    } else go.style.display = 'none';
     var s = document.createElement('script'); s.type = 'module';
     // a script that breaks off stays broken until the page is loaded again: do that once, then ask
     s.onerror = function () { if (Date.now() - store() > 60000) { store(Date.now()); setTimeout(function () { location.reload(); }, 800); } else window.lost(); };
-    s.src = window.can3d && !/[?&]pictures\b/.test(location.search) ? 'js/walk/main.js' : 'js/walk/still.js'; document.body.appendChild(s);
+    s.src = window.can3d && !/[?&]pictures\b/.test(location.search) ? 'js/walk/main.js' : 'js/walk/still.js'; document.body.appendChild(s); if (live) document.body.appendChild(z);
   })();
 </script>
 </body>

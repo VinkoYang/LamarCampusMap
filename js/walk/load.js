@@ -13,15 +13,18 @@ async function once(url, kind) {
   try {
     const r = await fetch(url, { signal: c.signal }); news();
     if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { gone: r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 });
-    const parts = [], from = r.body.getReader(); for (;;) { const { done, value } = await from.read(); if (done) break; news(); parts.push(value); }
+    const parts = [], from = r.body.getReader(); let got = 0; for (;;) { const { done, value } = await from.read(); if (done) break; news(); parts.push(value); self.loadGot?.(url, got += value.length); }
     const b = new Blob(parts, { type: r.headers.get('Content-Type') || '' }); return kind === 'json' ? JSON.parse(await b.text()) : kind === 'blob' ? b : await b.arrayBuffer();
   } finally { open.delete(c); if (!open.size) clearInterval(clock); }
 }
 
 // kind: json, arrayBuffer or blob. A file that is not there is not asked for again
 export async function file(url, kind) {
+  const p = early.get(url); if (p) { early.delete(url); return p; }
   for (let i = 0; ; i++) try { return await once(url, kind); } catch (e) { if (e.gone || i >= PAUSE.length) throw e; await wait(PAUSE[i]); }
 }
+// begins with a file that is needed later on; the next one to ask for it gets it
+const early = new Map(); export function soon(url, kind) { const p = file(url, kind); p.catch(() => {}); early.set(url, p); }
 // a picture for a three.js TextureLoader
 export async function texture(loader, url) {
   const u = URL.createObjectURL(await file(url, 'blob')); try { return await loader.loadAsync(u); } finally { URL.revokeObjectURL(u); }

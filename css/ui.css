@@ -93,6 +93,9 @@ kbd { border: 0; border-radius: 5px; padding: 2px 6px; background: rgba(255, 255
 
 /* a phone held upright: the title above, the chosen person in the middle, the choices and the start at the bottom */
 @media (max-width: 760px) and (min-height: 521px) {
+  /* the button waits where it will be: at the bottom */
+  body.loading #gate .plate { display: flex; flex-direction: column; } body.loading #gate .ready { order: 2; margin-top: 12px; } body.loading #gate .more { margin: 0; } body.loading #gate .src { margin-top: 8px; }
+  #explore:disabled { min-height: 64px; padding: 10px 14px 10px 18px; } #explore:disabled b { font-size: 27px; }
   body:not(.loading):not(.linked) #gate { flex-direction: column; align-items: stretch; gap: 0; padding: calc(14px + var(--t)) 12px calc(12px + var(--b)); overflow: hidden; color: #fff; background: linear-gradient(rgba(27, 23, 22, .74), rgba(27, 23, 22, .4) 96px, transparent 190px), linear-gradient(to top, rgba(27, 23, 22, .94), rgba(27, 23, 22, .8) 210px, transparent 400px); }
   body:not(.loading):not(.linked) #gate .plate { display: contents; } body:not(.loading):not(.linked) #gate .keys, body:not(.loading):not(.linked) #gate .instead { display: none; }
   body:not(.loading):not(.linked) #gate .top, body:not(.loading):not(.linked) #gate h1, body:not(.loading):not(.linked) #gate .dev { padding: 0 6px; text-shadow: 0 1px 10px rgba(27, 23, 22, .6); } body:not(.loading):not(.linked) #gate .where { color: #fff; font-size: 14px; } body:not(.loading):not(.linked) #gate .where::before { content: ''; display: inline-block; width: 18px; height: 4px; margin-right: 8px; border-radius: 2px; background: var(--red); vertical-align: middle; }
