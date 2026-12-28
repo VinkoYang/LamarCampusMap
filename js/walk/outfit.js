@@ -102,3 +102,5 @@ export function carry(p, J) {      // after the pose of this frame is known
   else { O.copy(F).lerp(T, .5); O.lerp(R, .1); Y.set(0, 1, 0); if (p.has === 'mic') { Y.copy(H).sub(O).normalize(); Y.y += .4; Y.normalize(); } Z.set(0, 0, 1); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); }
   o.matrix.makeBasis(X, Y, Z).setPosition(O); o.matrixWorldNeedsUpdate = true;
 }
+// a pair of lenses for the picture that is drawn while the page loads: the first person with glasses would stop the picture otherwise
+export function lenses() { const g = new THREE.PlaneGeometry(.05, .03); g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(16).fill(.5), 4)); const o = new THREE.Mesh(g, lens ||= lensMat()); o.receiveShadow = true; bothSides(o, glass[0]); return o; }

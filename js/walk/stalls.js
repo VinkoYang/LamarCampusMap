@@ -6,11 +6,11 @@
 //   a fence      put behind every picture. A page that is free, with the fence not reached, waits for the graphics chip
 const STOP = 200, BEAT = 20, SLOW = 60, BACK = 1500;      // BACK: what went to the chip this long before a stop may still be the cause of it
 const now = () => performance.now(), MB = b => (b / 1048576).toFixed(b < 1e7 ? 1 : 0), clock = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
-const NAMES = { script: 'the page\'s own script', browser: 'the browser, outside the script', chip: 'the graphics chip', nobody: 'unknown, nobody was at work', away: 'page not in front' };
+const NAMES = { script: 'the page\'s own script', browser: 'the browser, outside the script', screen: 'the browser, while it puts the picture on the screen', chip: 'the graphics chip', nobody: 'unknown, nobody was at work', away: 'page not in front' };
 
-export function watch({ R, st, where, parts, panel, cold }) {
+export function watch({ R, st, where, parts, people, panel, cold }) {
   const gl = R.getContext(), undo = [], list = [], stack = [], T0 = now(); let sums = new Map(), known = 0, sent = [], arrived = [], last = 0, first = true, turn = 0;
-  const under = new Map(), done = new WeakSet(); let beat = now(), held = 0, chip = 0, reached = false, fence = null, away = false, touched = null, size = '', frames = 0, waited = { ms: 0 };
+  const under = new Map(), done = new WeakSet(); let beat = now(), held = 0, chip = 0, reached = false, fence = null, away = false, touched = null, size = '', frames = 0, lag = 0, after = 0, waited = { ms: 0 };
   // ── the work of the page ──
   function timed(name, f, self, args) {
     const j = { name, t: now(), kids: 0 }; stack.push(j);
@@ -43,7 +43,7 @@ export function watch({ R, st, where, parts, panel, cold }) {
   // a program that is built is often only made ready for the chip when it draws for the first time, and once more for every kind of target
   { let p = null, target = null; const kinds = new WeakMap(), look = () => { if (!p) return; let s = kinds.get(p); if (!s) kinds.set(p, s = new Set()); const k = target ? target.kind ||= `t${++turn}` : 'screen'; if (!s.has(k)) { s.add(k); give(s.size === 1 ? 'first use' : 'new target', 1, p); } };
     const u = gl.useProgram, b = gl.bindFramebuffer; gl.useProgram = function (x) { p = x; look(); return u.call(gl, x); }; gl.bindFramebuffer = function (t, x) { if (t !== gl.READ_FRAMEBUFFER) { target = x; } return b.call(gl, t, x); }; undo.push(() => { delete gl.useProgram; delete gl.bindFramebuffer; }); }
-  wrap(R, 'render', s => s === parts().scene ? 'drawing the campus' : 'drawing a room'); wrap(R, 'compile', 'preparing shaders'); wrap(R, 'initTexture', 'handing over pictures');
+  wrap(R, 'render', s => s === parts().scene ? 'drawing the campus' : 'drawing a room'); wrap(R, 'compile', 'preparing shaders'); wrap(R, 'setSize', 'changing the picture size'); wrap(people, 'dress', 'dressing a person'); wrap(people, 'update', 'crowd'); wrap(R, 'initTexture', 'handing over pictures');
   slow(HTMLImageElement.prototype, 'decode', 'unpacking a picture'); slow(window, 'createImageBitmap', 'unpacking a picture');
 
   // ── the parts of the campus, as soon as they are there ──
@@ -52,13 +52,15 @@ export function watch({ R, st, where, parts, panel, cold }) {
     const P = parts();
     for (const [k, o] of Object.entries(P)) {
       if (!o || k === 'scene' || done.has(o)) continue; done.add(o);
-      if (k === 'rooms') { wrap(o, 'ahead', room); wrap(o, 'open', d => `going into ${d.name}`); wrap(o, 'free', r => `putting away ${r.id}`); } else if (k === 'the trees near you') wrap(o, 'placeTrees', k); else for (const f of ['update', 'draw', 'frame']) wrap(o, f, k);
+      if (k === 'rooms') { wrap(o, 'ahead', room); wrap(o, 'open', d => { queueMicrotask(() => { const r = o.now; if (r && !done.has(r)) { done.add(r); wrap(r, 'update', 'the room'); } }); return `going into ${d.name}`; }); wrap(o, 'free', r => `putting away ${r.id}`); } else if (k === 'the trees near you') wrap(o, 'placeTrees', k); else for (const f of ['update', 'draw', 'frame']) wrap(o, f, k);
     }
     return P;
   }
   const busy = () => { const L = [], r = parts().rooms; if (r) { for (const k in r.half) L.push(`${k} half built`); for (const k in r.made) if (r.made[k].warm && !r.made[k].ready) L.push(`${k} getting ready`); } const n = under.size; if (n) L.push(`unpacking ${n} picture${n > 1 ? 's' : ''}`); return L; };
 
   // ── the clocks ──
+  // the first message after a picture comes when the browser has put it on the screen
+  const line2 = new MessageChannel(), port = line2.port2; line2.port1.onmessage = () => { if (!after && fenceAt) after = now() - fenceAt - lag; }; undo.push(() => line2.port1.close());
   const tick = () => {
     const t = now(); if (t - beat > SLOW) held += t - beat - BEAT; beat = t; if (document.hidden) away = true;
     // asked only when a stop is under way: in Safari the question itself waits until the chip's own process has worked off its list
@@ -88,27 +90,28 @@ export function watch({ R, st, where, parts, panel, cold }) {
   }
   function stop(t, gap) {
     const outside = Math.max(0, held - known), L = [...sums].map(([name, s]) => ({ name, ...s })).sort((a, b) => b.ms - a.ms), big = L.filter(s => s.ms > gap * .08).slice(0, 3);
-    const why = away ? 'away' : known > gap * .5 ? 'script' : outside > gap * .4 ? 'browser' : chip > gap * .4 ? 'chip' : 'nobody';
-    const s = { at: (t - T0) / 1000 - gap / 1000, gap: Math.round(gap), why, script: Math.round(known), browser: Math.round(outside), chip: Math.round(chip), jobs: big.map(s => `${s.name} ${s.ms.toFixed(0)} ms${s.n > 1 ? ` (${s.n} times)` : ''}`), longest: waited.ms > 50 ? `${waited.name} ${waited.ms.toFixed(0)} ms` : '', fresh: owners(t - gap - 20), handed: handed(t - gap - BACK), under: before.concat(busy().filter(x => !before.includes(x))), files: arrived.filter(a => a.t > t - gap - 300 && a.t <= t).map(a => a.name), sweep: swept(), where: where(), scale: +R.getPixelRatio().toFixed(2), touched: touched && t - gap - touched.t < 1500 ? touched.what : null, test: !!st.test };
+    const why = away ? 'away' : known > gap * .5 ? 'script' : outside > gap * .4 ? after > outside * .6 ? 'screen' : 'browser' : chip > gap * .4 ? 'chip' : 'nobody';
+    const s = { at: (t - T0) / 1000 - gap / 1000, gap: Math.round(gap), why, script: Math.round(known), browser: Math.round(outside), chip: Math.round(chip), after: Math.round(after), jobs: big.map(s => `${s.name} ${s.ms.toFixed(0)} ms${s.n > 1 ? ` (${s.n} times)` : ''}`), longest: waited.ms > 50 ? `${waited.name} ${waited.ms.toFixed(0)} ms` : '', fresh: owners(t - gap - 20), handed: handed(t - gap - BACK), under: before.concat(busy().filter(x => !before.includes(x))), files: arrived.filter(a => a.t > t - gap - 300 && a.t <= t).map(a => a.name), sweep: swept(), where: where(), scale: +R.getPixelRatio().toFixed(2), touched: touched && t - gap - touched.t < 1500 ? touched.what : null, test: !!st.test };
     list.push(s); show();
   }
   let before = [];
   function begin(t) {
-    if (last && asked && !reached) chip = Math.max(0, t - fenceAt - Math.max(0, held - known)); asked = false;
+    if (last && asked && !reached) chip = Math.max(0, t - fenceAt - Math.max(0, held - known)); chip = Math.max(chip, lag); asked = false;
     if (first || frames++ % 60 === 0) { dress(); first = false; } const gap = last ? t - last : 0; if (t - beat > SLOW) held += t - beat - BEAT; beat = t;
     if (gap > STOP) stop(t, gap); else if (frames % 30 === 0) swept();
     const now2 = `${R.domElement.width} x ${R.domElement.height}`; if (now2 !== size) { if (size) give('size', 1, now2); size = now2; }
-    last = t; sums = new Map(); known = 0; waited = { ms: 0 }; held = chip = 0; reached = away = false; before = busy(); litter(t); if (sent.length && t - sent[0].t > 6000) sent = sent.filter(s => t - s.t < 3000);
+    last = t; sums = new Map(); known = 0; waited = { ms: 0 }; held = chip = lag = after = 0; reached = away = false; before = busy(); litter(t); if (sent.length && t - sent[0].t > 6000) sent = sent.filter(s => t - s.t < 3000);
   }
-  function loop(f) { return f && (ms => { begin(now()); timed('the campus', f, null, [ms]); const t = now(); if (t - beat > SLOW) held += t - beat; beat = t; if (fence) gl.deleteSync(fence); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = t; reached = false; }); }
+  function loop(f) { return f && (ms => { begin(now()); timed('the campus', f, null, [ms]); const t = now(); if (t - beat > SLOW) held += t - beat; beat = t; if (fence) gl.deleteSync(fence); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceAt = t; reached = false; beat = now(); lag = beat - t; after = 0; port.postMessage(0);      // in Safari even this waits for the chip's process
+    }); }
   { const f = R.setAnimationLoop; R.setAnimationLoop = g => { last = 0; f.call(R, loop(g)); }; undo.push(() => { R.setAnimationLoop = f; }); }
 
   // ── what the visitor sees ──
-  const line = s => `${s.gap} ms at ${clock(s.at)}, ${s.where}${s.touched ? `, after a tap on "${s.touched}"` : ''}\n  Cause: ${NAMES[s.why]}. Script ${s.script}, browser ${s.browser}, chip ${s.chip} ms, scale ${s.scale}.${s.jobs.length && s.why === 'script' ? `\n  Script: ${s.jobs.join(', ')}.${s.longest ? ` Longest wait: ${s.longest}.` : ''}` : ''}${s.handed.length ? `\n  To the chip just before: ${s.handed.join('; ')}.` : ''}${s.fresh.length ? `\n  New: ${s.fresh.slice(0, 3).join('; ')}.` : ''}${s.under.length ? `\n  Under way: ${s.under.join(', ')}.` : ''}${s.files.length ? `\n  Arrived: ${s.files.slice(0, 3).join(', ')}${s.files.length > 3 ? ` and ${s.files.length - 3} more` : ''}.` : ''}${s.sweep ? '\n  Old memory was swept.' : ''}`;
-  function text(L = list, most = 6) {
+  const line = s => `${s.gap} ms at ${clock(s.at)}, ${s.where}${s.touched ? `, after a tap on "${s.touched}"` : ''}\n  Cause: ${NAMES[s.why]}. Script ${s.script}, browser ${s.browser}${s.after > 60 ? ` (${s.after} straight after the picture)` : ''}, chip ${s.chip} ms, scale ${s.scale}.${s.jobs.length && s.why === 'script' ? `\n  Script: ${s.jobs.join(', ')}.${s.longest ? ` Longest wait: ${s.longest}.` : ''}` : ''}${s.handed.length ? `\n  To the chip just before: ${s.handed.join('; ')}.` : ''}${s.fresh.length ? `\n  New: ${s.fresh.slice(0, 3).join('; ')}.` : ''}${s.under.length ? `\n  Under way: ${s.under.join(', ')}.` : ''}${s.files.length ? `\n  Arrived: ${s.files.slice(0, 3).join(', ')}${s.files.length > 3 ? ` and ${s.files.length - 3} more` : ''}.` : ''}${s.sweep ? '\n  Old memory was swept.' : ''}`;
+  function text(L = list, most = 5) {
     const M = L.filter(s => s.why !== 'away'), head = `Stops over ${STOP} ms: ${M.length} in ${clock((now() - T0) / 1000)}.`; if (!M.length) return head;
     const by = Object.keys(NAMES).map(k => [k, M.filter(s => s.why === k)]).filter(([, m]) => m.length).map(([k, m]) => `${m.length} x ${NAMES[k]}, ${m.reduce((n, s) => n + s.gap, 0)} ms`);
-    return `${head} Longest ${Math.max(...M.map(s => s.gap))} ms.\n${by.join('\n')}\n\n${[...M].sort((a, b) => b.gap - a.gap).slice(0, most).map(line).join('\n\n')}`;
+    return `${head} Longest ${Math.max(...M.map(s => s.gap))} ms.\n${by.join('\n')}\n\n${[...M].sort((a, b) => b.gap - a.gap).slice(0, most).map(line).join('\n\n')}${M.length > most ? `\n\nThe others:\n${M.filter(s => ![...M].sort((a, b) => b.gap - a.gap).slice(0, most).includes(s)).map(s => `${clock(s.at)} ${s.gap} ms ${s.why}${s.after > 60 ? ` ${s.after}` : ''}, ${s.where}${s.jobs[0] ? `: ${s.jobs[0]}` : ''}${s.handed[0] ? `; ${s.handed[0]}` : ''}`).join('\n')}` : ''}`;
   }
   let pill = null, box = null;
   function show() { if (!pill) return; const M = list.filter(s => s.why !== 'away'); pill.textContent = `${M.length} stops${M.length ? `, longest ${Math.max(...M.map(s => s.gap))} ms` : ''}`; if (!box.hidden) box.firstChild.textContent = text(); }

@@ -101,7 +101,7 @@ export class Rooms {
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), lid: (x, z, y) => R.lid ? R.lid(x, z, y) : null, grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }
   // On a phone one building at a time: every other one gives back its memory, and one that was only begun is forgotten
-  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) { this.half[q].return(); delete this.half[q]; } for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
+  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) { this.half[q].return(); delete this.half[q]; } for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; R.left = true; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
   // Everything the room put on the graphics chip. People share their shape and pictures with everybody else, so they only leave
   free(R) {
     const L = R.gone?.() || []; for (const p of [...R.people.map(c => c.p), ...L]) p.dispose(); R.people.length = 0; const T = new Set([R.lightMap]);
