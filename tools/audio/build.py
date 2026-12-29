@@ -5,6 +5,7 @@
     python tools/audio/build.py crowd      only the crowd murmur
     python tools/audio/build.py birds      only the bird song
     python tools/audio/build.py steps      only the footsteps
+    python tools/audio/build.py cars       only the car loops (recordings put by hand in 04_data/audio_raw/cars/, see cars.py)
 
 Needs numpy, scipy and ffmpeg. The CC0 packs are downloaded to 04_data/audio_raw/ the first time; the crowd's
 speech is recorded there the first time with the local Kokoro (crowd_voices.py, set KOKORO_PY if its python is elsewhere).
@@ -12,9 +13,9 @@ speech is recorded there the first time with the local Kokoro (crowd_voices.py, 
 import json, sys
 from common import CAND, OUT, bank
 
-import birds, crowd, steps, ui
+import birds, cars, crowd, steps, ui
 
-GROUPS = {'ui': ui, 'crowd': crowd, 'birds': birds, 'steps': steps}
+GROUPS = {'ui': ui, 'crowd': crowd, 'birds': birds, 'steps': steps, 'cars': cars}
 
 want = sys.argv[1:] or list(GROUPS)
 index_file = CAND / 'index.json'
