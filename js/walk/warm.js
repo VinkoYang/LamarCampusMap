@@ -65,11 +65,13 @@ async function draw(L, need, scene, cam, to, used, left) {
   }
   for (const s of suns) s.shadow.needsUpdate = true;
 }
+// a small scene of its own that is drawn straight to the screen, such as the photo you step into
+export async function small(scene, cam) { if (!R) return; const L = meshes(scene), left = () => false; await draw(L, await build(L, scene, cam, null, left), scene, cam, null, new Set(), left); }
 // a room: once for the picture behind the glass (then it is ready), once for being inside (then it is through)
-export function room(o, rt, guest) {
+export function room(o, rt, guest, ball) {
   return o.warm ||= (async () => {
     const cam = new THREE.PerspectiveCamera(), left = () => !!o.left, used = new Set(); await most(o.casting || line, 5000); await feed(maps(o.scene)); const L = meshes(o.scene);
     await draw(L, await build(L, o.scene, cam, rt, left), o.scene, cam, rt, used, left); o.ready = true;
-    const G = guest ? meshes(guest.root || guest) : [], need = await build([...L, ...G], o.scene, cam, deep, left); await draw(L, need, o.scene, cam, deep, used, left); o.through = true;
+    const G = [guest?.root || guest, ball].flatMap(g => g ? meshes(g) : []), need = await build([...L, ...G], o.scene, cam, deep, left); await draw(L, need, o.scene, cam, deep, used, left); o.through = true;
   })().catch(() => { o.ready = o.through = true; });
 }

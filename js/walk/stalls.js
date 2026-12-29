@@ -111,7 +111,7 @@ export function watch({ R, st, where, parts, people, panel, cold }) {
   function text(L = list, most = 5) {
     const M = L.filter(s => s.why !== 'away'), head = `Stops over ${STOP} ms: ${M.length} in ${clock((now() - T0) / 1000)}.`; if (!M.length) return head;
     const by = Object.keys(NAMES).map(k => [k, M.filter(s => s.why === k)]).filter(([, m]) => m.length).map(([k, m]) => `${m.length} x ${NAMES[k]}, ${m.reduce((n, s) => n + s.gap, 0)} ms`);
-    return `${head} Longest ${Math.max(...M.map(s => s.gap))} ms.\n${by.join('\n')}\n\n${[...M].sort((a, b) => b.gap - a.gap).slice(0, most).map(line).join('\n\n')}${M.length > most ? `\n\nThe others:\n${M.filter(s => ![...M].sort((a, b) => b.gap - a.gap).slice(0, most).includes(s)).map(s => `${clock(s.at)} ${s.gap} ms ${s.why}${s.after > 60 ? ` ${s.after}` : ''}, ${s.where}${s.jobs[0] ? `: ${s.jobs[0]}` : ''}${s.handed[0] ? `; ${s.handed[0]}` : ''}`).join('\n')}` : ''}`;
+    return `${head} Longest ${Math.max(...M.map(s => s.gap))} ms.\n${by.join('\n')}\n\n${[...M].sort((a, b) => b.gap - a.gap).slice(0, most).map(line).join('\n\n')}${M.length > most ? `\n\nThe others:\n${M.filter(s => ![...M].sort((a, b) => b.gap - a.gap).slice(0, most).includes(s)).map(s => `${clock(s.at)} ${s.gap} ms ${s.why}${s.after > 60 ? ` ${s.after}` : ''}, ${s.where}${s.jobs[0] ? `: ${s.jobs[0]}` : ''}${s.handed[0] ? `; ${s.handed[0]}` : ''}${s.sweep ? '; old memory was swept' : ''}`).join('\n')}` : ''}`;
   }
   let pill = null, box = null;
   function show() { if (!pill) return; const M = list.filter(s => s.why !== 'away'); pill.textContent = `${M.length} stops${M.length ? `, longest ${Math.max(...M.map(s => s.gap))} ms` : ''}`; if (!box.hidden) box.firstChild.textContent = text(); }
