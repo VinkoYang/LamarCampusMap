@@ -50,8 +50,8 @@ FOOT = Polygon([(x, -y) for x, y in (lambda r: zip(r[::2], r[1::2]))(next(b for 
 INNER = FOOT.buffer(-THICK, join_style=2)
 # per door: the part of the ground floor that goes (all of the box that is not inside the walls), the hall added (kept inside the walls), the
 # middle of the door in the outer wall
-FIT = {'g_x1': (box(-40, -75, -30, -67), box(-35.3, -71.6, -32.2, -69.5), (-33.6, -70.17)),      # on the straight south wall just east of the corner (photo 040: the door faces south, right of the tall glass strip at the corner)
-       'g_x2': (box(-46, -118, -37.5, -112.5), box(-39.5, -116.15, -37.4, -113.2), (-38.73, -114.9)),      # in the west wall of the recess, under the middle of the canopy (its posts at z -112.96 and -116.89)
+FIT = {'g_x1': (box(-40, -75, -30, -67), box(-35.3, -71.6, -32.2, -69.5).union(box(-34.6, -72.6, -32.6, -71.5)), (-33.6, -70.17)),      # on the straight south wall just east of the corner (photo 040: the door faces south, right of the tall glass strip at the corner); 2 m deep behind the door, out of the corner of 3118
+       'g_x2': (box(-46, -118, -37.5, -112.5), box(-39.5, -116.15, -36.3, -113.2), (-38.73, -114.9)),      # in the west wall of the recess, under the middle of the canopy (its posts at z -112.96 and -116.89); the hall behind runs to the plan's wall at x -36.3
        'x_atr': (None, box(-21, -101.5, -18.6, -96.3), (-19.8, -101.25)),      # a hall from the slanted glass of the atrium, where the plan has its doors, straight out to the wall
        'x_sc': (box(60, -150, 100, -139.5), None, (72.95, -140.93))}      # in the glass front with the roof over it, second bay from the west (photo 056, bearing 176 from the point south.js uses)
 # what the walls, floor and ceiling are made of, from the photographs 059-061 and IMG_5182 (2026-12-24): brown brick, quarry tile and dark metal
@@ -77,7 +77,10 @@ for L in (0, 1):
     if L == 0:
         for n, (cut, add, door) in FIT.items():
             if cut: hall = hall.difference(px(cut).difference(inner))
-            if add: halls[n] = px(add).intersection(inner); hall = hall.union(halls[n])
+            if add:
+                halls[n] = px(add).intersection(inner); hall = hall.union(halls[n])
+                for m, q in ROOMS[0].items():      # a room the hall cuts into gives that piece up
+                    if q.intersects(halls[n]): ROOMS[0][m] = q.difference(halls[n].buffer(3, join_style=2)); print('room', m, 'gives up', round(q.area - ROOMS[0][m].area), 'px2 to', n)
             OUT[n] = tuple(round(v, 1) for v in toPx(*door))
     if hall.geom_type != 'Polygon': hall = max(hall.geoms, key=lambda g: g.area)
     gaps = []
