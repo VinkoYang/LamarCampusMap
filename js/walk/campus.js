@@ -125,7 +125,8 @@ export class Campus {
     (W.lanterns ||= []).push(...[[-4.6, 209.6], [-36.5, 229.5], [-27.5, 240.2], [-9.5, 236], [-22, 183.4]].map(([x, y]) => ({ x, z: -y, yaw: 0 })));
     // south door: a wide walk between lawns up to the steps
     // painted in yard.js, after photo 049
-    this.keep = [[-67, 150, -55, 172], [-190, 100, -172, 117]];
+    // and no flower bed across the way to Cherry's southwest door (tools/build_inside.py, FIT)
+    this.keep = [[-67, 150, -55, 172], [-190, 100, -172, 117], [-36.5, 62, -30.5, 70.5]];
   }
 
   // ── Setzer: the wide walk from the doors to the statue, lantern lamps with banners, plank platforms round two oaks, the big oak and tables by the bookstore.
