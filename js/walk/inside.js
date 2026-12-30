@@ -1,5 +1,6 @@
 // The rooms seen from the street. While you are near a building you can enter, its room is drawn from your place into a picture, and
 // the glass of the facade and the open doorways show that picture. Also here: the open doors themselves, and the light inside the rooms.
+import { gain } from './tone.js';
 import * as THREE from 'three';
 import { Kit, kitMaterial } from './kit.js'; import { room as warm } from './warm.js';
 
@@ -106,7 +107,7 @@ export class Inside {
       for (const s of [-1, 1]) for (const v of [-1, 1]) { b.set(s * g.width / 2, v * g.height / 2, 0); q.hole.localToWorld(b).applyMatrix4(inv); if (e[3] * b.x + e[7] * b.y + e[11] * b.z + e[15] < .1) { near = true; continue; } b.applyMatrix4(vp); X0 = Math.min(X0, b.x); X1 = Math.max(X1, b.x); Y0 = Math.min(Y0, b.y); Y1 = Math.max(Y1, b.y); }
       if (near) { X0 = Y0 = -1; X1 = Y1 = 1; } if (X1 <= -1 || X0 >= 1 || Y1 <= -1 || Y0 >= 1) continue; x0 = Math.min(x0, X0); x1 = Math.max(x1, X1); y0 = Math.min(y0, Y0); y1 = Math.max(y1, Y1); }
     if (x1 <= x0 && !this.via) return false;
-    if (this.via) { x0 = y0 = -1; x1 = y1 = 1; } peek.uInN.value = n; peek.uInM.value.copy(inv); peek.uInB.value = .8 + .25 * night; R.getDrawingBufferSize(this.size); peek.uInR.value.copy(this.size); peek.uInV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    if (this.via) { x0 = y0 = -1; x1 = y1 = 1; } peek.uInN.value = n; peek.uInM.value.copy(inv); peek.uInB.value = (.8 + .25 * night) / gain.value; R.getDrawingBufferSize(this.size); peek.uInR.value.copy(this.size); peek.uInV.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     const { width: w, height: h } = this.target(low);
     const X = Math.max(0, Math.floor((Math.max(-1, x0) + 1) / 2 * w) - 2), Y = Math.max(0, Math.floor((Math.max(-1, y0) + 1) / 2 * h) - 2); this.rt.scissor.set(X, Y, Math.min(w - X, Math.ceil((Math.min(1, x1) + 1) / 2 * w) - X + 2), Math.min(h - Y, Math.ceil((Math.min(1, y1) + 1) / 2 * h) - Y + 2)); this.rt.scissorTest = true;
     // the room lives on: its people walk, and the lamps throw their shadows round the point you look at

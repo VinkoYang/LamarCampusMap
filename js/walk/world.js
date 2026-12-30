@@ -8,6 +8,7 @@ import { padAt, openPad, rampAt } from './covered.js';
 import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
 import { Surface } from './surface.js';
+import { PALE } from './tone.js';
 
 const RAD = Math.PI / 180;
 // ground the aerial photo cannot show, under a porch roof: centre x, y, direction, half length, half width. Front porch, terrace and court of Setzer; its west porch; plaza at the south gate of the Montagne Center (concrete; the photo has a red object and its shadow there)
@@ -61,7 +62,7 @@ export class World {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vW; uniform sampler2D surf; uniform float uWet, uSnow, uSeason, uRain, uTime; uniform vec3 uTop, uLow; float gAsph, gPud, gRip; ${this.turfTop ? 'uniform sampler2D uTurf;' : ''}
-${LAWN_GLSL}
+${LAWN_GLSL}${PALE}
         float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`)
         .replace('#include <map_fragment>', `
@@ -82,7 +83,7 @@ ${LAWN_GLSL}
         float sat = max(max(far.r, far.g), far.b) - min(min(far.r, far.g), far.b);
         float keep = mix(.42, .85, smoothstep(.10, .22, sat) * (1. - k.r)) * (1. - k.r);   // painted courts, track and turf keep the photo's colour
         diffuseColor.rgb = mix(far, mix(nearC, far * (.75 + .5 * mix(grit, blades, k.r)), keep), nearF);
-        diffuseColor.rgb *= 1. - .42 * uWet * (1. - .5 * k.r);
+        diffuseColor.rgb = paleGround(diffuseColor.rgb); diffuseColor.rgb *= 1. - .42 * uWet * (1. - .5 * k.r);
         // standing water in low spots of the pavement, with rings from the drops
         float pn = vn(q * .085) * .55 + vn(q * .33) * .3 + vn(q * 1.7) * .15;
         gPud = uWet < .02 ? 0. : smoothstep(.71 - .13 * uWet, .75 - .13 * uWet, pn) * smoothstep(.3, .7, uWet) * (gAsph + .8 * k.b) * (1. - k.r) * (1. - uSnow);
