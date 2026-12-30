@@ -38,10 +38,10 @@ function hit(f, dur, g, type = 'lowpass', q = .8, to = own, at = 0, pan = 0) { c
 function tone(f0, f1, dur, g, at = 0, type = 'sine', to = own, pan = 0, rise = .2) { const t = A.currentTime + at, o = A.createOscillator(), v = node.gain(0); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + dur * rise); v.gain.exponentialRampToValueAtTime(.0004, t + dur); wire(o, v, ...(pan ? [node.pan(pan)] : []), to); o.start(t); o.stop(t + dur + .03); }
 
 const birds = [
-  (g, p) => { const f = rnd(2400, 3600); let t = 0; for (let i = 0, n = 5 + R() * 6 | 0; i < n; i++) { const a = f * rnd(.8, 1.25); tone(a, a * rnd(.75, 1.3), rnd(.07, .14), g, t, 'sine', hush, p); t += rnd(.1, .19); } },                    // a warble
-  (g, p) => { const f = rnd(2000, 4000), k = rnd(.6, 1.5), n = 3 + R() * 4 | 0; for (let i = 0; i < n; i++) { tone(f, f * k, .1, g, i * .21, 'sine', hush, p); tone(f * 1.3, f * 1.3 / k, .07, g * .7, i * .21 + .1, 'sine', hush, p); } },   // one phrase said again and again, like a mockingbird
-  (g, p) => { const f = rnd(470, 540); [[0, .32, 1], [.38, .5, 1.22], [1.05, .45, 1], [1.7, .45, .98]].forEach(([t, d, k]) => tone(f * k, f * k * .95, d, g * 1.5, t, 'sine', hush, p, .3)); },                                  // a dove
-  (g, p) => { const f = rnd(3600, 5200); for (let i = 0; i < 2 + R() * 3; i++) tone(f, f * .72, .05, g * .9, i * .11, 'triangle', hush, p); },                                                                            // chips
+  (g, p, to = hush) => { const f = rnd(2400, 3600); let t = 0; for (let i = 0, n = 5 + R() * 6 | 0; i < n; i++) { const a = f * rnd(.8, 1.25); tone(a, a * rnd(.75, 1.3), rnd(.07, .14), g, t, 'sine', to, p); t += rnd(.1, .19); } },                    // a warble
+  (g, p, to = hush) => { const f = rnd(2000, 4000), k = rnd(.6, 1.5), n = 3 + R() * 4 | 0; for (let i = 0; i < n; i++) { tone(f, f * k, .1, g, i * .21, 'sine', to, p); tone(f * 1.3, f * 1.3 / k, .07, g * .7, i * .21 + .1, 'sine', to, p); } },   // one phrase said again and again, like a mockingbird
+  (g, p, to = hush) => { const f = rnd(470, 540); [[0, .32, 1], [.38, .5, 1.22], [1.05, .45, 1], [1.7, .45, .98]].forEach(([t, d, k]) => tone(f * k, f * k * .95, d, g * 1.5, t, 'sine', to, p, .3)); },                                  // a dove
+  (g, p, to = hush) => { const f = rnd(3600, 5200); for (let i = 0; i < 2 + R() * 3; i++) tone(f, f * .72, .05, g * .9, i * .11, 'triangle', to, p); },                                                                            // chips
 ];
 const drip = (g, p) => { const f = rnd(700, 1500); tone(f, f * rnd(1.5, 2.1), .045, g, 0, 'sine', wx, p, .1); hit(rnd(2500, 5000), .02, g * .4, 'bandpass', 1, wx, .002, p); };
 const clank = (g, p) => { const k = rnd(.94, 1.06); for (const [f, a, d] of [[1870, 1, .34], [3140, .6, .22], [5230, .35, .12]]) tone(f * k, f * k * .998, d, g * a, 0, 'sine', shelter, p, .01); };
@@ -61,11 +61,34 @@ function wetStep(s, run, to, synth) {
 const SONG = { cardinal: [3, 1], mockingbird: [2, 2.5], grackle: [.5, 3], bluejay: [1.5, .6], redwing: [.2, .8], wren: [2, .4], woodpecker: [1, .1], wwdove: [.8, 1.5], mdove: [.6, 1], sparrow: [.3, 1.2] };
 const SONG_K = 4.2, STEP_K = .035, last = {};   // set on 2026-12-26 against the synthesized ones: steps the same loudest-50-ms RMS, birds 2.7 dB under it (their peaks are 4.7 dB higher)
 function pick(name, pre) { const all = Object.keys(BANK[name].c).filter(k => k.startsWith(pre + '-')), ks = all.length > 1 ? all.filter(k => k !== last[pre]) : all; return last[pre] = ks[R() * ks.length | 0]; }   // never the same one twice running
-function song(g, p, s, want) {
-  if (!BANK.birds) return false; const morn = s.hour > 5.5 && s.hour < 10 ? 1.6 : 1; let sum = 0; const w = Object.entries(SONG).map(([k, [t, o]]) => { let v = t * s.trees + o * (1 - s.trees); if (/dove|cardinal/.test(k)) v *= morn; if (s.night > .5 && k !== 'mockingbird') v *= .03; return [k, sum += v]; });
-  const r = R() * sum, b = want || w.find(([, c]) => c >= r)[0], k = BANK.birds.c[b] ? b : pick('birds', b), c = BANK.birds.c[k], near = clamp((g - .008) / .034); if (!c) return false;
+// which bird: by the time of day, and by where it sits (kind: 'tree', 'open', 'dove'; none: by the leaf cover around you, as before)
+function species(s, kind) {
+  const morn = s.hour > 5.5 && s.hour < 10 ? 1.6 : 1; let sum = 0; const w = Object.entries(SONG).map(([k, [t, o]]) => { let v = kind === 'tree' ? t : kind === 'open' ? (/dove/.test(k) ? 0 : o) : kind === 'dove' ? (/dove/.test(k) ? 1 : 0) : t * s.trees + o * (1 - s.trees); if (/dove|cardinal/.test(k)) v *= morn; if (s.night > .5 && k !== 'mockingbird') v *= .03; return [k, sum += v]; });
+  const r = R() * sum; return (w.find(([, c]) => c >= r) || w[0])[0];
+}
+// at: a placed bird (sing1), whose chain sets distance, darkness and side; without it a level g and a fixed side p, as until 2026-12-28
+function song(g, p, s, want, at) {
+  if (!BANK.birds) return false; const b = want || species(s), k = BANK.birds.c[b] ? b : pick('birds', b), c = BANK.birds.c[k], near = clamp((g - .008) / .034); if (!c) return false;
   const src = A.createBufferSource(), v = node.gain(g * SONG_K * c[2]); src.buffer = BANK.birds.b; src.playbackRate.value = rnd(.985, 1.015);
-  wire(src, v, node.filt('lowpass', 3500 + 14500 * near ** 1.5, .5), node.pan(p), hush); src.start(A.currentTime, c[0], c[1] + .01); return true;
+  if (at) { wire(src, v, at.in); at.end = A.currentTime + c[1] + .3; } else wire(src, v, node.filt('lowpass', 3500 + 14500 * near ** 1.5, .5), node.pan(p), hush); src.start(A.currentTime, c[0], c[1] + .01); return true;
+}
+// Birds that sit somewhere (2026-12-28: the PI heard them all at one distance, from random sides). Each song comes from a real place,
+// picked once when it starts (main.js perch(): a tree near you, a flock on the ground you can see, a lawn), 6–70 m off, the far ones likelier;
+// the same bird sings one to five times from there before another takes over. While it sings, its level, brightness and side follow
+// where you stand and face; beyond 40 m some echo. BIRD: [level at 10 m, fall-off power, extra loss from 30 to 70 m]; loudest second
+// 10 m −46, 30 m −56, 60 m under −64 dBFS A-weighted (tools/audio/measure.html, Round 5).
+const BIRD = [.010, 1.15, .6]; let bird = null, SING = [], bEcho = null;
+function sing1(s, lively) {
+  const [x, z] = s.ear, kinds = Object.values(SONG), t = kinds.reduce((a, [p]) => a + p, 0) * s.trees, o = kinds.reduce((a, [, q]) => a + q, 0) * (1 - s.trees);
+  if (!bird || bird.left-- <= 0 || Math.hypot(bird.x - x, bird.z - z) > 80) { const q = s.perch(R() * (t + o) < t, x, z); if (!q) return; bird = { ...q, left: R() * 5 | 0, sp: species(s, q.kind) }; }
+  if (!bEcho) { const sr = A.sampleRate, n = sr * 1.2 | 0, ir = A.createBuffer(2, n, sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { y += (R() * 2 - 1 - y) * .3; d[i] = i < sr * .02 ? 0 : y * Math.exp(-6.9 * i / n); } } bEcho = A.createConvolver(); bEcho.buffer = ir; wire(bEcho, node.gain(.6), hush); }
+  const at = { x: bird.x, z: bird.z, up: bird.up || 0, in: node.gain(1), lp: node.filt('lowpass', 18000, .5), pan: node.pan(0), out: node.gain(0), send: node.gain(0), end: A.currentTime + 3 };
+  wire(at.in, at.lp, at.pan, at.out, hush); at.pan.connect(at.send); at.send.connect(bEcho); place(at, s.ear, true); SING.push(at);
+  const g = BIRD[0] * rnd(.8, 1.2) * (.7 + .3 * lively); song(g, 0, s, bird.sp, at) || birds[R() * birds.length | 0](g * .5, 0, at.in);
+}
+function place(at, [x, z, yaw], now) {
+  const dx = at.x - x, dz = at.z - z, d = Math.max(4, Math.hypot(dx, dz, at.up)), T = now ? .001 : .06, t = A.currentTime, set = (a, v) => a.setTargetAtTime(v, t, T), side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / (Math.hypot(dx, dz) + 1);
+  set(at.out.gain, (10 / d) ** BIRD[1] * (1 - BIRD[2] * ss(30, 70, d)) * (1 - ss(70, 95, d))); set(at.lp.frequency, Math.min(18000, 2600 + 15400 * (10 / d) ** 1.3)); set(at.pan.pan, clamp(side * .9, -.9, .9)); set(at.send.gain, .35 * clamp((d - 40) / 30));
 }
 function tread(s, run) {
   if (!BANK.steps || s.snow > .35) return false; const g = s.room ? 'tile' : s.grass ? 'grass' : 'concrete', r = rnd(.95, 1.05) * (run > 1 ? 1.04 : 1), v = STEP_K * run * rnd(.8, 1);
@@ -94,7 +117,7 @@ function frozen() {   // called each frame while running: a clock that has not m
 }
 let PLANE = .08, OLD = false, SOLO = null; const on = k => !SOLO || SOLO.includes(k);   // the small plane at its loudest; .16 until 2026-12-27, the PI found it too loud on an iPhone. OLD: the levels of real-sounds-4, for tools/audio/listen.html
 export const sample = { bird: (s, synth, g = .03, p = 0, want) => A && (synth ? (birds[R() * birds.length | 0](g, p), true) : song(g, p, s, want)), step: (s, synth) => A && step(s, synth), k: () => ({ song: SONG_K, step: STEP_K, plane: PLANE }), plane: v => (PLANE = v), old: (v = true) => { OLD = v; }, solo: v => (SOLO = v),
-  rates: v => Object.assign(RATE, v), air: (k, v) => (AIR[k] = v), crowd: v => CROWD.splice(0, 4, ...v), bytes: () => Object.fromEntries(Object.entries(BANK).filter(([, v]) => v).map(([k, { b }]) => [k, { rate: b.sampleRate, ch: b.numberOfChannels, bytes: b.length * b.numberOfChannels * 4 }])) };   // for tools/audio/measure.html
+  rates: v => Object.assign(RATE, v), air: (k, v) => (AIR[k] = v), crowd: v => CROWD.splice(0, 4, ...v), birdk: v => BIRD.splice(0, 3, ...v), singing: () => SING.map(a => ({ g: +a.out.gain.value.toFixed(4), pan: +a.pan.pan.value.toFixed(2), lp: a.lp.frequency.value | 0 })), perched: () => bird && { ...bird }, bytes: () => Object.fromEntries(Object.entries(BANK).filter(([, v]) => v).map(([k, { b }]) => [k, { rate: b.sampleRate, ch: b.numberOfChannels, bytes: b.length * b.numberOfChannels * 4 }])) };   // for tools/audio/measure.html
 // interface: short, soft, its own small gain so that it never drowns the campus
 const UI = { tap: () => { tone(740, 620, .05, .045); hit(2600, .018, .05, 'highpass'); }, go: () => { tone(520, 540, .09, .05); tone(780, 790, .14, .045, .06); }, open: () => { tone(430, 640, .09, .045); hit(1800, .03, .03, 'bandpass'); }, close: () => { tone(620, 400, .09, .042); }, tick: v => tone(700 + 700 * (v || 0), 690 + 700 * (v || 0), .025, .035, 0, 'triangle'), key: () => hit(1900, .02, .06, 'bandpass', 1.4), drag: () => hit(900, .05, .035, 'bandpass', .8), hover: () => tone(1150, 1120, .018, .010), step: () => { hit(1500, .015, .06, 'bandpass', 2); }, page: () => hit(5200, .09, .03, 'highpass', .6) };
 // With the ui bank in, every interface sound is one of eight struck or recorded ones (tools/audio/ui.py): the same kind of action always gets the same sound,
@@ -121,7 +144,7 @@ const BANK = {};
 // Memory: a decoded bank is 4 bytes per sample per channel at the rate it is decoded at, which is the page's own (48 kHz on most phones) unless asked.
 // The crowd is cut above 4.2 kHz and the birds sing below 10 kHz, so they are decoded at a lower rate in an offline context and played
 // from there as they are (a buffer source plays a buffer of any rate). If that fails the page's own rate is used. Steps and buttons keep it: they are bright.
-const RATE = { crowd: 16000, birds: 22050 };
+const RATE = { crowd: 16000, birds: 22050, cars: 22050 };
 function decode(b, r) {
   const own = () => new Promise((ok, no) => A.decodeAudioData(b, ok, no)), O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!r || !O || r >= A.sampleRate) return own(); let o; const copy = b.slice(0); try { o = new O(1, 1, r); } catch { return own(); }
@@ -196,26 +219,44 @@ export function update(t, dt, s) {
   if (near > .03 && on('clank') && (clankT -= dt * (.15 + 1.5 * clamp(s.wind / 10) * (.4 + g))) < 0) { clankT = rnd(.25, 1.7); clank(.035 * near * clamp(.25 + s.wind / 9), s.flag[1]); }
   // campus
   const dry = 1 - clamp(r * 3), off1 = Math.abs(s.season - 1.15), summer = clamp(1.3 - Math.min(off1, 4 - off1)); lvl('road', .50 * s.road); lvl('spray', .16 * s.road * clamp(s.wet * 1.5)); lvl('cricket', .055 * s.night * summer * dry * (1 - clamp(s.wind / 14)) * (s.inside ? .2 : 1), 1.2); lvl('cicada', .05 * (1 - s.night) * clamp((summer - .55) * 2.4) * dry * s.trees * clamp((s.hour - 9) / 3), 1.5);
-  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06 && on('birds')) { const g = rnd(.008, .042) * (.5 + .5 * sing), p = rnd(-.9, .9); song(g, p, s) || birds[R() * birds.length | 0](g, p); } }
+  const sing = s.act * dry * (1 - s.night * .9) * (1 - clamp(s.snow) * .8) * (1 - clamp((s.wind - 8) / 6)); if ((birdT -= dt * (.12 + 1.9 * sing)) < 0) { birdT = rnd(.5, 3.4); if (sing > .06 && on('birds')) { if (s.perch && s.ear && !OLD) sing1(s, sing); else { const g = rnd(.008, .042) * (.5 + .5 * sing), p = rnd(-.9, .9); song(g, p, s) || birds[R() * birds.length | 0](g, p); } } }
+  if (SING.length) { const now = A.currentTime; SING = SING.filter(a => { if (a.end > now && s.ear) { place(a, s.ear); return true; } a.out.gain.setTargetAtTime(0, now, .05); return false; }); }
   if (r < .06 && s.wet > .12 && on('drip') && (dripT -= dt * (.5 + 3.2 * s.wet) * (.35 + .65 * Math.max(s.trees, s.under ? 1 : 0))) < 0) { dripT = rnd(.15, 1.3); drip(rnd(.01, .05), rnd(-.8, .8)); }
   lvl('ear', blow * ((s.fly ? .35 : 0) + Math.min(.16, s.speed * .009))); lvl('wheel', s.mode === 'bike' ? Math.min(.05, s.speed * .008) : s.mode === 'bus' ? .06 : 0);
   if (s.mode === 'foot' && s.speed > .4 && !s.fly) { stepS += s.moved; if (stepS > (s.speed > 2.6 ? 1.25 : .68)) { stepS = 0; if (on('steps')) step(s); } }
 }
-const CAR = .18;      // 14 dB under what it was until V0.36 (.9), and nothing beyond 45 m: the PI found the cars far too loud. Recordings are to take their place
-// Engines: five voices follow the nearest running cars. Firing rate rises with speed inside each gear; tyres hiss with speed; pitch shifts as a car passes.
+// Cars, from data/sound/cars.mp3 (tools/audio/cars.py): four recorded loops, idle and drive of a petrol car, a diesel for the buses and vans, and
+// tyres on asphalt. Until V0.37 the engines were synthesized (sawtooth and square waves lifted 9 dB at 900 Hz), which the PI heard as a buzz saw;
+// those are gone, and until the recordings have arrived the cars make no sound. Only the two nearest cars within 45 m are heard.
+// A car standing is its idle; moving off it crossfades into drive (playback rate within ±15 % with speed); a car rolling steadily is mostly
+// its tyres, its engine back up only while it speeds up. Electric cars and the zip shuttle are tyres alone.
+// Level (A-weighted, measured in tools/audio/measure.html): a car passing 5 m away at 45 km/h, loudest second -42 dBFS or less; idling 5 m away
+// -50 or less; past 25 m under -55; nothing from 45 m. [loudest, distance it is set at, fade from, silent at]
+const CAR = [.11, 5, 20, 45], DIESEL = new Set(['shuttle', 'workvan']), EV = new Set(['evsedan', 'evcross', 'zip']);
+// how a type sounds next to the others: engine pitch (playback rate) and loudness
+const TYPE = { fullpickup: [.9, 1.15], bigsuv: [.92, 1.1], fourbyfour: [.95, 1.1], midpickup: [.95, 1], threerow: [.95, 1], minivan: [.97, .9], crossover: [1, .9],
+  midsedan: [1.02, .85], compact: [1.08, .9], taxi: [1, .9], police: [.95, 1.1], muscle: [.9, 1.2], sport: [1.1, 1.1], shuttle: [.95, 1], workvan: [1, .9] };
 let voices = [], air = {};
-// firing rate at idle, rise with speed, level, brightness, second tone (times the first) and its level, diesel clatter, lope of a big V8
-const TYPE = {
-  shuttle: [27, 4.4, .13, .9, .5, .5, 1, 0], workvan: [31, 5, .10, 1, .5, .5, .8, 0], fullpickup: [38, 5.6, .11, 1.1, .5, .9, 0, .35], bigsuv: [40, 5.4, .09, .9, .5, .7, 0, .2], fourbyfour: [36, 6, .10, 1.2, 1.5, .4, 0, .15], midpickup: [34, 6.4, .10, 1.2, 1.5, .4, 0, 0], threerow: [42, 6, .075, 1, 1.5, .3, 0, 0],
-  crossover: [28, 7.4, .08, 1.5, 2, .5, 0, 0], midsedan: [27, 7.8, .07, 1.4, 2, .5, 0, 0], compact: [26, 9, .085, 1.9, 2, .8, 0, 0], minivan: [41, 6, .07, .9, 1.5, .3, 0, 0], taxi: [30, 7, .08, 1.3, 2, .5, 0, 0], police: [39, 6.6, .12, 1.4, .5, .8, 0, .2], muscle: [36, 7, .17, 1.5, .5, 1.1, 0, .6], sport: [40, 9, .15, 2, 1.5, .6, 0, 0], evsedan: [0, 0, 1], evcross: [0, 0, .8], zip: [0, 0, 1.6] };
-function voice() { const g = node.gain(0), p = node.pan(0), o = A.createOscillator(), o2 = A.createOscillator(), lp = node.filt('lowpass', 300, .8), eg = node.gain(1), t = A.createBufferSource(), bp = node.filt('bandpass', 900, .5), tg = node.gain(0), sub = node.gain(.6), h = A.createOscillator(), hg = node.gain(0), c = A.createBufferSource(), cb = node.filt('bandpass', 2100, 1.1), ca = node.gain(0), cg = node.gain(0), am = node.gain(0), lope = A.createOscillator(), lg = node.gain(0); c.buffer = B.white; c.loop = true; wire(c, cb, ca, cg, g); wire(o2, am, ca.gain); lope.type = 'sine'; wire(lope, lg, eg.gain); lope.start(); c.start(0, R() * 3); am.gain.value = .5; o.type = 'sawtooth'; o2.type = 'square'; h.type = 'sine'; t.buffer = B.white; t.loop = true; wire(o, lp); wire(o2, sub, lp); const ls = A.createBiquadFilter(), md = A.createBiquadFilter(); ls.type = 'lowshelf'; ls.frequency.value = 190; ls.gain.value = -11; md.type = 'peaking'; md.frequency.value = 900; md.Q.value = .5; md.gain.value = 9; wire(lp, ls, md, eg, g); wire(t, bp, tg, g); wire(h, hg, g); wire(g, p, hush); for (const x of [o, o2, h]) x.start(); t.start(0, R() * 3); return { g, p, o, o2, lp, eg, bp, tg, h, hg, sub, cg, lope, lg, id: null }; }
+function voice() {
+  const b = BANK.cars, g = node.gain(0), p = node.pan(0), lp = node.filt('lowpass', 9000, .5), loop = k => { const [at, len] = b.c[k], s = A.createBufferSource(), v = node.gain(0);
+    s.buffer = b.b; s.loop = true; s.loopStart = at; s.loopEnd = at + len; wire(s, v, lp); s.start(0, at + R() * len); return { s, v }; };
+  const V = { idle: loop('idle'), drive: loop('drive'), diesel: loop('diesel'), tyre: loop('tyre') }; wire(lp, g, p, hush); return { g, p, lp, ...V, id: null };
+}
 export function motors(list) {
-  if (!A || (!off && A.state !== 'running')) return; if (!voices.length) voices = Array.from({ length: 5 }, voice); const now = A.currentTime, set = (a, v, T = .08) => a.setTargetAtTime(v, now, T), use = new Set(list.map(c => c.id));
+  if (!A || (!off && A.state !== 'running')) return; if (BANK.cars === undefined) preload('cars'); if (!BANK.cars) return;
+  if (!voices.length) voices = Array.from({ length: 3 }, voice); const now = A.currentTime, set = (a, v, T = .08) => a.setTargetAtTime(v, now, T);
+  list = list.filter(c => c.d < CAR[3]).slice(0, 2); const use = new Set(list.map(c => c.id));
   for (const v of voices) if (v.id !== null && !use.has(v.id)) { v.id = null; set(v.g.gain, 0, .15); }
   for (const c of list) { let v = voices.find(v => v.id === c.id), fresh = false; if (!v) { v = voices.find(v => v.id === null); if (!v) continue; v.id = c.id; fresh = true; }
-    const [f0, k, lo, bright, two, low2, diesel, v8] = TYPE[c.kind] || TYPE.midsedan, odd = 1 + ((c.id * .618) % 1 - .5) * .12, near = 1 / (1 + (c.d / 7) ** 2) * clamp((45 - c.d) / 15), dop = clamp(1 - (c.closing || 0) / -343, .9, 1.1), T = fresh ? .001 : .08;
-    let r = 0; const gears = [0, 5, 10, 16, 24, 40]; let i = 1; while (i < 5 && c.v > gears[i]) i++; r = i === 1 ? c.v / 5 : .42 + .58 * (c.v - gears[i - 1]) / (gears[i] - gears[i - 1]); const load = clamp(.35 + (c.acc || 0) * .5, .2, 1), f = f0 ? (f0 + f0 * k * .33 * r) * dop * odd : 1;
-    set(v.o.frequency, f, T); set(v.o2.frequency, f * (two || 1), T); set(v.sub.gain, low2 || 0, T); set(v.lp.frequency, f0 ? Math.min(6500, (480 + f * (9 + 18 * load * (.3 + r))) * bright) : 200, T); const e = f0 ? lo * 2.1 * (.5 + .5 * r + .5 * load) : 0; set(v.eg.gain, e, T); set(v.lope.frequency, f / 8, T); set(v.lg.gain, e * (v8 || 0) * (1 - .7 * r), T); set(v.cg.gain, (diesel || 0) * .055 * (.6 + .6 * load), T); set(v.tg.gain, .30 * clamp(c.v / 15) ** 1.3 * (1 + c.wet), T); set(v.bp.frequency, (950 + 75 * c.v) * (1 + .7 * c.wet), T); set(v.h.frequency, (300 + 95 * c.v) * dop, T); set(v.hg.gain, f0 ? 0 : .016 * lo * clamp(c.v / 3), T); set(v.p.pan, c.pan, T); set(v.g.gain, on('cars') ? near * CAR * (c.inside ? .5 : 1) : 0, fresh ? .2 : .08); }
+    const [pitch, loud] = TYPE[c.kind] || TYPE.midsedan, odd = 1 + ((c.id * .618) % 1 - .5) * .06, dop = clamp(1 + (c.closing || 0) / 343, .95, 1.05), T = fresh ? .001 : .08;
+    const go = ss(.5, 5, c.v), load = clamp((c.acc || 0) / 1.5), cruise = ss(6, 14, c.v), ev = EV.has(c.kind), dz = DIESEL.has(c.kind);
+    const E = ev ? 0 : loud * ((1 - go) * .6 + go * (.5 + .5 * load) * (1 - .6 * cruise * (1 - load))), tyre = 1.3 * clamp(c.v / 14) ** 1.5 * (1 + .4 * c.wet);
+    const rate = pitch * odd * dop, idleR = rate * (1 + .04 * go), driveR = rate * (.9 + .25 * clamp(c.v / 14));
+    set(v.idle.v.gain, dz ? 0 : E * (1 - go), T); set(v.drive.v.gain, dz ? 0 : E * go, T); set(v.diesel.v.gain, dz ? E : 0, T); set(v.tyre.v.gain, tyre, T);
+    set(v.idle.s.playbackRate, idleR, T); set(v.drive.s.playbackRate, driveR, T); set(v.diesel.s.playbackRate, rate * (1 + .12 * go * clamp(c.v / 10)), T); set(v.tyre.s.playbackRate, dop * (.88 + .24 * clamp(c.v / 15)), T);
+    const near = c.inside ? 1 : CAR[1] / Math.max(2.5, c.d) * (1 - ss(CAR[2], CAR[3], c.d));
+    set(v.lp.frequency, c.inside ? 1100 : 1500 + 8500 * (CAR[1] / Math.max(CAR[1], c.d)) ** .6, T); set(v.p.pan, c.inside ? 0 : c.pan, T);
+    set(v.g.gain, on('cars') ? near * CAR[0] : 0, fresh ? .2 : .08); }
 }
 // Aircraft: a propeller drone for the small one, a slow rumble for the jet far above
 export function planes(prop, jet) {
@@ -232,10 +273,10 @@ const prop1 = d => OLD ? PLANE / (1 + (d / 330) ** 2) : fall(AIR.prop, d), jet1 
 // Inside a photo orb the campus stands still: everything it was making fades out (the orb's own clicks still play)
 export function rest() {
   if (!A || (!off && A.state !== 'running')) return; const now = A.currentTime, z = (p, T = .4) => p.setTargetAtTime(0, now, T);
-  for (const k in L) z(L[k].g.gain); for (const v of voices) z(v.g.gain); if (air.g) { z(air.g.gain, .3); z(air.jg.gain, .3); } if (CW) { z(CW.near.v.gain); z(CW.far.v.gain); }
+  for (const k in L) z(L[k].g.gain); for (const v of voices) z(v.g.gain); if (air.g) { z(air.g.gain, .3); z(air.jg.gain, .3); } if (CW) { z(CW.near.v.gain); z(CW.far.v.gain); } for (const a of SING) z(a.out.gain, .2);
 }
 export const live = () => !!A && A.state === 'running';
-export const state = () => ({ on: !!A, run: A?.state, motors: voices.filter(v => v.id !== null).map(v => [v.id, +v.g.gain.value.toFixed(3), +v.o.frequency.value.toFixed(0)]), plane: air.g ? +air.g.gain.value.toFixed(3) : 0, levels: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, +v.g.gain.value.toFixed(3)])) });
+export const state = () => ({ on: !!A, run: A?.state, motors: voices.filter(v => v.id !== null).map(v => [v.id, +v.g.gain.value.toFixed(3), +v.drive.s.playbackRate.value.toFixed(2)]), plane: air.g ? +air.g.gain.value.toFixed(3) : 0, levels: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, +v.g.gain.value.toFixed(3)])) });
 
 // Recorded voices. clip(url): the sound once it has arrived, null while it is on its way, undefined if there is none.
 const clips = new Map(); let said = null;
