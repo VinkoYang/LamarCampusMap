@@ -10,6 +10,7 @@ import cv2, numpy as np
 from PIL import Image
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union, nearest_points
+from shapely import transform
 from shapely.geometry.polygon import orient
 from pyproj import Transformer
 
@@ -41,6 +42,18 @@ GLASS = [[(638, 509, 905, 509), (600, 475, 638, 511), (905, 511, 958, 461), (567
 PLAN = [(905, 950), (590, 998)]
 # the wall each outside door is in
 OUT = {'g_x1': (82, 486), 'g_x2': (431, 52), 'x_atr': (466, 394), 'x_n': (1089, 473), 'x_sw': (603, 1103), 'x_se': (1511, 1103), 'x_sc': (1700, 872)}
+# The doors to the street must stand in the walls drawn outside, and those come from the survey (data/walk/world.json), not from the plan sign.
+# Where the two disagree, the corridor is cut back to the outer wall less its thickness, a short hall joins it to the door, and the door goes
+# where the photographs put it. In metres on the campus as js/walk/cherry.js places the building (x east, z south): POSE is its ways().pose.
+POSE, THICK = (20.4, -101.2, .808952), .25
+FOOT = Polygon([(x, -y) for x, y in (lambda r: zip(r[::2], r[1::2]))(next(b for b in json.load(open('data/walk/world.json', encoding='utf-8'))['buildings'] if b['id'] == 'cherry-engineering')['ring'])])
+INNER = FOOT.buffer(-THICK, join_style=2)
+# per door: the part of the ground floor that goes (all of the box that is not inside the walls), the hall added (kept inside the walls), the
+# middle of the door in the outer wall
+FIT = {'g_x1': (box(-40, -75, -30, -67), box(-35.3, -71.6, -32.2, -69.5).union(box(-34.6, -72.6, -32.6, -71.5)), (-33.6, -70.17)),      # on the straight south wall just east of the corner (photo 040: the door faces south, right of the tall glass strip at the corner); 2 m deep behind the door, out of the corner of 3118
+       'g_x2': (box(-46, -118, -37.5, -112.5), box(-39.5, -116.15, -36.3, -113.2), (-38.73, -114.9)),      # in the west wall of the recess, under the middle of the canopy (its posts at z -112.96 and -116.89); the hall behind runs to the plan's wall at x -36.3
+       'x_atr': (None, box(-21, -101.5, -18.6, -96.3), (-19.8, -101.25)),      # a hall from the slanted glass of the atrium, where the plan has its doors, straight out to the wall
+       'x_sc': (box(60, -150, 100, -139.5), None, (72.95, -140.93))}      # in the glass front with the roof over it, second bay from the west (photo 056, bearing 176 from the point south.js uses)
 # what the walls, floor and ceiling are made of, from the photographs 059-061 and IMG_5182 (2026-12-24): brown brick, quarry tile and dark metal
 # slats in the lobby and the atrium, pale terrazzo and block elsewhere. The first ring that holds a point wins. Borders read off the photographs, about 0.5 m
 A1 = P(290, 300, 540, 300, 540, 548, 512, 553, 462, 605, 512, 655, 512, 664, 488, 697, 290, 520); A2 = P(290, 296, 541, 296, 541, 541, 290, 541); LOUNGE1 = P(290, 300, 443, 300, 443, 497, 395, 497, 360, 430, 290, 430); LOUNGE2 = P(290, 296, 441, 296, 441, 488, 392, 488, 350, 420, 290, 420)
@@ -59,6 +72,16 @@ for L in (0, 1):
     M = lambda x, y: (round((x / k - r['u0']) / r['s'], 2), round((y / k - r['v0']) / (r['s'] * r['asp']), 2))
     hall = unary_union([F1, F2][L]).buffer(1, join_style=2).buffer(-1, join_style=2)
     for q in ROOMS[L].values(): hall = hall.difference(q.buffer(3, join_style=2))
+    toPx = lambda x, z: (lambda X, Z: ((X * r['s'] + r['u0']) * k, (Z * r['s'] * r['asp'] + r['v0']) * k))(math.cos(POSE[2]) * (x - POSE[0]) - math.sin(POSE[2]) * (z - POSE[1]), math.sin(POSE[2]) * (x - POSE[0]) + math.cos(POSE[2]) * (z - POSE[1]))
+    px = lambda g: transform(g, lambda a: np.array([toPx(*q) for q in a]).reshape(-1, 2)); inner, halls = px(INNER), {}
+    if L == 0:
+        for n, (cut, add, door) in FIT.items():
+            if cut: hall = hall.difference(px(cut).difference(inner))
+            if add:
+                halls[n] = px(add).intersection(inner); hall = hall.union(halls[n])
+                for m, q in ROOMS[0].items():      # a room the hall cuts into gives that piece up
+                    if q.intersects(halls[n]): ROOMS[0][m] = q.difference(halls[n].buffer(3, join_style=2)); print('room', m, 'gives up', round(q.area - ROOMS[0][m].area), 'px2 to', n)
+            OUT[n] = tuple(round(v, 1) for v in toPx(*door))
     if hall.geom_type != 'Polygon': hall = max(hall.geoms, key=lambda g: g.area)
     gaps = []
     for x, y, w, d in GAPS[L]:
@@ -103,8 +126,8 @@ for L in (0, 1):
         x, y = a[0] + ux * ok, a[1] + uy * ok; keep.append((x, y)); X, Z = M(x, y); res.append([m, kind, X, Z, round(-uy, 3), round(ux, 3)])
     fl = {'open': rings, 'doors': res, 'rooms': {n: [c for q in list(orient(g).exterior.coords)[:-1] for c in M(*q)] for n, g in ROOMS[L].items()}, 'gaps': [[*M(x, y), round(w / k / r['s'], 2), d] for x, y, w, d in GAPS[L]], 'nodes': {n: M(p[0] * k, p[1] * k) for n, p in f['nodes'].items()}, 'paths': [[p.get('name', ''), *p['nodes']] for p in f['paths']], 'glass': [[*M(*g[:2]), *M(*g[2:])] for g in GLASS[L]], 'plan': [*M(*PLAN[L]), *M(0, 0), *M(im.shape[1], im.shape[0])]}
     ringsOf = lambda g: [[[c for q in list(h.coords)[:-1] for c in M(*q)] for h in (p.exterior, *p.interiors)] for p in (orient(p) for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and p.area > 30)]
-    pav, sl = open_.intersection(unary_union(PAVER[L])), open_.intersection(unary_union(SLATS[L])); hole = VOID[L] if L == 0 else Polygon()
-    fl['skins'] = [[k, ringsOf(g)[0][0]] for k, g in WALLS[L]]; fl['floors'] = {'paver': ringsOf(pav), 'plain': ringsOf(open_.difference(pav))}; fl['lids'] = {'slat': ringsOf(sl), 'plain': ringsOf(open_.difference(sl).difference(hole))}
+    atr = [halls['x_atr']] if 'x_atr' in halls else []; pav, sl = open_.intersection(unary_union(PAVER[L] + atr)), open_.intersection(unary_union(SLATS[L] + atr)); hole = VOID[L] if L == 0 else Polygon()
+    fl['skins'] = [[k, ringsOf(g)[0][0]] for k, g in WALLS[L] + [('brick', h) for h in atr]]; fl['floors'] = {'paver': ringsOf(pav), 'plain': ringsOf(open_.difference(pav))}; fl['lids'] = {'slat': ringsOf(sl), 'plain': ringsOf(open_.difference(sl).difference(hole))}
     if L == 0:
         fl['void'] = ringsOf(VOID[0])[0][0]; fl['screen'] = [*M(335, 550), *M(484, 695)]; fl['vend'] = [-39.55, -24.1, .7, .714]      # the well, the glass front of 1000, the vending machines
         b = local(f, J['origin']); fl['exits'] = [[n, *M(*OUT[n]), *[round(v, 2) for v in b(*f['nodes'][n])], t] for n, t in f['doors'].items()]

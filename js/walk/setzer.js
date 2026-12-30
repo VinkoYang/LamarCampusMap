@@ -17,7 +17,9 @@ const pose = w => place(0, 0, AT[0], (w.pads || []).find(q => Math.hypot(q.ax - 
 const FRONT = [-1.35, 1.31], DOOR = 1352;
 // and two pairs side by side at the back of the west porch (photo 029); the porch itself, plan pixels 64 to 272, is out of doors
 const WEST = 272;
-export const ways = { pose, list: [{ n: 'front', x: FRONT[0], z: Z(DOOR), face: Math.PI }, { n: 'front2', x: FRONT[1], z: Z(DOOR), face: Math.PI }, { n: 'west', x: -1.02, z: Z(WEST), face: 0 }, { n: 'west2', x: 1.02, z: Z(WEST), face: 0 }] };
+// the plan's back wall of that porch stands 0.3 m out from the wall drawn outside: the two openings go back 0.55 m, to 0.25 m inside it
+const IN = .55;
+export const ways = { pose, list: [{ n: 'front', x: FRONT[0], z: Z(DOOR), face: Math.PI }, { n: 'front2', x: FRONT[1], z: Z(DOOR), face: Math.PI }, { n: 'west', x: -1.02, z: Z(WEST) + IN, face: 0 }, { n: 'west2', x: 1.02, z: Z(WEST) + IN, face: 0 }] };
 
 export function* setzer(Room, { cnv, speck, planks }, low) {
   const R = new Room(low), k = R.k, S = new Kit(); R.title = ['Setzer Student Center', 'Setzer 学生中心']; R.box = [X(1094), Z(WEST - 2), X(540), Z(DOOR + 2)]; R.exit = [1e4, 1e4, 0]; R.acts = []; R.lids = []; R.lit = { up: M };
