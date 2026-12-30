@@ -9,6 +9,6 @@
   {"id": "night", "xy": "30,318,0", "time": 22.5},
   {"id": "room", "xy": "108,92,292", "time": 10.5, "room": "cherry-engineering"},
   {"id": "face", "xy": "34,277,20", "time": 10.5, "front": 1, "zoom": 1.5},
-  {"id": "feet", "xy": "-13,238,210", "time": 15, "pitch": -40, "zoom": 2.2},
-  {"id": "feet-shade", "xy": "262,178,265", "time": 15, "pitch": -40, "zoom": 2.2}
+  {"id": "feet", "xy": "-13,238,210", "time": 15, "pitch": -50, "zoom": 1.5},
+  {"id": "feet-shade", "xy": "262,178,265", "time": 15, "pitch": -50, "zoom": 1.5}
 ] }
