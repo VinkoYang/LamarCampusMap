@@ -3,6 +3,7 @@
 // The photo is drawn by the page's own renderer, straight to the screen, so its colours are those of the file.
 import * as THREE from 'three';
 import { deviceMatrix } from '../pano.js';
+import { small } from './warm.js';
 
 const RAD = .8, HIGH = 1.5, EYE = 1.2, IN = .8, NEAR = 3, BIG = 6, LOAD = 60, DROP = 90, SEEN = 260, D2R = Math.PI / 180;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -33,6 +34,8 @@ export class Orbs {
     for (const o of this.all) { if (!o.indoor) { o.at.y = this.W.stand(o.X, o.Z); if (!o.of) this.hang(o, this.group); } o.kin = this.all.filter(q => q !== o && (q.of === o.id || o.of === q.id)); }
     this.stage = new THREE.Scene(); this.dome = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tex: { value: null }, h0: { value: 0 }, op: { value: 1 } },
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); }', fragmentShader: `${PHOTO} uniform float op; varying vec3 d; void main(){ gl_FragColor = vec4(photo(normalize(d)), op); }` })); this.dome.frustumCulled = false; this.stage.add(this.dome);
+    // one ball that stands nowhere: in the light of every room it takes other programs, and they are built with those of the room
+    this.sample = new THREE.Group(); const one = { h: 0 }; this.hang(one, this.sample); one.m.visible = one.g.visible = true;
     this.hands();
   }
   hang(o, group) { o.m = new THREE.Mesh(this.geo, ball()); o.m.material.uniforms.h0.value = o.h; o.m.scale.setScalar(RAD); o.m.castShadow = true; o.m.renderOrder = 3; o.g = new THREE.Sprite(this.halo); o.g.scale.setScalar(RAD * 4.2); o.m.visible = o.g.visible = false; group.add(o.g, o.m); }
@@ -85,7 +88,8 @@ export class Orbs {
   stock(P) {                            // small pictures by distance, the full one of the nearest ball
     let near = null, D = BIG; for (const o of this.all) {
       const mine = o.m && this.list.includes(o), d = mine ? this.gap(o, P) : 1e9; if (d > DROP) this.free(o); else if (d < LOAD && !o.small && !o.wait && !(this.now < o.again)) this.little(o).catch(() => { o.again = this.now + 8; });
-      if (d < D) { D = d; near = o; } } if (near && !near.big && !near.wants && !(this.now < near.later)) this.large(near).catch(() => { near.later = this.now + 8; });
+      if (d < D) { D = d; near = o; } } if (near) this.prepared ||= small(this.stage, this.cam).catch(() => {});      // its program, before you step in
+    if (near && !near.big && !near.wants && !(this.now < near.later)) this.large(near).catch(() => { near.later = this.now + 8; });
   }
 
   // ── every frame on the campus or in a room ──

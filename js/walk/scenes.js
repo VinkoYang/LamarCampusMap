@@ -1,6 +1,6 @@
 // What people do on a campus between classes: tai chi, salsa, the macarena, breakdancing, passing a ball, batting practice, a violin, sweeping, washing windows.
 // The movement is captured (moves.js); the groups, their places and hours are made up.
-import * as THREE from 'three'; import { person as fresh } from './warm.js';
+import * as THREE from 'three'; import { lenses } from './outfit.js'; import { person as fresh } from './warm.js';
 import { Person } from './people.js'; import { captured, play, armsOf, fist } from './moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), Q1 = new THREE.Quaternion(), ang = a => Math.atan2(Math.sin(a), Math.cos(a)), PI = Math.PI;
@@ -38,7 +38,7 @@ function sphere(r, paint, c = '#ffffff') { const g = new THREE.IcosahedronGeomet
 const ICO = (() => { const t = 1.618, l = Math.hypot(1, t), o = []; for (const a of [-1, 1]) for (const b of [-t, t]) o.push([0, a, b], [a, b, 0], [b, 0, a]); return o.map(v => v.map(q => q / l)); })();
 const rod = (r, c, r2 = r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, 1, 10).translate(0, .5, 0), mat(c)); return m; };      // stands on its origin, one metre long
 // one of each kind of thing people play with, for the picture that is drawn while the page loads
-export const samples = () => [sphere(.1, () => null), rod(.01, '#ffffff')].map(o => { o.castShadow = o.receiveShadow = true; return o; });
+export const samples = () => [sphere(.1, () => null), rod(.01, '#ffffff')].map(o => { o.castShadow = o.receiveShadow = true; return o; }).concat(lenses());
 const span = (m, a, b, l) => { const d = V().copy(b).sub(a), n = d.length() || 1; m.position.copy(a); m.quaternion.setFromUnitVectors(UP, d.divideScalar(n)); m.scale.set(1, l || n, 1); };
 const THINGS = {
   kick: () => sphere(.11, (x, y, z) => ICO.some(v => v[0] * x + v[1] * y + v[2] * z > .945) && '#1c1f22', '#f3f3ef'),
@@ -77,7 +77,7 @@ export class Scenes {
     if (this.busy) return; this.busy = true;
     try {
       const M = await captured(), i = s.L.length, q = s.spots[i], J = this.J(), arms = this.arms ||= armsOf(J); let id = s.who[i % s.who.length]; if (this.few && !this.pool.includes(id) && s.who[0] !== 'Gardener_Male_01') { const free = this.pool.filter(k => !s.who.includes(k) && !s.L.some(q => q.p.id === k)); id = free[(i * 3 + this.S.indexOf(s) * 5) % free.length]; }
-      const p = await Person.make(id, this.scene); p.dress(i * 71 + this.S.indexOf(s) * 13 + 5, s.wear); p.root.visible = false; await fresh(p, this.scene); const [x, z] = this.at(s, q), a = { p, x, z, yaw: s.yaw + q[2], lag: q[4] || 0 }; p.pos.set(x, this.w.stand(x, z), z); p.yaw = a.yaw; p.clock = 0;
+      const p = await Person.make(id, this.scene); await p.dress(i * 71 + this.S.indexOf(s) * 13 + 5, s.wear); p.root.visible = false; await fresh(p, this.scene); const [x, z] = this.at(s, q), a = { p, x, z, yaw: s.yaw + q[2], lag: q[4] || 0 }; p.pos.set(x, this.w.stand(x, z), z); p.yaw = a.yaw; p.clock = 0;
       const pose = (c, x = {}) => play(M[c], x), grip = (...L) => (p, k) => { for (const s of L) fist(p, J, s, k); };
       if (s.k === 'dribble' && !i) this.dribble(s, a, M, arms); else if (s.pass) { a.c = M[s.pass]; a.pose = pose(s.pass); } else if (s.k === 'bat') { a.c = M[i ? 'bat' : 'pitch']; a.pose = pose(i ? 'bat' : 'pitch', { then: i ? grip('L ', 'R ') : null }); }
       else if (q[3]) { p.pose = p.last = pose(q[3], { lag: a.lag, then: { sweep: grip('L ', 'R '), violin: grip('R '), wipe: null }[q[3]] }); p.poseK = 1; } else a.idle = true;

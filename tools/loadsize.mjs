@@ -5,7 +5,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { createHash } from 'node:crypto'; import { open, root } from './perf/browser.js';
 const out = path.join(root, 'js/walk/loadsize.js'), SELF = 'js/walk/loadsize.js', sizes = f => { const s = fs.readFileSync(path.join(root, f)); return [/\.(webp|png|jpg|mp3)$/.test(f) ? s.length : zlib.gzipSync(s).length, s.length]; };
 const list = async q => {
-  const B = await open({ size: [402, 714] }); try { await B.go(`walk.html?${q}&debug#xy=0,0`);
+  const B = await open({ size: [402, 714] }); try { await B.go(`walk.html?${q}&debug&nostalls#xy=0,0`);
     const L = await B.ask(`(() => { const end = performance.getEntriesByName('at-crowd')[0].startTime, base = new URL('.', location.href).href; return performance.getEntriesByType('resource').filter(e => e.name.startsWith(base) && e.responseEnd <= end && e.startTime < end).map(e => decodeURIComponent(e.name.slice(base.length).split('?')[0])); })()`);
     return [...new Set(L)].filter(f => f !== SELF).sort(); } finally { await B.close(); }
 };

@@ -10,7 +10,7 @@ import { Kit, kitMaterial } from '../kit.js';
 import { Solids } from '../solid.js';
 import { Plan } from '../plan.js';
 import { place } from '../window.js';
-import { light } from '../inside.js';
+import { lit } from '../inside.js';
 
 const ID = 'mary-john-gray-library', Y = [0, 4.877, 9.28, 13.208, 17.135, 21.063, 24.99, 28.92], UP = Y[7], L2 = Y[1], WHITE = '#eeece6', FRAME = '#3a3e41', OAK = '#a9794a', STONE = '#cfbfa6', STEEL = '#8d9296', RED = '#c3202b', GREY = '#8a9095', TERR = '#c9c6bd', DOOR = 2.35, LAB = .15;
 // height of the ceiling in each kind of space. c open floor, l computer lab, a tall lobby, w vestibule in it, o u offices, s café, v south vestibule, i classroom, e event room, p pre-function, b elevator lobby, k service hall
@@ -219,8 +219,8 @@ function* make(Room, D, low) {
     clear = true; all = []; for (const g of outside) { if (g.way) continue; const N = Math.max(1, Math.round(g.l / 9)); for (let i = 0; i < N; i++) { const t = (i + .5) / N, x = g.a[0] + (g.b[0] - g.a[0]) * t, z = g.a[1] + (g.b[1] - g.a[1]) * t; all.push({ n: g.L.n, x, z, y: (g.y0 + g.y1) / 2, w: g.l / N, h: (g.y1 - g.y0) / 2 + .1, nx: g.n[0], nz: g.n[1], m, cut: past(x, z, g.n) }); } }
     R.glass = all.filter(g => !g.n); for (const g of R.glass) R.add(new THREE.Mesh(new THREE.PlaneGeometry(g.w, g.cut + .1).rotateX(-Math.PI / 2), apron), g.x + g.nx * g.cut / 2, -.03, g.z + g.nz * g.cut / 2, Math.atan2(g.nx, g.nz)).userData.join = 'aprons';
     const ring = W.b.find(b => b.id === ID).ring; let map = null;
-    Object.defineProperty(R, 'sheet', { configurable: true, get() { if (map) return map; const lv = R.lv, was = clear; clear = true; const one = o => Object.create(R, Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, writable: true }]))); map = new Sheets(one({ lit: {}, lv: 0, floor: (x, z) => R.floor(x, z, 0), wallAt: (x, z) => '#.'.includes(A.cell(x, z)) }), ring);
-      for (let n = 1; n < 8; n++) { let c = null; Object.defineProperty(map.sheet, n, { configurable: true, enumerable: true, get() { if (c) return c; const was = clear; clear = true; c = new Sheets(one({ lit: {}, lv: n, wallAt: (x, z) => '#.V'.includes(lev[n].cell(x, z)), floor: () => 0, solid: { hit: (x, z, p, y) => R.solid.hit(x, z, p, y + Y[n]) }, exits: [{ start: [px(413), pz(367)] }] }), ring).sheet[0]; clear = was; return c; } }); }
+    Object.defineProperty(R, 'sheet', { configurable: true, get() { if (map) return map; const lv = R.lv, was = clear; clear = true; const still = f => { const was = clear; clear = true; try { return f(); } finally { clear = was; } }, one = o => Object.create(R, Object.fromEntries(Object.entries({ ...o, still }).map(([k, value]) => [k, { value, writable: true }]))); map = new Sheets(one({ lit: {}, lv: 0, floor: (x, z) => R.floor(x, z, 0), wallAt: (x, z) => '#.'.includes(A.cell(x, z)) }), ring);
+      for (let n = 1; n < 8; n++) { let c = null; Object.defineProperty(map.sheet, n, { configurable: true, enumerable: true, get() { if (c) return c; const was = clear; clear = true; c = new Sheets(one({ lit: {}, lv: n, wallAt: (x, z) => '#.V'.includes(lev[n].cell(x, z)), floor: () => 0, solid: { hit: (x, z, p, y) => R.solid.hit(x, z, p, y + Y[n]) }, exits: [{ start: [px(413), pz(367)] }] }), ring, n).sheet[0]; clear = was; return c; } }); }
       map.R = R; R.lv = lv; clear = was; return map; }, set() {} });
   };
 
@@ -335,7 +335,9 @@ function* make(Room, D, low) {
   }
   R.k = null; R.scene.add(root[0]);
   // Only the level you are on is drawn, and those you can see into: 1, 2 and 3 are open to one another, and so are neighbours from inside a stairwell. A level gets its light when it is first drawn
-  const days = [], bright = n => { if (!n || days[n]) return; const y = Y[n], was = clear, V = Object.create(R, { scene: { value: root[n] }, glass: { value: all.filter(g => g.n === n).map(g => ({ ...g, y: g.y - y })) }, solid: { value: { hit: (x, z, p, h) => R.solid.hit(x, z, p, h + y) } }, lid: { value: (x, z) => lev[n].high(x, z) || null }, day: { value: null, writable: true }, lamps: { value: 0, writable: true } }); clear = true; light(V, { power: n === 7 ? .42 : .5 }); clear = was; days[n] = V.day; };
+  const days = [], begun = [], shine = function* (n) { const y = Y[n], V = Object.create(R, { scene: { value: root[n] }, glass: { value: all.filter(g => g.n === n).map(g => ({ ...g, y: g.y - y })) }, solid: { value: { hit: (x, z, p, h) => R.solid.hit(x, z, p, h + y) } }, lid: { value: (x, z) => lev[n].high(x, z) || null }, day: { value: null, writable: true }, lamps: { value: 0, writable: true } }); const work = lit(V, { power: n === 7 ? .42 : .5 }); for (;;) { const was = clear; clear = true; let r; try { r = work.next(); } finally { clear = was; } if (r.done) break; yield; } days[n] = V.day; }, bright = n => { if (!n || days[n]) return; for (const _ of begun[n] ||= shine(n)); };
+  // the two levels that show from outside get theirs while the room is prepared, a little at a time: at the first picture it stopped a phone for half a second
+  R.after = function* () { for (const n of [1, 2]) if (!days[n]) yield* begun[n] ||= shine(n); };
   const show = (n, well, street) => { shell.visible = !street && n > 1; for (let l = 0; l < 8; l++) { const on = street ? l < 3 : l === n || Math.abs(l - n) === 1 && (well || Math.min(l, n) < 2), near = !street && Math.abs(l - n) < 2; if (on || near) bright(l); root[l].main.visible = on; root[l].well.visible = near; } };
   R.scene.background = new THREE.Color('#1b1c1e'); R.scene.add(R.hemi = new THREE.HemisphereLight('#fffdf8', '#cbc8c0', 2.3)); const sun = new THREE.DirectionalLight('#fff8ec', .9); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 30 }); sun.shadow.normalBias = .03; R.scene.add(sun, sun.target);
 

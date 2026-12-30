@@ -13,7 +13,8 @@ const page = () => {
   const real = R.render, blind = on => { R.render = on ? () => {} : real; };      // blind: nothing is drawn, for the long walks
   const tick = (s, each) => { for (let i = 0; i < s / DT; i++) { D.frame(clock += DT * 1000); if (each?.()) return true; } return false; };
   // frames, with a breath in between for whatever the page is loading
-  const until = async (s, f) => { for (let t = 0; t < s; t += .2) { if (tick(.2, f)) return true; await wait(4); } return !!f(); };
+  // real: at least that long by the clock on the wall too, for what a phone prepares while you stand there
+  const until = async (s, f, real) => { const end = performance.now() + (real ? s * 1000 : 0); for (let t = 0; t < s || performance.now() < end; t += .2) { if (tick(.2, f)) return true; await wait(real ? 30 : 4); } return !!f(); };
   const rest = () => { st.stick = [0, 0]; st.keys.clear(); };
   const face = (x, z) => { st.yaw = Math.atan2(st.p.x - x, st.p.z - z); st.face = st.yaw + Math.PI; };
   const r2 = x => Math.round(x * 100) / 100;
@@ -37,7 +38,7 @@ const page = () => {
       const q = out[key(d)] = { in: false, out: false }; try {
         D.goOut(); rest(); const h = d.hit; if (!h) { q.error = 'no way in'; continue; } let ok = null; for (const f of [2.6, 2, 1.5, 1.1]) { const x = h.x + h.nx * f, z = h.z + h.nz * f; if (!W.blocked(x, z)) { ok = [x, z]; break; } } if (!ok) { q.error = 'no room to stand in front'; continue; }
         D.land(...ok, 0); st.p.x = ok[0]; st.p.z = ok[1]; st.p.y = W.stand(...ok); face(h.x, h.z); tick(.8);
-        q.in = await until(12, () => { if (D.rooms.now && !st.pass) return true; if (!st.pass) { face(h.x, h.z); st.stick = [0, -.6]; } }); q.room = D.rooms.now?.id; rest(); if (!q.in) continue; tick(1); q.free = !W.blocked(st.p.x, st.p.z, st.p.y); q.at = [r2(st.p.x), r2(st.p.z)];
+        q.in = await until(12, () => { if (D.rooms.now && !st.pass) return true; if (!st.pass) { face(h.x, h.z); st.stick = [0, -.6]; } }, true); q.room = D.rooms.now?.id; rest(); if (!q.in) continue; tick(1); q.free = !W.blocked(st.p.x, st.p.z, st.p.y); q.at = [r2(st.p.x), r2(st.p.z)];
         const o = D.rooms.now, e = o.exits?.find(e => e.n === d.n) || o.exits?.[0], X = e.x - Math.sin(e.face) * 1.5, Z = e.z - Math.cos(e.face) * 1.5;
         q.out = await until(14, () => { if (!D.rooms.now && !st.pass) return true; if (!st.pass) { face(X, Z); st.stick = [0, -.6]; } }); rest(); q.off = r2(Math.hypot(st.p.x - h.x, st.p.z - h.z));
       } catch (e) { q.error = String(e); }
@@ -75,7 +76,7 @@ async function one(jobs) {
     for (const e of B.errors) errors.add(e);
   } finally { await B.close(); }
 }
-await Promise.all([[['solid'], ['orbs']], [['doors', 0, 2]], [['doors', 1, 2]], [['walks', 0, 2]], [['walks', 1, 2]]].map(L => L.filter(([k]) => only.includes(k))).filter(L => L.length).map(one)); res.errors = [...errors];
+await Promise.all([[['solid'], ['orbs']], [['doors', 0, 4], ['doors', 2, 4]], [['doors', 1, 4], ['doors', 3, 4]], [['walks', 0, 2]], [['walks', 1, 2]]].map(L => L.filter(([k]) => only.includes(k))).filter(L => L.length).map(one)); res.errors = [...errors];
 if (A.out) fs.writeFileSync(A.out, JSON.stringify(res));
 
 let bad = 0; const was = A.against && JSON.parse(fs.readFileSync(A.against, 'utf8')), say = (...a) => console.log(...a);

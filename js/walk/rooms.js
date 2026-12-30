@@ -7,7 +7,7 @@ import { Person } from './people.js';
 import { setzer } from './setzer.js';
 import { place } from './window.js';
 import { joinStill } from './joined.js'; import { lit, roomLeaves, passage } from './inside.js';
-import { panes } from './ownmat.js'; import { maps } from './warm.js'; import { over, thin } from './once.js';
+import { panes } from './ownmat.js'; import { maps } from './warm.js'; import { over, thin } from './once.js'; import { ahead } from './plan.js';
 
 const RED = '#b5202a', OAK = '#b98a55', DARK = '#2b2c2e', INSIDE = { u: { night: { value: .8 }, snow: { value: 0 } } };
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, k);
@@ -36,7 +36,7 @@ class Room {
   rail(ax, az, bx, bz, y) { const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 1.8)), k = this.k; for (let i = 0; i <= n; i++) k.box(ax + (bx - ax) * i / n, y + .52, az + (bz - az) * i / n, .05, 1.04, .05, DARK); for (let i = 1; i < 6; i++) k.tube([ax, y + i * .16, az], [bx, y + i * .16, bz], .007, '#9a9da1', 4); const l = Math.hypot(bx - ax, bz - az); k.box((ax + bx) / 2, y + 1.07, (az + bz) / 2, l, .06, .11, OAK, 0, -Math.atan2(bz - az, bx - ax)); this.solid.line(ax, az, bx, bz, .06, y - .5, y + 1.2); }
   done() { const m = new THREE.Mesh(this.k.geometry(), kitMaterial(INSIDE)); m.castShadow = m.receiveShadow = true; this.scene.add(m); this.k = null; }
   // ── people ──
-  async cast(ids, me) { const L = ids.filter(i => i !== me); let n = 0; for (const s of this.spots) { if (this.low && n > 6) break; const staff = s.who === 'desk', p = await Person.make((staff && STAFF.find(i => i !== me && ids.includes(i))) || L[n++ % L.length], this.scene); p.dress(n * 53 + this.id.length * 7, staff ? POLO : s.who ? { pack: 0, cap: s.who === 'cook' ? '#e8e4da' : s.who === 'keeper' ? null : undefined, music: 0, ...(this.id !== 'setzer' ? { top: '#6b4a32', legs: '#3a2c26', nospecs: 1 } : {}) } : { pack: s.pose === 'sit' ? 0 : undefined }); p.pos.set(s.x, s.y || 0, s.z); p.yaw = s.yaw ?? 0; p.idle = s.idle || 'idle'; if (s.pose) { p.pose = p.last = s.pose; p.poseK = 1; } p.mesh.castShadow = !this.low; p.root.visible = true; this.people.push({ p, role: s.pose === 'sit' ? 'sit' : s.path ? 'walk' : 'text', s, i: 0, hall: this.id, unit: null, job: s.who }); if (p.idle === 'text') p.hold('phone'); }
+  async cast(ids, me) { const L = ids.filter(i => i !== me); let n = 0; for (const s of this.spots) { if (this.low && n > 6) break; const staff = s.who === 'desk', p = await Person.make((staff && STAFF.find(i => i !== me && ids.includes(i))) || L[n++ % L.length], this.scene); await p.dress(n * 53 + this.id.length * 7, staff ? POLO : s.who ? { pack: 0, cap: s.who === 'cook' ? '#e8e4da' : s.who === 'keeper' ? null : undefined, music: 0, ...(this.id !== 'setzer' ? { top: '#6b4a32', legs: '#3a2c26', nospecs: 1 } : {}) } : { pack: s.pose === 'sit' ? 0 : undefined }); p.pos.set(s.x, s.y || 0, s.z); p.yaw = s.yaw ?? 0; p.idle = s.idle || 'idle'; if (s.pose) { p.pose = p.last = s.pose; p.poseK = 1; } p.mesh.castShadow = !this.low; p.root.visible = true; this.people.push({ p, role: s.pose === 'sit' ? 'sit' : s.path ? 'walk' : 'text', s, i: 0, hall: this.id, unit: null, job: s.who }); if (p.idle === 'text') p.hold('phone'); }
     this.groups = []; for (const c of this.people) if (c.s.pal && !c.g) { const M = this.people.filter(q => q.s.pal && !q.g && Math.hypot(q.p.pos.x - c.p.pos.x, q.p.pos.z - c.p.pos.z) < 2.1 && Math.abs(q.p.pos.y - c.p.pos.y) < .5); if (M.length > 1) { const g = { M, kind: 'hall', who: 0 }; this.groups.push(g); for (const q of M) q.g = g; } } }
   nearest(P, r) { let b = null; for (const c of this.people) { const d = Math.hypot(c.p.pos.x - P.x, c.p.pos.z - P.z); if (Math.abs(c.p.pos.y - P.y) < 1.5 && d < r) { r = d; b = c; } } return b; }
   update(t, dt, P, night = 0) {
@@ -81,11 +81,11 @@ export class Rooms {
   near(P) { return this.doors.find(d => Math.hypot(d.x - P.x, d.z - P.z) < d.r) || null; }
   // puts a room together. Long ones are written as generators: they stop at every yield, so that it can be done a little at a time
   *raise(d) {
-    const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }); let up = false; try { yield* this.finish(d, R); up = true; } finally { if (!up) this.free(R); } return R;      // left half done: what is on the chip already comes off
+    ahead(d.id); const g = d.make(this.low), R = Object.assign(g.next ? yield* g : g, { id: d.id }); let up = false; try { yield* this.finish(d, R); up = true; } finally { if (!up) this.free(R); } return R;      // left half done: what is on the chip already comes off
   }
   *finish(d, R) {
     const W = this.w; yield; R.dress = this.dress; R.dark = R.scene.background; R.locate?.(W); R.glass ||= [];
-    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; panes(R.scene); if (this.low) { thin(R.scene); for (const t of maps(R.scene)) { yield; over(t); } }
+    if (!R.old) for (const q of this.doors) if (q.id === d.id) { yield; passage(R, q, q.color || (R.id === 'setzer' ? '#f1ede4' : '#cdbf9f')); } yield; joinStill(R.scene); yield; yield* lit(R, R.lit); yield; if (R.after) yield* R.after(); panes(R.scene); if (this.low) { thin(R.scene); for (const t of maps(R.scene)) { yield; over(t); } }
   }
   // works on a room for about ms milliseconds; true once it stands
   ahead(d, ms) {
@@ -101,10 +101,10 @@ export class Rooms {
     this.solid = W.solid; Object.assign(W, { solid: R.solid, at: (x, z) => R.wallAt(x, z) ? { g: 0, top: 20, h: 20, ring: [], holes: [] } : null, height: () => 0, stand: () => 0, floor: (x, z, y) => R.floor(x, z, y), blocked: (x, z, y, pad) => R.blocked(x, z, y, pad), under: () => ({ inside: true }), lid: (x, z, y) => R.lid ? R.lid(x, z, y) : null, grassAt: () => false, roadAt: () => false, mover: () => false, placeTrees: () => {} }); return R;
   }
   // On a phone one building at a time: every other one gives back its memory, and one that was only begun is forgotten
-  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) { this.half[q].return(); delete this.half[q]; } for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
+  keep(k) { if (!this.low) return; for (const q in this.half) if (q !== k) { this.half[q].return(); delete this.half[q]; } for (const q in this.made) if (q !== k && this.made[q] !== this.now) { const R = this.made[q]; delete this.made[q]; R.left = true; Promise.all([R.casting, R.warm]).then(() => this.free(R)); } }
   // Everything the room put on the graphics chip. People share their shape and pictures with everybody else, so they only leave
   free(R) {
-    const L = R.gone?.() || []; for (const p of [...R.people.map(c => c.p), ...L]) p.dispose(); R.people.length = 0; const T = new Set([R.lightMap]);
+    R.left = true; const L = R.gone?.() || []; for (const p of [...R.people.map(c => c.p), ...L]) p.dispose(); R.people.length = 0; const T = new Set([R.lightMap]);
     R.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) T.add(m[k]); m.dispose(); } if (o.isInstancedMesh || o.isLight) o.dispose(); }); for (const t of T) t?.dispose(); R.scene.clear();
   }
   close() { const W = this.w; for (const k of ['at', 'height', 'stand', 'floor', 'blocked', 'under', 'grassAt', 'roadAt', 'mover', 'placeTrees', 'lid']) delete W[k]; W.solid = this.solid; this.now = null; }

@@ -86,8 +86,8 @@ function jersey(p, cloth, trim, sock) {
         if (vLimb.y < .6) diffuseColor.rgb = c; }`); };
   m.customProgramCacheKey = () => real ? 'jersey-shorts' : 'jersey'; p.own?.dispose(); p.own = m; p.mesh.material = [m, a.mat[1], a.mat[2]];
 }
-function kit(p, n, white) {
-  p.dress(n * 37 + 5, { top: white ? '#f1efe9' : '#b5162a', legs: white ? '#f1efe9' : '#b5162a', cap: '', pack: 1, nospecs: 1 }); const j = p.worn.find(w => w.o.geometry && !w.phones && w.j !== undefined && p.worn.indexOf(w) === p.worn.length - 1).j; for (const w of p.worn) w.o.removeFromParent(); p.worn = []; const a = p.a, inv = a.inv[j];
+async function kit(p, n, white) {
+  await p.dress(n * 37 + 5, { top: white ? '#f1efe9' : '#b5162a', legs: white ? '#f1efe9' : '#b5162a', cap: '', pack: 1, nospecs: 1 }); const j = p.worn.find(w => w.o.geometry && !w.phones && w.j !== undefined && p.worn.indexOf(w) === p.worn.length - 1).j; for (const w of p.worn) w.o.removeFromParent(); p.worn = []; const a = p.a, inv = a.inv[j];
   for (const [t, y, z, r, s] of [[String(n), a.hip + .33, a.back - .012, Math.PI, .25], ['LAMAR', a.hip + .40, a.front + .012, 0, .2], [String(n), a.hip + .27, a.front + .012, 0, .16]]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(s, s), shirt(t, white ? '#b5162a' : '#f4f2ee')); o.matrixAutoUpdate = false; o.frustumCulled = false; p.root.add(o); p.worn.push({ o, j, m: inv.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(0, y, z)) }); }
   white ? jersey(p, '#efede7', '#b5162a', '#efede7') : jersey(p, '#b5162a', '#f1efe9', '#efede7');
   p.body = pose; p.leap = spring; p.pose = p.last = 'ball'; p.poseK = 0; p.play = { arm: '', now: '', old: '', mix: 1, c: 0, a: 0, land: 0, b: V().set(-.3, .9, .4) };
@@ -220,7 +220,7 @@ const FAR = V().set(1e4, 0, 1e4);
 // D: { y: level of the floor, x: distance of the two rings from the middle, ring: their height over the floor, bounds }
 export async function hoops(R, ids, me, low, D) {
   const pick = (k, L) => L.split(' ').map(n => `${k}ale_Adult_${n}`).filter(i => ids.includes(i) && i !== me), M = pick('M', '02 16 12 01 04'), F = pick('Fem', '12 03 14 17'), out = [];      // the ones in flat shoes
-  for (const [side, L, n, white] of [[1, M, low ? 2 : 4, true], [-1, F, low ? 2 : 3, false]]) { const g = []; for (let i = 0; i < n; i++) { const p = await Person.make(L[i % L.length], R.scene); p.root.visible = false; kit(p, [3, 11, 24, 5, 12, 21, 33][i + (side < 0 ? 4 : 0)], white); p.mesh.castShadow = !low; g.push(p); } out.push(new Group(g, R.scene, side, V().set(side * D.x, D.y + D.ring, 0), D.y, D.bounds, R.ball)); }
+  for (const [side, L, n, white] of [[1, M, low ? 2 : 4, true], [-1, F, low ? 2 : 3, false]]) { const g = []; for (let i = 0; i < n; i++) { const p = await Person.make(L[i % L.length], R.scene); p.root.visible = false; await kit(p, [3, 11, 24, 5, 12, 21, 33][i + (side < 0 ? 4 : 0)], white); p.mesh.castShadow = !low; g.push(p); } out.push(new Group(g, R.scene, side, V().set(side * D.x, D.y + D.ring, 0), D.y, D.bounds, R.ball)); }
   const user = new User(out, D), all = out.flatMap(g => g.L); for (const g of out) { g.user = user; g.all = all; }
   return { groups: out, user, update(dt, P) { dt = Math.min(dt, .05); user.watch(dt); for (const g of out) g.update(dt, P); }, hit: (x, z, y, from) => out.some(g => g.L.some(p => { const d = Math.hypot(p.pos.x - x, p.pos.z - z); return d < .5 && Math.abs(p.pos.y - y) < 1.5 && !(from && Math.hypot(p.pos.x - from.x, p.pos.z - from.z) < d + .001); })) };
 }

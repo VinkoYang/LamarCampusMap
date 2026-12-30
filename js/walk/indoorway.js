@@ -7,7 +7,7 @@ export class IndoorWay {
   clear() { this.grow = this.key = this.path = this.F = null; if (this.dots) this.dots.removeFromParent(); }
   // goals: [{ x, z, y, r (metres round it that will do), cost (metres still to walk from there) }]. The field holds the metres left from every cell
   aim(R, S, goals, key) {
-    if (this.key === key) return; this.clear(); this.key = key; this.R = R; this.S = S; const N = S.sheet.length, G = Array.from({ length: N }, (_, l) => S.sheet[l].cells), base = this.base = G.map((_, l) => R.acts?.find(a => a.n === l)?.y || 0); this.G = G; if (!G[0]) return;
+    if (this.key === key) return; this.clear(); if (!S.ready) return; this.key = key; this.R = R; this.S = S; const N = S.sheet.length, G = Array.from({ length: N }, (_, l) => S.sheet[l].cells), base = this.base = G.map((_, l) => R.acts?.find(a => a.n === l)?.y || 0); this.G = G; if (!G[0]) return;
     const { w, h, c } = G[0], n = w * h, F = this.F = new Float32Array(n * N).fill(Infinity), K = [], V = []; this.n = n;
     const push = (k, v) => { let i = K.length; K.push(k); V.push(v); while (i) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v; }, pop = () => { const v = V[0], k = K.pop(), u = V.pop(), m = K.length; if (m) { let i = 0; for (;;) { let q = 2 * i + 1; if (q >= m) break; if (q + 1 < m && K[q + 1] < K[q]) q++; if (K[q] >= k) break; K[i] = K[q]; V[i] = V[q]; i = q; } K[i] = k; V[i] = u; } return v; };
     const free = v => G[v / n | 0].L[v % n] === 1, y = v => G[v / n | 0].y[v % n] + base[v / n | 0], seed = (v, d) => { if (d < F[v]) { F[v] = d; push(d, v); } };

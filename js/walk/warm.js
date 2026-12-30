@@ -28,23 +28,50 @@ function all(scene, sets) {
   return () => { for (const f of back) f(); };
 }
 // somebody new: hidden until the programs for the clothes and what is carried are there
-export async function person(p, scene) { if (R) await most(made(p.root || p, eye, scene), 2500); }
-// three materials a frame, a dot on the screen each: the first use of a program takes a millisecond or two, and a room has thirty of them
-async function few(scene, cam, rt) {
-  const L = [], seen = new Set(); scene.traverse(o => { if (!o.isMesh || !o.geometry.attributes.position) return; L.push(o); });
-  const one = L.filter(o => { const m = [o.material].flat(), k = m.some(q => !seen.has(q.customProgramCacheKey() + q.type + !!q.map + q.side + q.transparent + o.isSkinnedMesh + o.isInstancedMesh)); for (const q of m) seen.add(q.customProgramCacheKey() + q.type + !!q.map + q.side + q.transparent + o.isSkinnedMesh + o.isInstancedMesh); return k; });
-  for (let i = 0; i < one.length; i += 3) {
-    const now = new Set(one.slice(i, i + 3)), back = L.map(o => [o, o.layers.mask, o.frustumCulled]), auto = R.autoClear, to = R.getRenderTarget(); for (const o of L) if (now.has(o)) { o.frustumCulled = false; o.layers.enable(0); } else o.layers.disableAll();
-    try { R.setRenderTarget(rt); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true; R.render(scene, cam); } finally { R.setRenderTarget(to); R.autoClear = auto; for (const [o, m, f] of back) { o.layers.mask = m; o.frustumCulled = f; } } await wait(16);
+export async function person(p, scene) { if (R) await most(made(p.root || p, eye, scene), 12000); }
+// The first use of a program stops the page: 20 to 40 ms on a Mac, several times that on a phone, even when the browser has called it
+// done. A room has forty of them. So they go one by one, with a picture of the campus in between: built, asked for its variables, then
+// drawn with, a dot in the corner. Nothing of a room is shown before its last program is through.
+const known = new WeakSet(), LONG = 15000; let turns = [];
+// work that has to be done just before a picture is drawn, because it draws to the screen itself; the frame calls turn()
+export function turn() { turns.shift()?.(); }
+const inTurn = f => new Promise(ok => { const go = () => { clearTimeout(late); try { f(); } finally { ok(); } }, late = setTimeout(() => { turns = turns.filter(q => q !== go); ok(); }, 1500); turns.push(go); });      // no picture is drawn: then it is left out
+const meshes = s => { const L = []; s.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.geometry) L.push(o); }); return L; };
+// the programs for these things in this scene, for the target to; gives back which programs each of them needs
+async function build(L, scene, cam, to, left) {
+  const need = new Map(); let t = performance.now();
+  for (const o of L) {
+    if (left()) return need; const was = R.getRenderTarget(); R.setRenderTarget(to); try { R.compile(o, cam, scene); } finally { R.setRenderTarget(was); }
+    need.set(o, [o.material].flat().map(m => R.properties.get(m).currentProgram)); const P = R.info.programs.filter(p => !known.has(p));
+    for (const p of P) { known.add(p); const end = performance.now() + LONG; while (!p.isReady() && performance.now() < end) await wait(10); p.getUniforms(); await wait(16); t = performance.now(); }
+    if (performance.now() - t > 4) { await wait(8); t = performance.now(); }
   }
+  return need;
 }
-// a room: once for the picture behind the glass, once for being inside
-export function room(o, rt, guest) {
+// draws them, one new program or a megabyte of shapes at a time. used: what has been drawn with already
+async function draw(L, need, scene, cam, to, used, left) {
+  const shade = o => o.castShadow && to ? `shadow ${!!o.isSkinnedMesh} ${!!o.isInstancedMesh} ${[o.material].flat().map(m => `${m.alphaTest > 0} ${m.side}`)}` : null, parts = [], suns = to ? scene.children.filter(q => q.isDirectionalLight) : []; let now = null, bytes = 0;
+  for (const o of L) {
+    const K = [...need.get(o) || [], shade(o)].filter(k => k && !used.has(k)); let b = 0; if (!used.has(o.geometry)) { used.add(o.geometry); for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) b += a?.array?.byteLength || 0; } if (!K.length && !b) continue; for (const k of K) used.add(k);
+    if (!now || K.length || bytes + b > 1e6) { parts.push(now = new Set()); bytes = 0; } now.add(o); bytes += b;
+  }
+  for (const part of parts) {
+    if (left()) return;
+    const dot = () => {
+      const back = meshes(scene).map(o => [o, o.layers.mask, o.frustumCulled, o.count]), auto = R.autoClear, was = R.getRenderTarget(); for (const [o] of back) if (part.has(o)) { o.frustumCulled = false; o.layers.enable(0); if (o.isInstancedMesh && !o.count) o.count = 1; } else o.layers.disableAll(); for (const s of suns) s.shadow.needsUpdate = true;
+      try { R.setRenderTarget(to); if (to) { to.scissor.set(0, 0, 1, 1); to.scissorTest = true; } else { R.setScissor(0, 0, 1, 1); R.setScissorTest(true); } R.render(scene, cam); } finally { if (!to) R.setScissorTest(false); R.setRenderTarget(was); R.autoClear = auto; for (const [o, m, f, n] of back) { o.layers.mask = m; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; } }
+    };
+    if (to) dot(); else await inTurn(dot); await wait(16);
+  }
+  for (const s of suns) s.shadow.needsUpdate = true;
+}
+// a small scene of its own that is drawn straight to the screen, such as the photo you step into
+export async function small(scene, cam) { if (!R) return; const L = meshes(scene), left = () => false; await draw(L, await build(L, scene, cam, null, left), scene, cam, null, new Set(), left); }
+// a room: once for the picture behind the glass (then it is ready), once for being inside (then it is through)
+export function room(o, rt, guest, ball) {
   return o.warm ||= (async () => {
-    const cam = new THREE.PerspectiveCamera(); await most(o.casting || line, 5000); await feed(maps(o.scene));
-    R.setRenderTarget(rt); let p; try { p = R.compileAsync(o.scene, cam); } finally { R.setRenderTarget(null); } await most(p, 4000); await most(made(o.scene, cam), 4000); if (guest) await person(guest, o.scene);
-    const suns = o.scene.children.filter(q => q.isDirectionalLight); for (const s of suns) s.shadow.needsUpdate = true;
-    await few(o.scene, cam, rt); for (const s of suns) s.shadow.needsUpdate = true;
-    const undo = all(o.scene), auto = R.autoClear; try { R.setRenderTarget(rt); rt.scissor.set(0, 0, 1, 1); rt.scissorTest = true; R.render(o.scene, cam); } finally { R.setRenderTarget(null); R.autoClear = auto; undo(); } o.ready = true;
-  })().catch(() => { o.ready = true; });
+    const cam = new THREE.PerspectiveCamera(), left = () => !!o.left, used = new Set(); await most(o.casting || line, 5000); await feed(maps(o.scene)); const L = meshes(o.scene);
+    await draw(L, await build(L, o.scene, cam, rt, left), o.scene, cam, rt, used, left); o.ready = true;
+    const G = [guest?.root || guest, ball].flatMap(g => g ? meshes(g) : []), need = await build([...L, ...G], o.scene, cam, deep, left); await draw(L, need, o.scene, cam, deep, used, left); o.through = true;
+  })().catch(() => { o.ready = o.through = true; });
 }
