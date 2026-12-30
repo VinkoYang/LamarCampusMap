@@ -91,6 +91,16 @@ python tools/build_streets.py ../../04_data/osm_raw_2026-12-22.json naip.tif    
 
 开发说明以项目文件夹里的 `01_plan/2026-12-24 全景魔球与实景对齐开发说明.md` 为准。下面「做完的」是 orbs-3(已并入 main 的 V0.22);7 个点照照片重对是 orbs-4;A 级其余部分是 orbs-5;回归检查和候车亭标志是 orbs-6;这些都在 V0.26 里。
 
+**V0.38:real-sounds、birds-map、feet-ground、quality-levels、doors-fit、less-grey(2026-12-30)**
+
+- 画面:对比度加两档,太阳强、天光弱,浅色水泥和沙地压暗;都在 `js/walk/tone.js`,`?contrast=3` 可以试别的档。脚下有柔和暗影(`footshade.js`)。
+- 人物:脚贴地面、坡面和台阶,上楼梯一步一级、跑时一步两级。新模块:`treads.js`、`soles.js`、`footing.js`、`floors.js`。
+- 门:Cherry 四扇门和 Setzer 西边两扇门落回外墙。`tools/perf/doorfit.js` 量 47 扇门;`tools/build_inside.py` 要用 shapely 2.2.0(GEOS 3.14.1)才能生成一样的文件。
+- 声音:汽车换成录音,只响最近两辆;鸟在真实的树上叫,有远近和左右。
+- 流畅:着色器和室内分开准备,iPhone 16 Pro 第五次测速停 1 次、386 毫秒。平面图提前描好放在 `data/walk/plans/`,改了墙、门、家具、楼梯后重跑 `node tools/plans.mjs`。
+- 查过:三套回归(魔球 53/53、门 47/47、路线 10/10)、触摸、地图、门口亮度;图书馆前 588 MB(上限 600)。
+- 没做完:上楼梯时左右走动作怪;说话声没有远近;Cherry 几扇门的真实位置要去校园看。
+
 **V0.37:phone-memory、touch-fixes、credits-page、real-sounds(2026-12-28)**
 
 - 手机省内存:图书馆前从 836 MB 到约 570 MB(电脑上按手机尺寸量)。iPhone 16 Pro 上走 5 分钟没有闪退。
