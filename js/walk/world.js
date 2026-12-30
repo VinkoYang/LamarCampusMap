@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildBuildings } from './buildings.js';
 import { buildStreets, placeCars, parkCars, carAt } from './streets.js';
 import { Solids } from './solid.js';
-import { padAt, openPad } from './covered.js';
+import { padAt, openPad, rampAt } from './covered.js';
 import { SEASON_GLSL, LAWN_GLSL } from './nature.js';
 import { Trees } from './trees.js';
 import { Surface } from './surface.js';
@@ -129,7 +129,7 @@ ${LAWN_GLSL}
     return (e !== k && among(this.cell.get(e), x, y, pad)) || (w !== k && among(this.cell.get(w), x, y, pad)) || (n !== k && among(this.cell.get(n), x, y, pad)) || (s !== k && among(this.cell.get(s), x, y, pad)) || null;
   }
   ground(x, z) { const g = this.height(x, z); return this.slabs ? this.slabs.y(x, z, g) : g; }      // the terrain or the paving laid on it
-  stand(x, z) { return Math.max(this.ground(x, z), padAt(this, x, -z)); }      // the ground or a raised entrance
+  stand(x, z) { return Math.max(this.ground(x, z), padAt(this, x, -z), rampAt(this, x, z)); }      // the ground, a raised entrance or its ramp
   // underside of the lowest roof above height y: covered walks, porches and canopies; null under the open sky
   lid(x, z, y) {
     let h = null; for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && r.top - .4 > y && (h === null || r.top - .4 < h)) h = r.top - .4; }
@@ -138,8 +138,9 @@ ${LAWN_GLSL}
   }
   under(x, z, y) { for (const r of this.roofs || []) { const l = Math.hypot(r.dx, r.dz) || 1, a = x - r.x, b = z - r.z, u = (a * r.dx + b * r.dz) / l; if (u > -r.e && u < l + r.e && Math.abs(a * r.dz - b * r.dx) / l < r.h && (y === undefined || y < r.top)) return r; } return null; }
   // the surface under your feet: the ground, or a footbridge if you are already up on it
-  floor(x, z, y) {
-    const g = this.stand(x, z); for (const d of this.decks || []) { const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < -.01 || t > 1.01) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; const h = d.a[1] + (d.b[1] - d.a[1]) * t; if (h > g - .2 && y > h - .9) return h; }
+  // walk: someone of the crowd, who keeps off the seats of the stadium
+  floor(x, z, y, walk) {
+    const g = this.stand(x, z); for (const d of this.decks || []) { if (walk && d.seats) continue; const vx = d.b[0] - d.a[0], vz = d.b[2] - d.a[2], l = vx * vx + vz * vz, t = ((x - d.a[0]) * vx + (z - d.a[2]) * vz) / l; if (t < -.01 || t > 1.01) continue; if (Math.abs((x - d.a[0]) * vz - (z - d.a[2]) * vx) / Math.sqrt(l) > d.w / 2) continue; const h = d.a[1] + (d.b[1] - d.a[1]) * t; if (h > g - .2 && y > h - .9) return h; }
     return g;
   }
   // coming down from above: a seat of the stadium, not the ground below it

@@ -41,5 +41,14 @@ export function stairs(R, list, { UP, H, S, seg, flat, floor, DARK, WALL, skin }
     return { ...s, y, pass: [pass], uv: (x, z) => { const a = x - s.at[0], b = z - s.at[1], u = a * s.u[0] + b * s.u[1], d = -(a * s.n[0] + b * s.n[1]); return d > -.05 && d < DEEP && Math.abs(u) < w ? [u, d] : null; } };
   });
   const well = (x, z) => { for (const w of wells) { const q = w.uv(x, z); if (q) return q; } return null; };
-  return { wells, well, floor(x, z, y) { const q = well(x, z), top = y > M ? UP : 0; if (!q || q[1] < IN) return top; if (q[1] > IN + L) return M; const h = M * (q[1] - IN) / L; return q[0] < 0 ? h : UP - h; }, lid(x, z, y) { const q = well(x, z); return q ? q[1] < IN && y < UP - .3 ? UP - .3 : UP + H : null; } };
+  // each flight as treads.js knows a stair: the edge it comes down from, the way down, 12 steps. The top step of each flight is level
+  // with the floor above it, as built
+  const flight = (w, lower) => { const D = lower ? w.n : [-w.n[0], -w.n[1]], d = lower ? IN + L : IN, E = [w.at[0] - w.n[0] * d, w.at[1] - w.n[1] * d]; return { ax: E[0], ay: -E[1], uy: D[0], ux: D[1], n1: 0, run: L / N, k: N, rise: M / N, bare: true }; };
+  const tread = (x, z, y) => { const q = well(x, z); if (!q || q[1] < IN) return y > M ? UP : 0; if (q[1] > IN + L) return M; const lo = q[0] < 0, i = Math.max(0, Math.min(N - 1, Math.floor((q[1] - IN + (lo ? .015 : -.015)) / (L / N)))); return lo ? M * (i + 1) / N : UP - M * i / N; };      // each step is drawn 1.5 cm deeper, over the edge of the one below
+  const treads = (x, z, y = 0, m = 0) => {
+    for (const w of wells) { const a = x - w.at[0], b = z - w.at[1], u = a * w.u[0] + b * w.u[1], d = -(a * w.n[0] + b * w.n[1]), lower = u < 0; if (Math.abs(u) > w.hw || d < IN - m || d > IN + L + m || (lower ? y > M + .6 : y < M - .6)) continue;
+      const f = (w.fl ||= [flight(w, true), flight(w, false)])[lower ? 0 : 1]; return { p: f, n: lower ? IN + L - d : d - IN, H: (x, z) => tread(x, z, y) }; }
+    return null;
+  };
+  return { wells, well, treads, floor(x, z, y) { const q = well(x, z), top = y > M ? UP : 0; if (!q || q[1] < IN) return top; if (q[1] > IN + L) return M; const h = M * (q[1] - IN) / L; return q[0] < 0 ? h : UP - h; }, lid(x, z, y) { const q = well(x, z); return q ? q[1] < IN && y < UP - .3 ? UP - .3 : UP + H : null; } };
 }

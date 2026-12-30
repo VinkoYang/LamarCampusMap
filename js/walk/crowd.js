@@ -2,7 +2,7 @@
 import { person as fresh } from './warm.js'; import * as THREE from 'three';
 import { Person } from './people.js';
 import { curve } from './traffic.js';
-import { stairAt } from './covered.js'; import { captured, play, shake, shakeT, eating } from './moves.js'; import { joints } from './people.js';
+import { stairAt } from './covered.js'; import { careful } from './treads.js'; import { close } from './footing.js'; import { captured, play, shake, shakeT, eating } from './moves.js'; import { joints } from './people.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.random() * L.length | 0], ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 // share of the full crowd by hour: made up, there is no count of people behind it
@@ -119,14 +119,15 @@ export class Crowd {
       if (u.role !== 'sit' && !c.talk) {
         const dx = c.tx - p.pos.x, dz = c.tz - p.pos.z, r = Math.hypot(dx, dz), walk = u.role === 'walk', top = Math.max(1.35, u.v * 1.45); let m = Math.min(r, (walk ? Math.min(top, r * 3.2 + (u.go || 0) * .55) : Math.min(1.25, r * 2.4)) * D); if (r > 9 && !this.seen(p.pos.x, p.pos.z, P, cam) && !this.seen(c.tx, c.tz, P, cam)) m = r; else if (r > 3 && walk) m = Math.min(r, Math.max(2.2, u.v * 1.25) * D); if (m > 1e-4) { const ux = dx / r, uz = dz / r, X = p.pos.x + ux * m, Z = p.pos.z + uz * m; if (e < 45 && W.blocked(X, Z) && !W.blocked(p.pos.x, p.pos.z)) { const s = [1, -1].find(s => !W.blocked(p.pos.x - uz * m * s + ux * m * .3, p.pos.z + ux * m * s + uz * m * .3)); if (s) { p.pos.x += (-uz * s + ux * .3) * m; p.pos.z += (ux * s + uz * .3) * m; } else { p.pos.x = X; p.pos.z = Z; } } else { p.pos.x = X; p.pos.z = Z; } }
         const v = r > 9 && m === r ? 0 : Math.min(6, m / D);      // only a jump across the map is not a step
-        p.speed += (v - p.speed) * Math.min(1, D * 6); if (p.speed < .12) p.speed = 0; p.pos.y = W.stand(p.pos.x, p.pos.z); const y = p.speed > .45 && !(walk && r < .5) ? Math.atan2(dx, dz) : c.face; if (y !== undefined && (p.speed > .3 || !walk)) p.yaw += ang(y - p.yaw) * Math.min(1, D * (u.jog ? 7 : walk ? 4 : 3));
+        // the height as the player's: up a ramp or a footbridge once on it, the ground otherwise
+        p.speed += (v - p.speed) * Math.min(1, D * 6); if (p.speed < .12) p.speed = 0; p.pos.y = W.floor(p.pos.x, p.pos.z, p.pos.y, true); const y = p.speed > .45 && !(walk && r < .5) ? Math.atan2(dx, dz) : c.face; if (y !== undefined && (p.speed > .3 || !walk)) p.yaw += ang(y - p.yaw) * Math.min(1, D * (u.jog ? 7 : walk ? 4 : 3));
         if (u.role === 'chat' && u.kind === 'show') { if (c === u.M[0]) { p.idle = 'present'; } else { p.idle = c.p.sex === 'f' || c.k2 ? 'listen' : 'idle'; if (!p.act && Math.random() < D * .035) p.do(Math.random() < .5 ? 'clap' : 'nod'); } }
         else if (u.role === 'chat' && u.kind === 'dance') p.idle = p.speed > .2 ? 'idle' : (c.jig ??= any(['dance', 'groove']));
         else if (u.role === 'chat') { const on = c === sp && !u.quiet && p.speed < .2; p.idle = on ? u.tone === 'explain' ? 'talk' : u.tone : 'idle'; if (!u.meet?.on) { const w = this.M && p.speed < .1 && !this.wet && !c.p.thing ? on && u.tone === 'explain' ? 'explain' : !on && u.tone === 'laugh' && !u.quiet && c.p.size > 1 ? 'biglaugh' : null : null; if (w !== c.say) { c.say = w; if (w) { p.clock = Math.random() * 9; p.pose = p.last = play(this.M[w]); } else p.pose = null; } } if (!on && !p.act && !p.pose && Math.random() < D * .06) p.do('nod'); }
       } else if (!c.talk) p.speed = 0;
       if (c.talk) { p.speed *= .8; const y = ang(Math.atan2(P.x - p.pos.x, P.z - p.pos.z) - p.yaw); if (c.role !== 'sit' && c.aim === undefined) p.yaw += y * Math.min(1, D * 4); if (c.aim !== undefined) p.yaw += ang(c.aim - p.yaw) * Math.min(1, D * 5); }
       const pal = u.M.length > 1 && u.kind !== 'dance' ? (u.kind === 'show' ? u.M[c === u.M[0] ? 1 + ((u.T / 4 | 0) % (u.M.length - 1)) : 0] : c === sp ? u.M[((u.who || 0) + 1) % u.M.length] : sp) : null; p.lookAt = c.talk || e < 1.8 || this.notice(c, u, P, e, D) ? P : pal && (u.role !== 'walk' || !u.quiet) ? pal.p.pos : talk && !c.talk ? P : null;
-      if (p.pose?.call) { if (c.talk) { p.pose = null; c.say = null; } else p.clock += D; } p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (e > 9 && (a < -6 || (W.q.low && Math.abs((p.pos.x - cam.position.x) * cam.dz - (p.pos.z - cam.position.z) * cam.dx) > Math.max(0, a) * cam.wide + 5))) { p.root.visible = false; continue; } } p.root.visible = true; p.careful = e < 30 && !W.q.low; p.update(D);
+      if (p.pose?.call) { if (c.talk) { p.pose = null; c.say = null; } else p.clock += D; } p.far = false; if (cam) { const a = (p.pos.x - cam.position.x) * cam.dx + (p.pos.z - cam.position.z) * cam.dz; p.mesh.castShadow = e < (W.q.low ? 0 : 40); if (e > 9 && (a < -6 || (W.q.low && Math.abs((p.pos.x - cam.position.x) * cam.dz - (p.pos.z - cam.position.z) * cam.dx) > Math.max(0, a) * cam.wide + 5))) { p.root.visible = false; continue; } } p.root.visible = true; p.careful = W.q.low ? careful(W, p, cam, tick) : e < 30; p.near = W.q.low ? close(p, cam, tick) : e < 30; p.update(D);
     }
   }
   // two who have just stopped to talk: some shake hands or give a high five first. They step to the distance at which the captured hands meet

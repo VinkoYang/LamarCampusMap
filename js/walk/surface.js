@@ -5,6 +5,7 @@ export class Surface {
   constructor(world) { this.w = world; this.half = world.half; this.n = Math.ceil(2 * world.half / CELL); this.C = new Map(); this.t = []; }
   // cap: how far above the terrain a face may lie and still be a floor; wide: shortest long side that counts, so that bench seats and bolts do not
   add(mesh, cap = .75, wide = 0) {
+    const who = mesh.key || mesh; if ((this.seen ||= new WeakSet()).has(who)) return false; this.seen.add(who);      // once is enough
     const g = mesh.geometry, p = g.attributes.position, X = g.index?.array, n = X ? X.length : p.count, a = p.array, W = this.w, T = this.t, { x: ox, y: oy, z: oz } = mesh.position;
     for (let k = 0; k < n; k += 3) {
       const i = 3 * (X ? X[k] : k), j = 3 * (X ? X[k + 1] : k + 1), l = 3 * (X ? X[k + 2] : k + 2), ax = a[i] + ox, ay = a[i + 1] + oy, az = a[i + 2] + oz, bx = a[j] + ox, by = a[j + 1] + oy, bz = a[j + 2] + oz, cx = a[l] + ox, cy = a[l + 1] + oy, cz = a[l + 2] + oz;
