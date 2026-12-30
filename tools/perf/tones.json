@@ -1,0 +1,14 @@
+{ "views": [
+  {"id": "setzer", "xy": "30,318,0", "time": 10.5, "patch": {"concrete, sun": [360, 500, 500, 560]}},
+  {"id": "library", "xy": "-13,238,210", "time": 15, "patch": {"concrete, sun": [100, 520, 450, 680]}},
+  {"id": "quad", "xy": "34,277,20", "time": 10.5, "pitch": -8, "patch": {"grass, sun": [100, 400, 300, 440], "grass, shade": [100, 570, 500, 690]}},
+  {"id": "sand", "xy": "105,-800,30", "time": 10.5, "patch": {"soil, sun": [60, 520, 350, 600], "infield": [700, 440, 1000, 500]}},
+  {"id": "parking", "xy": "262,178,265", "time": 15, "patch": {"concrete, shade": [420, 520, 560, 660]}},
+  {"id": "morning", "xy": "24,304,90", "time": 7.2},
+  {"id": "overcast", "xy": "30,318,0", "time": 12, "sky": "overcast"},
+  {"id": "night", "xy": "30,318,0", "time": 22.5},
+  {"id": "room", "xy": "108,92,292", "time": 10.5, "room": "cherry-engineering"},
+  {"id": "face", "xy": "34,277,20", "time": 10.5, "front": 1, "zoom": 1.5},
+  {"id": "feet", "xy": "-13,238,210", "time": 15, "pitch": -40, "zoom": 2.2},
+  {"id": "feet-shade", "xy": "262,178,265", "time": 15, "pitch": -40, "zoom": 2.2}
+] }

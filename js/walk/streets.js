@@ -1,4 +1,5 @@
 // Roads, parking lots, walks, kerbs, paint and parked cars. Data from tools/build_streets.py.
+import { PALE, pale } from './tone.js';
 import * as THREE from 'three';
 import { kindOf, paintOf, zero, done, TONES } from './vehicles.js';
 import { curve } from './traffic.js';
@@ -24,7 +25,7 @@ export function buildStreets(world, head, buf) {
     for (let k = 0; k < n; k++) {
       const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), x = kv[o + 2 * k] / U, y = kv[o + 2 * k + 1] / U; let dx = (kv[o + 2 * b] - kv[o + 2 * a]), dy = kv[o + 2 * b + 1] - kv[o + 2 * a + 1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
       const q = P.length / 3, g = world.height(x, -y), w = .09;
-      for (const [s, h, ny] of [[1, -.05, 0], [1, .13, 0], [1, .13, 1], [-1, .13, 1], [-1, .13, 0], [-1, -.05, 0]]) { P.push(x - dy * w * s, g + h, -(y + dx * w * s)); N.push(ny ? 0 : -dy * s, ny, ny ? 0 : -dx * s); RC.push(...(red(x, y) ? [.52, .045, .05] : [.485, .462, .402])); }
+      for (const [s, h, ny] of [[1, -.05, 0], [1, .13, 0], [1, .13, 1], [-1, .13, 1], [-1, .13, 0], [-1, -.05, 0]]) { P.push(x - dy * w * s, g + h, -(y + dx * w * s)); N.push(ny ? 0 : -dy * s, ny, ny ? 0 : -dx * s); RC.push(...(red(x, y) ? [.52, .045, .05] : KERB)); }
       if (red(x, y)) reds.push([x, y, dx, dy, g]);
       if (k) for (const j of [0, 2, 4]) I.push(q - 6 + j, q + j, q + j + 1, q - 6 + j, q + j + 1, q - 5 + j);
     }
@@ -107,13 +108,14 @@ export function carAt(world, x, z, pad) {
   return null;
 }
 
+const KERB = pale([.485, .462, .402]);
 function paving(world, asphalt) {
   const m = new THREE.MeshStandardMaterial({ roughness: .95, polygonOffset: true, polygonOffsetFactor: asphalt ? -1 : -2, polygonOffsetUnits: asphalt ? -4 : -8 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uWet: world.u.wet, uSnow: world.u.snow, uTop: world.u.skyTop, uLow: world.u.skyLow, uRain: world.u.rain, uTime: world.u.time });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform float uWet, uSnow, uRain, uTime; uniform vec3 uTop, uLow; float gPud, gRip;` + NOISE)
+      varying vec3 vW; uniform float uWet, uSnow, uRain, uTime; uniform vec3 uTop, uLow; float gPud, gRip;` + NOISE + PALE)
       .replace('#include <color_fragment>', `vec2 q = vW.xz; float dist = length(vViewPosition), fine = 1. - smoothstep(4., 26., dist), mid = 1. - smoothstep(30., 160., dist);
         float grit = mix(.5, vn(q * 58.) * .5 + vn(q * 131.) * .5, fine), wide = vn(q * .07) * .6 + vn(q * .31) * .4;
         ${asphalt ? `vec3 col = mix(vec3(.122, .121, .118), vec3(.205, .200, .190), wide) * (.76 + .48 * grit);
@@ -122,7 +124,7 @@ function paving(world, asphalt) {
         col *= 1. - .10 * smoothstep(.62, .9, vn(q * .9 + 40.)) * mid;` : `vec3 col = mix(vec3(.46, .44, .40), vec3(.60, .575, .53), wide) * (.86 + .28 * grit);
         vec2 jt = abs(fract(q / 1.55) - .5) * 1.55; float w = fwidth(q.x) + fwidth(q.y); float jn = smoothstep(.775 - .018 - w, .775 - .006, max(jt.x, jt.y)); col *= 1. - .38 * jn * (1. - smoothstep(.02, .22, w));
         col *= .93 + .14 * h2(floor(q / 1.55 + .5)); col *= 1. - .18 * smoothstep(.6, .85, vn(q * 1.3));`}
-        gPud = uWet * smoothstep(.53, .66, vn(q * .23 + 7.) * .7 + vn(q * .9) * .3) * (1. - uSnow); col *= 1. - .45 * uWet; gRip = 0.;
+        col = paleGround(col); gPud = uWet * smoothstep(.53, .66, vn(q * .23 + 7.) * .7 + vn(q * .9) * .3) * (1. - uSnow); col *= 1. - .45 * uWet; gRip = 0.;
         if (gPud > .05 && uRain > .01) for (int l = 0; l < 2; l++) {   // rings where drops land in the water
           float cs = .26 + .13 * float(l); vec2 c = q / cs + float(l) * 7.3, id = floor(c); float ph = uTime * (1.3 - .25 * float(l)) + h2(id + 3.1 * float(l)) * 11., tt = fract(ph);
           float on = step(h2(id + floor(ph) * 1.7), uRain * 1.1); vec2 o = vec2(h2(id + floor(ph) * 2.3), h2(id - floor(ph) * 1.3)) * .5 + .25;

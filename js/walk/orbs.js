@@ -1,6 +1,7 @@
 // Photo orbs: glass balls that hang where a 360 photo was taken. Walk into one and the picture changes to the photo, looking the
 // same way; walk out and you stand on the 3D campus again. Points and headings: data/walk/panos.json (tools/build_panos.py).
 // The photo is drawn by the page's own renderer, straight to the screen, so its colours are those of the file.
+import { gain } from './tone.js';
 import * as THREE from 'three';
 import { deviceMatrix } from '../pano.js';
 import { small } from './warm.js';
@@ -15,12 +16,12 @@ const PHOTO = `uniform sampler2D tex; uniform float h0;
 
 // what the ball shows: the photo in the direction you look, bent more towards the rim, like a view through a glass ball
 const ball = () => new THREE.ShaderMaterial({
-  transparent: true, side: THREE.DoubleSide, uniforms: { tex: { value: null }, h0: { value: 0 }, has: { value: 0 }, a: { value: 1 }, bend: { value: 1 }, night: { value: 0 } },
+  transparent: true, side: THREE.DoubleSide, uniforms: { tex: { value: null }, h0: { value: 0 }, gain, has: { value: 0 }, a: { value: 1 }, bend: { value: 1 }, night: { value: 0 } },
   vertexShader: 'varying vec3 w, n; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: `${PHOTO} uniform float has, a, bend, night; varying vec3 w, n;
+  fragmentShader: `${PHOTO} uniform float has, a, bend, night, gain; varying vec3 w, n;
     void main(){ vec3 V = normalize(w - cameraPosition), N = normalize(n), s = N - dot(N, V) * V; float r = length(s), f = r * 1.25 * bend; vec3 d = normalize(V * cos(f) + s / max(r, 1e-4) * sin(f));
       vec3 c = mix(mix(vec3(.55, .56, .52), vec3(.60, .76, .90), smoothstep(-.12, .12, d.y)), photo(d), has); c = pow(c, vec3(2.2)) * mix(1.45, 1.1, night);
-      float rim = pow(r, 10.) * bend; gl_FragColor = vec4(mix(c, vec3(1.25, 1.32, 1.4), rim * .8), a);
+      float rim = pow(r, 10.) * bend; gl_FragColor = vec4(mix(c, vec3(1.25, 1.32, 1.4), rim * .8) / gain, a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });

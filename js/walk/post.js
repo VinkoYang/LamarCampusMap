@@ -4,6 +4,7 @@ import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.j
 import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js';
+import { TONE, gain } from './tone.js';
 import { Pass, FullScreenQuad } from '../vendor/addons/postprocessing/Pass.js';
 
 const VS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -48,7 +49,7 @@ class Beams extends Pass {
   setSize(w, h) { this.a.setSize(w >> 1, h >> 1); this.b.setSize(w >> 1, h >> 1); this.px.set(2 / w, 2 / h); }
   // sky: the page's sky, for the sun's place, colour and how clear the air is
   set(sky, W, eye) { const L = sky.sun, a = sky.dir.y, M = L.shadow.map; this.enabled = !!M?.depthTexture && !sky.moon && L.intensity > .35 && L.castShadow; if (!this.enabled) return; const U = this.U; U.s.value = M.depthTexture; U.sm.value.copy(L.shadow.matrix); U.sun.value.copy(L.position).sub(L.target.position).normalize(); U.ground.value = W.height(eye.x, eye.z);
-    U.amt.value = L.intensity / 4.1 * (1 + 1.1 * Math.max(0, 1 - a / .55)); U.dust.value = 1 + 1.6 * Math.min(1, W.u.wet.value) + (sky.hour < 9.5 ? .35 : 0); this.mix.material.uniforms.col.value.copy(L.color); }
+    U.amt.value = L.intensity / (4.1 * TONE.sun * gain.value) * (1 + 1.1 * Math.max(0, 1 - a / .55)); U.dust.value = 1 + 1.6 * Math.min(1, W.u.wet.value) + (sky.hour < 9.5 ? .35 : 0); this.mix.material.uniforms.col.value.copy(L.color); }
   render(R, write, read) {
     this.U.d.value = this.view.depthTexture;
     R.setRenderTarget(this.a); this.m.render(R); const b = this.bl.material.uniforms; b.t.value = this.a.texture; b.dir.value.set(this.px.x, 0); R.setRenderTarget(this.b); this.bl.render(R); b.t.value = this.b.texture; b.dir.value.set(0, this.px.y); R.setRenderTarget(this.a); this.bl.render(R);
